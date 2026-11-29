@@ -42,11 +42,11 @@ export default function BottomNav() {
           </>
         )}
       </NavLink>
-      <div className="flex flex-1 justify-center">
+      <div className="flex flex-1 items-center justify-center">
         <button
           onClick={openCapture}
-          className={`flex h-14 w-14 items-center justify-center rounded-full bg-brand text-white shadow-lg shadow-brand/35 ring-4 ring-white transition-all duration-200 ease-out active:scale-95 ${
-            lifting ? '-mt-9 scale-110 shadow-xl shadow-brand/45' : '-mt-5'
+          className={`flex h-12 w-12 items-center justify-center rounded-full bg-brand text-white shadow-md shadow-brand/30 transition-all duration-200 ease-out active:scale-95 ${
+            lifting ? '-translate-y-1.5 scale-105 shadow-lg shadow-brand/45' : ''
           }`}
           aria-label="随手拍，记录无障碍问题"
         >

@@ -49,15 +49,18 @@ export default function MapView({ tmapKey, center, zoom = 15, issues = [], onSel
   const [error, setError] = useState('');
   const cbRef = useRef({ onSelect, onCenterChange });
   cbRef.current = { onSelect, onCenterChange };
+  const latestRef = useRef({ center, zoom, issues, me });
+  latestRef.current = { center, zoom, issues, me };
 
   useEffect(() => {
     let destroyed = false;
     loadTMap(tmapKey)
       .then((TMap) => {
         if (destroyed || !el.current) return;
+        const init = latestRef.current;
         const map = new TMap.Map(el.current, {
-          center: new TMap.LatLng(center.lat, center.lng),
-          zoom,
+          center: new TMap.LatLng(init.center.lat, init.center.lng),
+          zoom: init.zoom,
           viewMode: '2D',
           showControl: false,
         });
@@ -104,12 +107,13 @@ export default function MapView({ tmapKey, center, zoom = 15, issues = [], onSel
   function setMarkers() {
     if (!markersRef.current || !window.TMap) return;
     markersRef.current.setGeometries(
-      issues.map((i) => ({ id: i.id, styleId: i.status, position: new window.TMap.LatLng(i.lat, i.lng) })),
+      latestRef.current.issues.map((i) => ({ id: i.id, styleId: i.status, position: new window.TMap.LatLng(i.lat, i.lng) })),
     );
   }
   function setMe() {
     if (!meRef.current || !window.TMap) return;
-    meRef.current.setGeometries(me ? [{ id: 'me', styleId: 'me', position: new window.TMap.LatLng(me.lat, me.lng) }] : []);
+    const curMe = latestRef.current.me;
+    meRef.current.setGeometries(curMe ? [{ id: 'me', styleId: 'me', position: new window.TMap.LatLng(curMe.lat, curMe.lng) }] : []);
   }
 
   useEffect(setMarkers, [issues]);

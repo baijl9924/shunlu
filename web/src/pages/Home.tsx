@@ -42,6 +42,7 @@ export default function Home() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const autoCenteredRef = useRef(false);
   const [center, setCenter] = useState(() => {
+    if (userGeo) return { lat: userGeo.lat, lng: userGeo.lng };
     const s = sessionStorage.getItem('shunlu.center');
     return s ? (JSON.parse(s) as { lat: number; lng: number }) : DEFAULT_CENTER;
   });
@@ -435,11 +436,11 @@ export default function Home() {
           )}
         </div>
 
-        {/* 底部定位按钮与图例（未选中点位时显示） */}
+        {/* 底部定位按钮与图例（未选中点位时显示，避开底部地图版权与审图号） */}
         {!selected && (
           <>
             <div
-              className="absolute bottom-5 left-3.5 z-10 flex items-center gap-3 rounded-full bg-white/92 px-3 py-1.5 text-[11px] font-medium text-slate-600 shadow-md ring-1 ring-slate-900/5 backdrop-blur-md"
+              className="absolute bottom-8 left-3.5 z-10 flex items-center gap-3 rounded-full bg-white/92 px-3 py-1.5 text-[11px] font-medium text-slate-600 shadow-md ring-1 ring-slate-900/5 backdrop-blur-md"
               aria-label="状态图例"
             >
               {Object.entries(STATUS_TEXT).map(([k, t]) => (
@@ -451,7 +452,7 @@ export default function Home() {
             </div>
             <button
               onClick={locateMe}
-              className="absolute bottom-4 right-3.5 z-10 grid h-11 w-11 place-items-center rounded-full bg-white/95 text-slate-700 shadow-md ring-1 ring-slate-900/5 backdrop-blur-md transition active:scale-95"
+              className="absolute bottom-8 right-3.5 z-10 grid h-11 w-11 place-items-center rounded-full bg-white/95 text-slate-700 shadow-md ring-1 ring-slate-900/5 backdrop-blur-md transition active:scale-95"
               aria-label="定位到当前位置"
             >
               <LocateFixed className="h-5 w-5" />
