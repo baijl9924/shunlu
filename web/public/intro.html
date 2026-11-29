@@ -1,0 +1,1292 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>顺路（Shunlu）—— AI 青年行 · 2026 高校好事计划作品图文介绍</title>
+    <meta
+      name="description"
+      content="随手拍一张，AI 自动识别城市无障碍路障、打码人脸车牌、标上动态地图，并一键生成 12345 反映文本，让每条回家的路都少一道坎。"
+    />
+    <link rel="icon" href="/logo.svg" type="image/svg+xml" />
+    <style>
+      :root {
+        --brand: #1677ff;
+        --brand-dark: #0e5fd8;
+        --brand-soft: #eef5ff;
+        --emerald: #10b981;
+        --emerald-soft: #ecfdf5;
+        --amber: #f59e0b;
+        --amber-soft: #fffbeb;
+        --ink: #0f172a;
+        --ink-2: #334155;
+        --muted: #64748b;
+        --line: #e2e8f0;
+        --surface: #f7f8fa;
+        --card: #ffffff;
+        --radius: 20px;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        background: var(--surface);
+        color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", sans-serif;
+        font-size: 15px;
+        line-height: 1.7;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      img {
+        max-width: 100%;
+        display: block;
+      }
+
+      .container {
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 0 20px;
+      }
+
+      /* 顶部导航 */
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 40;
+        background: rgba(255, 255, 255, 0.88);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border-bottom: 1px solid rgba(226, 232, 240, 0.85);
+      }
+
+      .topbar-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        height: 60px;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 800;
+        font-size: 17px;
+        letter-spacing: -0.01em;
+      }
+
+      .brand img {
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+        box-shadow: 0 2px 8px rgba(22, 119, 255, 0.2);
+      }
+
+      .brand-sub {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--brand);
+        background: var(--brand-soft);
+        padding: 3px 9px;
+        border-radius: 999px;
+      }
+
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        font-size: 13.5px;
+        font-weight: 500;
+        color: var(--ink-2);
+      }
+
+      .nav-links a:hover {
+        color: var(--brand);
+      }
+
+      .nav-cta {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: var(--brand);
+        color: #fff;
+        font-size: 13px;
+        font-weight: 600;
+        padding: 8px 16px;
+        border-radius: 999px;
+        box-shadow: 0 4px 14px rgba(22, 119, 255, 0.25);
+        transition: background 0.15s ease, transform 0.15s ease;
+        white-space: nowrap;
+      }
+
+      .nav-cta:hover {
+        background: var(--brand-dark);
+      }
+
+      /* Hero */
+      .hero {
+        background: radial-gradient(circle at 82% 10%, rgba(22, 119, 255, 0.14), transparent 46%),
+          linear-gradient(180deg, #eef5ff 0%, #ffffff 68%, #f7f8fa 100%);
+        border-bottom: 1px solid var(--line);
+        padding: 46px 0 38px;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--brand);
+        background: #ffffff;
+        border: 1px solid rgba(22, 119, 255, 0.2);
+        padding: 5px 13px;
+        border-radius: 999px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+      }
+
+      .badge-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--brand);
+      }
+
+      .hero h1 {
+        margin: 18px 0 0;
+        font-size: clamp(28px, 4.8vw, 42px);
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+        font-weight: 800;
+      }
+
+      .hero h1 .accent {
+        color: var(--brand);
+      }
+
+      .hero-lead {
+        margin: 16px 0 0;
+        max-width: 740px;
+        font-size: 16px;
+        color: var(--ink-2);
+        line-height: 1.75;
+      }
+
+      .hero-actions {
+        margin-top: 24px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 11px 20px;
+        border-radius: 13px;
+        font-size: 14px;
+        font-weight: 600;
+        border: 1px solid transparent;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+
+      .btn-primary {
+        background: var(--brand);
+        color: #fff;
+        box-shadow: 0 8px 20px rgba(22, 119, 255, 0.24);
+      }
+
+      .btn-primary:hover {
+        background: var(--brand-dark);
+        transform: translateY(-1px);
+      }
+
+      .btn-outline {
+        background: #fff;
+        color: var(--ink);
+        border-color: var(--line);
+      }
+
+      .btn-outline:hover {
+        border-color: rgba(22, 119, 255, 0.45);
+        color: var(--brand);
+      }
+
+      .stats-strip {
+        margin-top: 26px;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .stat-box {
+        background: rgba(255, 255, 255, 0.92);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 14px 16px;
+      }
+
+      .stat-num {
+        font-size: 24px;
+        font-weight: 800;
+        line-height: 1.15;
+        color: var(--ink);
+      }
+
+      .stat-num.good {
+        color: var(--emerald);
+      }
+
+      .stat-label {
+        margin-top: 4px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      /* 评委 15 秒速通卡 */
+      .judge-card {
+        margin-top: 24px;
+        background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+        color: #fff;
+        border-radius: 22px;
+        padding: 22px 24px;
+        box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
+      }
+
+      .judge-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .judge-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 16px;
+        font-weight: 700;
+      }
+
+      .judge-tag {
+        font-size: 11.5px;
+        font-weight: 600;
+        background: rgba(255, 255, 255, 0.15);
+        padding: 3px 10px;
+        border-radius: 999px;
+      }
+
+      .judge-steps {
+        margin: 14px 0 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .judge-step {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 14px;
+        padding: 12px 14px;
+        font-size: 13px;
+        line-height: 1.6;
+        color: rgba(255, 255, 255, 0.9);
+      }
+
+      .judge-step strong {
+        display: block;
+        color: #fff;
+        font-size: 13.5px;
+        margin-bottom: 3px;
+      }
+
+      .judge-note {
+        margin: 12px 0 0;
+        font-size: 12.5px;
+        color: rgba(255, 255, 255, 0.74);
+      }
+
+      /* 通用 Section */
+      section.block {
+        padding: 42px 0 8px;
+      }
+
+      .sec-eyebrow {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        color: var(--brand);
+        text-transform: uppercase;
+      }
+
+      .sec-title {
+        margin: 6px 0 0;
+        font-size: clamp(22px, 3.2vw, 28px);
+        line-height: 1.25;
+        font-weight: 800;
+        letter-spacing: -0.015em;
+      }
+
+      .sec-desc {
+        margin: 8px 0 0;
+        color: var(--muted);
+        max-width: 720px;
+        font-size: 14.5px;
+      }
+
+      .grid-2 {
+        margin-top: 20px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .grid-3 {
+        margin-top: 20px;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 20px 22px;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+      }
+
+      .card h3 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--ink);
+      }
+
+      .card p {
+        margin: 8px 0 0;
+        font-size: 13.8px;
+        color: var(--ink-2);
+        line-height: 1.7;
+      }
+
+      .pill-num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 9px;
+        background: var(--brand-soft);
+        color: var(--brand);
+        font-size: 12.5px;
+        font-weight: 800;
+        margin-bottom: 10px;
+      }
+
+      .pill-num.amber {
+        background: var(--amber-soft);
+        color: #b45309;
+      }
+
+      .pill-num.green {
+        background: var(--emerald-soft);
+        color: #047857;
+      }
+
+      .quote-banner {
+        margin-top: 16px;
+        background: var(--brand-soft);
+        border: 1px solid rgba(22, 119, 255, 0.2);
+        border-radius: 16px;
+        padding: 16px 20px;
+        font-size: 14.5px;
+        color: var(--ink);
+        line-height: 1.75;
+      }
+
+      .quote-banner strong {
+        color: var(--brand-dark);
+      }
+
+      /* SVG 流程图容器 */
+      .flow-card {
+        margin-top: 20px;
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        padding: 22px;
+        overflow-x: auto;
+      }
+
+      /* 场景卡片 */
+      .scene-tag {
+        display: inline-block;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--brand);
+        background: var(--brand-soft);
+        padding: 3px 10px;
+        border-radius: 999px;
+        margin-bottom: 10px;
+      }
+
+      /* 实机截图画廊 */
+      .gallery {
+        margin-top: 20px;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .shot-card {
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+      }
+
+      .shot-card.wide {
+        grid-column: span 2;
+      }
+
+      .shot-card:hover {
+        transform: translateY(-2px);
+        border-color: rgba(22, 119, 255, 0.35);
+        box-shadow: 0 10px 26px rgba(15, 23, 42, 0.08);
+      }
+
+      .shot-media {
+        position: relative;
+        background: #0f172a;
+        aspect-ratio: 9 / 14;
+        max-height: 360px;
+        overflow: hidden;
+        cursor: zoom-in;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .shot-card.wide .shot-media {
+        aspect-ratio: 16 / 10;
+        max-height: 360px;
+        background: #eef5ff;
+      }
+
+      .shot-media img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: top center;
+      }
+
+      .shot-fallback {
+        display: none;
+        padding: 24px 18px;
+        text-align: center;
+        color: #cbd5e1;
+        font-size: 13px;
+        line-height: 1.6;
+      }
+
+      .shot-media.is-fallback {
+        cursor: default;
+      }
+
+      .shot-media.is-fallback img {
+        display: none;
+      }
+
+      .shot-media.is-fallback .shot-fallback {
+        display: block;
+      }
+
+      .shot-zoom-tip {
+        position: absolute;
+        right: 10px;
+        bottom: 10px;
+        background: rgba(15, 23, 42, 0.72);
+        color: #fff;
+        font-size: 11px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        backdrop-filter: blur(4px);
+      }
+
+      .shot-body {
+        padding: 14px 16px 16px;
+      }
+
+      .shot-index {
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--brand);
+      }
+
+      .shot-body h4 {
+        margin: 2px 0 0;
+        font-size: 14.5px;
+        font-weight: 700;
+        color: var(--ink);
+      }
+
+      .shot-body p {
+        margin: 5px 0 0;
+        font-size: 12.5px;
+        color: var(--muted);
+        line-height: 1.55;
+      }
+
+      /* 列表与标签 */
+      .check-list {
+        margin: 12px 0 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 8px;
+      }
+
+      .check-list li {
+        position: relative;
+        padding-left: 22px;
+        font-size: 13.5px;
+        color: var(--ink-2);
+        line-height: 1.65;
+      }
+
+      .check-list li::before {
+        content: "✓";
+        position: absolute;
+        left: 0;
+        top: 0;
+        color: var(--brand);
+        font-weight: 800;
+      }
+
+      .chip-row {
+        margin-top: 14px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .chip {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ink-2);
+        background: var(--surface);
+        border: 1px solid var(--line);
+        padding: 5px 11px;
+        border-radius: 999px;
+      }
+
+      /* 改变对比表 */
+      .impact-table {
+        margin-top: 20px;
+        width: 100%;
+        border-collapse: collapse;
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        overflow: hidden;
+      }
+
+      .impact-table th,
+      .impact-table td {
+        text-align: left;
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--line);
+        font-size: 13.5px;
+        vertical-align: top;
+      }
+
+      .impact-table th {
+        background: #f8fafc;
+        color: var(--muted);
+        font-size: 12.5px;
+        font-weight: 700;
+      }
+
+      .impact-table tr:last-child td {
+        border-bottom: none;
+      }
+
+      /* 三阶段路线 */
+      .phase-badge {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 3px 9px;
+        border-radius: 999px;
+        margin-bottom: 10px;
+      }
+
+      .phase-done {
+        background: var(--emerald-soft);
+        color: #047857;
+      }
+
+      .phase-next {
+        background: var(--brand-soft);
+        color: var(--brand-dark);
+      }
+
+      .phase-future {
+        background: #f1f5f9;
+        color: #475569;
+      }
+
+      /* 页脚 */
+      footer {
+        margin-top: 48px;
+        border-top: 1px solid var(--line);
+        background: #fff;
+        padding: 28px 0 36px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .footer-inner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+      }
+
+      .footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 16px;
+      }
+
+      .footer-links a:hover,
+      .footer-links button:hover {
+        color: var(--brand);
+      }
+
+      .print-btn {
+        background: var(--brand-soft);
+        color: var(--brand);
+        border: 1px solid rgba(22, 119, 255, 0.2);
+        border-radius: 999px;
+        padding: 6px 14px;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      /* 灯箱放大 */
+      .lightbox {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        background: rgba(15, 23, 42, 0.88);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        backdrop-filter: blur(4px);
+      }
+
+      .lightbox.open {
+        display: flex;
+      }
+
+      .lightbox-inner {
+        position: relative;
+        max-width: 92vw;
+        max-height: 90vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .lightbox-inner img {
+        max-width: 100%;
+        max-height: 82vh;
+        border-radius: 14px;
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      }
+
+      .lightbox-cap {
+        color: #e2e8f0;
+        font-size: 13px;
+        text-align: center;
+      }
+
+      .lightbox-close {
+        position: fixed;
+        top: 18px;
+        right: 18px;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        border: none;
+        background: rgba(255, 255, 255, 0.16);
+        color: #fff;
+        font-size: 20px;
+        cursor: pointer;
+      }
+
+      /* 响应式 */
+      @media (max-width: 820px) {
+        .nav-links {
+          display: none;
+        }
+        .stats-strip {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .judge-steps,
+        .grid-3,
+        .grid-2,
+        .gallery {
+          grid-template-columns: 1fr;
+        }
+        .shot-card.wide {
+          grid-column: span 1;
+        }
+        .shot-media {
+          max-height: 440px;
+        }
+      }
+
+      /* 打印 / Ctrl+P 导出 PDF 专用样式 */
+      @media print {
+        @page {
+          size: A4;
+          margin: 12mm;
+        }
+        body {
+          background: #fff;
+          font-size: 12px;
+          line-height: 1.55;
+        }
+        .topbar,
+        .no-print,
+        .shot-zoom-tip,
+        .lightbox {
+          display: none !important;
+        }
+        .hero {
+          padding: 16px 0 18px;
+          background: #fff;
+        }
+        .judge-card {
+          background: #0f172a !important;
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+          break-inside: avoid;
+        }
+        .card,
+        .shot-card,
+        .flow-card,
+        .impact-table {
+          break-inside: avoid;
+          box-shadow: none;
+        }
+        .gallery {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .shot-card.wide {
+          grid-column: span 2;
+        }
+        section.block {
+          padding: 20px 0 6px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- 顶部栏 -->
+    <header class="topbar no-print">
+      <div class="container topbar-inner">
+        <a href="#top" class="brand">
+          <img src="/logo.svg" alt="顺路图标" />
+          <span>顺路</span>
+          <span class="brand-sub">作品图文介绍</span>
+        </a>
+        <nav class="nav-links" aria-label="章节导航">
+          <a href="#why">为什么做</a>
+          <a href="#concept">理念与闭环</a>
+          <a href="#scenarios">使用场景</a>
+          <a href="#screens">实机界面</a>
+          <a href="#tech">AI 与合规</a>
+          <a href="#impact">改变与规划</a>
+        </nav>
+        <a href="https://app.shunlu.cc.cd" target="_blank" rel="noreferrer" class="nav-cta">15 秒在线体验 →</a>
+      </div>
+    </header>
+
+    <!-- Hero -->
+    <div id="top" class="hero">
+      <div class="container">
+        <span class="badge">
+          <span class="badge-dot"></span>
+          AI 青年行 · 2026 高校好事计划参赛作品 · 吉林大学团队
+        </span>
+        <h1>
+          顺路：随手拍一张，<br />
+          <span class="accent">让每条回家的路都少一道坎</span>
+        </h1>
+        <p class="hero-lead">
+          一款面向公众的城市无障碍环境体检与众包协作产品（Web H5 + Android 正式签名 APK）。市民随手拍下盲道被占、坡道损坏或台阶缺扶手，AI 自动识别隐患、为人脸和车牌打码、标上动态避障地图，并一键写好援引《中华人民共和国无障碍环境建设法》的 12345 / 12315 反映文本。
+        </p>
+
+        <div class="hero-actions no-print">
+          <a href="https://app.shunlu.cc.cd" target="_blank" rel="noreferrer" class="btn btn-primary">打开 H5 免安装体验</a>
+          <a href="https://www.shunlu.cc.cd" target="_blank" rel="noreferrer" class="btn btn-outline">官网与 APK 下载页</a>
+          <a href="https://github.com/baijl9924/shunlu" target="_blank" rel="noreferrer" class="btn btn-outline">GitHub 开源仓库（MIT）</a>
+          <button type="button" class="btn btn-outline" onclick="window.print()">导出 PDF 材料</button>
+        </div>
+
+        <div class="stats-strip" aria-label="线上实时共治数据">
+          <div class="stat-box">
+            <div class="stat-num" id="stat-issues">12</div>
+            <div class="stat-label">线上已标记无障碍问题</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num good" id="stat-fixed">3</div>
+            <div class="stat-label">已核实推动整改</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" id="stat-confirm">20</div>
+            <div class="stat-label">市民「我也遇到」确认</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" id="stat-cities">3</div>
+            <div class="stat-label">已覆盖城市</div>
+          </div>
+        </div>
+
+        <!-- 评委 15 秒免注册体验卡 -->
+        <div class="judge-card">
+          <div class="judge-head">
+            <div class="judge-title">评委 15 秒免注册极速体验指引</div>
+            <span class="judge-tag">电脑端 / 手机端均适用 · 零注册门槛</span>
+          </div>
+          <ol class="judge-steps">
+            <li class="judge-step">
+              <strong>① 打开免安装 H5</strong>
+              访问 https://app.shunlu.cc.cd，直接浏览动态无障碍地图，点顶部放大镜可搜索城市、地点或路障关键词。
+            </li>
+            <li class="judge-step">
+              <strong>② 零照片试玩完整 AI 链路</strong>
+              点底部蓝色相机按钮，点击<strong>「用示例图试玩 AI 识别」</strong>，自动免注册开启游客模式并调用真实通义千问视觉大模型。
+            </li>
+            <li class="judge-step">
+              <strong>③ 查验打码、文书与体检报告</strong>
+              查看人脸/车牌自动打码与手动补涂，一键生成 12345 反映文本预览（试玩不写入公共地图），再切换「报告」查看城市健康度与长图。
+            </li>
+          </ol>
+          <p class="judge-note">
+            产品纯公益、全程免费、无商业化导流；如想体验真机原生封装（正式签名覆盖升级、海报直存相册），可直接下载 https://www.shunlu.cc.cd/shunlu.apk 。
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <main class="container">
+      <!-- 一、为什么做 -->
+      <section id="why" class="block">
+        <div class="sec-eyebrow">01 · WHY WE BUILT THIS</div>
+        <h2 class="sec-title">为什么做「顺路」？</h2>
+        <p class="sec-desc">
+          我国有约 8500 万残疾人、3 亿 60 岁以上老年人以及无数推婴儿车出行的家庭。虽然《中华人民共和国无障碍环境建设法》已正式施行，但日常出行中盲道被占、坡道破损、台阶无扶手依然随处可见。我们调研了现有政务随手拍、商业轮椅导航与公益诉讼小程序，发现三处真实空白：
+        </p>
+
+        <div class="grid-3">
+          <div class="card">
+            <span class="pill-num amber">痛点 1</span>
+            <h3>现有地图不标「哪里此刻受阻」</h3>
+            <p>主流导航只标注静态无障碍设施在哪里，却不标哪里正被共享单车/私家车占压或坡道破损，视障与轮椅群体出门仍可能撞上临时路障。</p>
+          </div>
+          <div class="card">
+            <span class="pill-num amber">痛点 2</span>
+            <h3>想帮一把，但 5 分钟门槛劝退善意</h3>
+            <p>向 12345 反映一次问题，需要查具体地址、组织客观描述、判断责任部门，还担心拍到路人人脸与车牌侵权，绝大多数热心路人因此放弃。</p>
+          </div>
+          <div class="card">
+            <span class="pill-num amber">痛点 3</span>
+            <h3>单次投诉缺少沉淀与闭环回响</h3>
+            <p>反映完成后既没有地图沉淀帮其他行人提前避障，也看不到后续有没有真正整改，做好事缺少「被看见」的成就感与持续动力。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 二、产品理念与闭环 -->
+      <section id="concept" class="block">
+        <div class="sec-eyebrow">02 · PRODUCT PHILOSOPHY</div>
+        <h2 class="sec-title">产品理念：不做投诉孤岛，做「AI 填单助手 + 动态避障地图」</h2>
+        <div class="quote-banner">
+          紧扣「AI 向善，用技术把做好事变简单」——<strong>顺路</strong>不去另造一座无人问津的新投诉平台，而是用多模态 AI 把原本需要 5 分钟的规范反映压缩成<strong>顺手 10 秒</strong>的小事：一边实时汇成<strong>动态无障碍避障地图</strong>帮出行不便群体绕开风险，一边直通 <strong>12345 / 12315 / 最高检「益心为公」</strong>推动真实整改。
+        </div>
+
+        <div class="flow-card" aria-label="顺路公益共治闭环流程图">
+          <svg viewBox="0 0 880 185" width="100%" role="img" aria-label="发现随手拍、AI 识别打码、地图避障与 12345 反映、众包复查与城市体检报告四步闭环">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#1677ff" />
+              </marker>
+            </defs>
+
+            <!-- 4 步节点 -->
+            <g>
+              <rect x="8" y="18" width="192" height="118" rx="16" fill="#eef5ff" stroke="#93c5fd" stroke-width="1.5" />
+              <text x="24" y="44" font-size="11" font-weight="700" fill="#1677ff">STEP 01 · 发现</text>
+              <text x="24" y="68" font-size="15" font-weight="800" fill="#0f172a">免注册随手拍</text>
+              <text x="24" y="92" font-size="12" fill="#475569">路过盲道/坡道随手拍</text>
+              <text x="24" y="112" font-size="12" fill="#475569">自动定位 · 支持示例试玩</text>
+            </g>
+
+            <line x1="204" y1="77" x2="230" y2="77" stroke="#1677ff" stroke-width="2" marker-end="url(#arrow)" />
+
+            <g>
+              <rect x="234" y="18" width="192" height="118" rx="16" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" />
+              <text x="250" y="44" font-size="11" font-weight="700" fill="#1677ff">STEP 02 · AI 处理</text>
+              <text x="250" y="68" font-size="15" font-weight="800" fill="#0f172a">视觉识别 + 自动打码</text>
+              <text x="250" y="92" font-size="12" fill="#475569">qwen3-vl-plus 审核与分级</text>
+              <text x="250" y="112" font-size="12" fill="#475569">去 EXIF + 人脸车牌打码</text>
+            </g>
+
+            <line x1="430" y1="77" x2="456" y2="77" stroke="#1677ff" stroke-width="2" marker-end="url(#arrow)" />
+
+            <g>
+              <rect x="460" y="18" width="192" height="118" rx="16" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" />
+              <text x="476" y="44" font-size="11" font-weight="700" fill="#1677ff">STEP 03 · 行动</text>
+              <text x="476" y="68" font-size="15" font-weight="800" fill="#0f172a">上地图 + 一键反映</text>
+              <text x="476" y="92" font-size="12" fill="#475569">动态避障地图 + 语音播报</text>
+              <text x="476" y="112" font-size="12" fill="#475569">生成 12345 / 12315 文书</text>
+            </g>
+
+            <line x1="656" y1="77" x2="682" y2="77" stroke="#1677ff" stroke-width="2" marker-end="url(#arrow)" />
+
+            <g>
+              <rect x="686" y="18" width="186" height="118" rx="16" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.5" />
+              <text x="702" y="44" font-size="11" font-weight="700" fill="#059669">STEP 04 · 闭环</text>
+              <text x="702" y="68" font-size="15" font-weight="800" fill="#0f172a">复查核实 + 城市报告</text>
+              <text x="702" y="92" font-size="12" fill="#475569">我也遇到 + 2 人共识结案</text>
+              <text x="702" y="112" font-size="12" fill="#475569">健康度评分 · 导长图/PDF</text>
+            </g>
+
+            <!-- 回流闭环线 -->
+            <path d="M 779 138 L 779 164 L 104 164 L 104 142" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow)" />
+            <rect x="330" y="151" width="224" height="24" rx="12" fill="#f8fafc" stroke="#e2e8f0" />
+            <text x="442" y="167" text-anchor="middle" font-size="11.5" font-weight="600" fill="#475569">积分 · 勋章 · 排行榜激励持续参与</text>
+          </svg>
+        </div>
+      </section>
+
+      <!-- 三、典型使用场景 -->
+      <section id="scenarios" class="block">
+        <div class="sec-eyebrow">03 · USER SCENARIOS</div>
+        <h2 class="sec-title">谁会在什么场景下使用「顺路」？</h2>
+        <div class="grid-2">
+          <div class="card">
+            <span class="scene-tag">场景 1 · 通勤与校园步行</span>
+            <h3>高校学生 / 普通市民顺手记录</h3>
+            <p>上学、取快递或下班路过看到共享单车占压盲道、施工围挡阻断无障碍坡道，免注册打开顺路拍一张，10 秒完成标注与 12345 规范反映，不必担心拍到路人或车牌侵权。</p>
+          </div>
+          <div class="card">
+            <span class="scene-tag">场景 2 · 出门前路线避障</span>
+            <h3>轮椅使用者、视障朋友与推婴儿车家庭</h3>
+            <p>出门前在首页按地点搜索目的地周边路障，或切换列表按「离我最近」排序，点开详情可直接点击「语音播报」听取路障位置与安全隐患等级，提前绕行少走弯路。</p>
+          </div>
+          <div class="card">
+            <span class="scene-tag">场景 3 · 路过共鸣与回头看</span>
+            <h3>同路段热心邻居推动加速整改</h3>
+            <p>经过已被标注的路障时点一下「我也遇到」增加关注权重；几天后再路过看到盲道清理完毕，随手拍张复查照提交「已经修好了」，满 2 位正式市民或原发布者确认即可点亮绿色「已整改」。</p>
+          </div>
+          <div class="card">
+            <span class="scene-tag">场景 4 · 志愿调研与政社协同</span>
+            <h3>高校青协、志愿队与残联督导</h3>
+            <p>在校园或街道开展集中无障碍体检后，一键生成带健康度评分与 AI 整改建议的《城市/区县无障碍体检报告》长图或 PDF，直接递交学校后勤、街道办或检察公益诉讼平台。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 四、我们做了什么 + 5 张实机截图 -->
+      <section id="screens" class="block">
+        <div class="sec-eyebrow">04 · WHAT WE BUILT</div>
+        <h2 class="sec-title">我们做了什么：真实线上全功能产品与实机界面</h2>
+        <p class="sec-desc">
+          严格对标《参与须知》<strong>简洁易用、趣味持续、务实有效</strong>三项基本要求，不是停留在 PPT 上的概念 Demo，而是已上线运行、手机电脑均可完整体验的真实产品（点击下方任意截图可放大查看）。
+        </p>
+
+        <div class="grid-3">
+          <div class="card">
+            <span class="pill-num">简洁易用</span>
+            <h3>免注册即用，零门槛体验</h3>
+            <ul class="check-list">
+              <li>游客懒创建：浏览零建号，拍照/共鸣/复查自动进入体验</li>
+              <li>内置合规合成示例图，电脑端 15 秒试玩完整 AI 链路</li>
+              <li>地图站内路障 + 城市/地点联想双检索，内置语音播报</li>
+            </ul>
+          </div>
+          <div class="card">
+            <span class="pill-num green">趣味持续</span>
+            <h3>让善意有回响、可沉淀</h3>
+            <ul class="check-list">
+              <li>上报/确认/反映/复查积分、4 级体检官、专属编号与 7 枚勋章</li>
+              <li>游客可随时设昵称密码原地转正，完整继承记录并入榜</li>
+              <li>一键生成体检官分享海报，Android App 支持直存相册与分享</li>
+            </ul>
+          </div>
+          <div class="card">
+            <span class="pill-num amber">务实有效</span>
+            <h3>推动真实整改，结果可见</h3>
+            <ul class="check-list">
+              <li>AI 援引《无障碍环境建设法》撰写 12345 / 12315 反映文本</li>
+              <li>2 人共识「回头看」复查机制，状态流转透明可核实</li>
+              <li>城市/区县健康度环形评分 + AI 整改建议 + 导出 PDF/长图</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="gallery">
+          <figure class="shot-card">
+            <div class="shot-media" data-zoom="screenshots/01-map.png" data-caption="01 · 地图主页与搜索：动态无障碍点位、城市与地点搜索、完整腾讯地图审图号">
+              <img src="screenshots/01-map.png" alt="顺路地图主页与搜索功能截图" onerror="this.parentElement.classList.add('is-fallback')" />
+              <div class="shot-fallback">地图主页与搜索界面<br />可直达 https://app.shunlu.cc.cd 查看</div>
+              <span class="shot-zoom-tip">点击放大</span>
+            </div>
+            <figcaption class="shot-body">
+              <span class="shot-index">SCREEN 01</span>
+              <h4>动态无障碍地图与搜索</h4>
+              <p>红/黄/绿三色标示待反映、已反映与已整改点位；支持城市/地点与路障关键词双搜索，完整保留地图版权审图号。</p>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <div class="shot-media" data-zoom="screenshots/02-ai-blur.png" data-caption="02 · AI 视觉识别与自动打码：通义千问自动分类分级，即时打码人脸车牌并支持手动补涂">
+              <img src="screenshots/02-ai-blur.png" alt="顺路 AI 识别与自动打码确认页截图" onerror="this.parentElement.classList.add('is-fallback')" />
+              <div class="shot-fallback">AI 识别与人脸/车牌自动打码界面<br />可在拍照页点击示例图试玩</div>
+              <span class="shot-zoom-tip">点击放大</span>
+            </div>
+            <figcaption class="shot-body">
+              <span class="shot-index">SCREEN 02</span>
+              <h4>AI 识别与人脸/车牌自动打码</h4>
+              <p>单次调用 qwen3-vl-plus 完成审核、9 类识别、隐患分级与隐私定位，服务端即时打码并支持手指手动补涂。</p>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <div class="shot-media" data-zoom="screenshots/03-detail-12345.png" data-caption="03 · 问题详情与 12345 填单助手：AI 规范反映文本、本地资料卡、语音播报与路过复查">
+              <img src="screenshots/03-detail-12345.png" alt="顺路问题详情页与 12345 反映文本截图" onerror="this.parentElement.classList.add('is-fallback')" />
+              <div class="shot-fallback">问题详情页与 12345 反映文本<br />含语音播报、本地资料卡与路过复查</div>
+              <span class="shot-zoom-tip">点击放大</span>
+            </div>
+            <figcaption class="shot-body">
+              <span class="shot-index">SCREEN 03</span>
+              <h4>12345 AI 填单与路过复查</h4>
+              <p>自动生成援引《无障碍环境建设法》的规范反映文本，姓名电话仅存本机，支持一键复制、拨号、语音播报与复查。</p>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <div class="shot-media" data-zoom="screenshots/04-report.png" data-caption="04 · 城市无障碍体检报告：健康度环形评分、状态分布、AI 整改建议与长图/PDF 导出">
+              <img src="screenshots/04-report.png" alt="顺路城市无障碍体检报告截图" onerror="this.parentElement.classList.add('is-fallback')" />
+              <div class="shot-fallback">城市无障碍体检报告<br />含健康度评分、AI 整改建议与 PDF 导出</div>
+              <span class="shot-zoom-tip">点击放大</span>
+            </div>
+            <figcaption class="shot-body">
+              <span class="shot-index">SCREEN 04</span>
+              <h4>城市无障碍体检报告</h4>
+              <p>按城市与区县实时计算健康度评分，由 AI 生成 3 条可落地整改建议，支持听报告、保存长图与导出 PDF。</p>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card wide">
+            <div class="shot-media" data-zoom="screenshots/05-website.png" data-caption="05 · 产品官网与下载页（www.shunlu.cc.cd）：H5 免安装直达、Android 正式签名 APK 下载与双二维码">
+              <img src="screenshots/05-website.png" alt="顺路官网与 APK 下载页截图" onerror="this.parentElement.classList.add('is-fallback')" />
+              <div class="shot-fallback">产品官网与安装包下载页<br />https://www.shunlu.cc.cd</div>
+              <span class="shot-zoom-tip">点击放大</span>
+            </div>
+            <figcaption class="shot-body">
+              <span class="shot-index">SCREEN 05</span>
+              <h4>产品官网与全端交付（H5 + Android 正式签名 APK）</h4>
+              <p>提供安卓正式签名 APK（支持覆盖升级、客户端版本更新检测与海报一键存相册）及全平台 H5 网页版，页脚配备《隐私与数据说明》与 MIT 开源仓库入口。</p>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- 五、AI 架构与安全隐私合规 -->
+      <section id="tech" class="block">
+        <div class="sec-eyebrow">05 · AI ARCHITECTURE &amp; COMPLIANCE</div>
+        <h2 class="sec-title">多模态 AI 深度融入与全链路隐私合规</h2>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>多模态 AI 工程流水线</h3>
+            <ul class="check-list">
+              <li><strong>视觉大模型（qwen3-vl-plus）</strong>：图片归一化并等比缩放至 1000×1000 画布，单次请求完成内容审图、9 大类识别、严重度分级、责任部门与渠道推荐、人脸/车牌目标框坐标定位。</li>
+              <li><strong>文本大模型（qwen-plus）</strong>：结合法条自动撰写 200 字以内规范 12345/12315 反映文书，并按城市/区县聚合生成带缓存的体检摘要与 3 条可落地整改建议。</li>
+              <li><strong>高可用降级</strong>：逆地理编码与地点搜索优先调用腾讯位置服务，配额受限时自动回退 OpenStreetMap Nominatim 并带缓存与坐标系转换。</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h3>隐私保护、防刷机制与开源合规</h3>
+            <ul class="check-list">
+              <li><strong>三重隐私守护</strong>：服务端 <code>sharp</code> 自动擦除 EXIF 元数据并即时马赛克打码；私有草稿图禁止公网直访；举报人姓名电话仅存本机 <code>localStorage</code> 绝不上传。</li>
+              <li><strong>游客分层防刷</strong>：访客每小时限 5 次 AI 识别、每日限发 3 条真实标记、示例图禁止入公网地图、访客复查不计入「2 人自动结案」权重、暂不入榜。</li>
+              <li><strong>第三方合规齐备</strong>：正式账号采用加盐 <code>scrypt</code> 哈希；仓库含 MIT <code>LICENSE</code> 与 <code>THIRD_PARTY_NOTICES.md</code>（含 SIL OFL 1.1 字体声明、腾讯地图审图号与 OSM 署名）。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="chip-row">
+          <span class="chip">React 19 + TypeScript</span>
+          <span class="chip">Vite 8 + Tailwind CSS v4</span>
+          <span class="chip">Node.js 22 + Hono + SQLite</span>
+          <span class="chip">阿里云百炼 qwen3-vl-plus / qwen-plus</span>
+          <span class="chip">sharp 服务端脱敏打码</span>
+          <span class="chip">腾讯位置服务 GL / WebService</span>
+          <span class="chip">Capacitor 8 正式签名 APK</span>
+          <span class="chip">GitHub Actions 自动部署</span>
+        </div>
+      </section>
+
+      <!-- 六、帮助了谁、带来了怎样的改变与孵化规划 -->
+      <section id="impact" class="block">
+        <div class="sec-eyebrow">06 · IMPACT &amp; ROADMAP</div>
+        <h2 class="sec-title">帮助了谁、带来了怎样的改变与后续规划</h2>
+
+        <table class="impact-table">
+          <thead>
+            <tr>
+              <th style="width: 24%">服务对象</th>
+              <th style="width: 36%">过去遇到的障碍</th>
+              <th style="width: 40%">「顺路」带来的改变</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>轮椅使用者、视障朋友、老年人及推婴儿车家庭</strong></td>
+              <td>出门前不知道哪段盲道被占、哪处坡道损坏，遇到后只能绕远路甚至面临磕绊摔倒风险。</td>
+              <td>可在出行前通过地图与地点搜索提前发现路障，听取语音播报避开高危隐患，并切身受益于社区整改。</td>
+            </tr>
+            <tr>
+              <td><strong>热心高校学生与普通市民</strong></td>
+              <td>想反映路障但查地址、写 12345 文本、手动给路人打码流程繁琐，公益行动难以坚持。</td>
+              <td>免注册 10 秒完成随手拍与规范填单，通过「我也遇到」、复查结案、积分勋章和分享海报看见自己带来的改变。</td>
+            </tr>
+            <tr>
+              <td><strong>高校后勤、街道办与市政治理部门</strong></td>
+              <td>缺乏高频、带定位和现场凭证的片区无障碍隐患全景视图，排查成本高。</td>
+              <td>一键获取按区县、类型和严重度聚合的《城市无障碍体检报告》与 AI 优先整改建议，精准高效处置高危点位。</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="grid-3">
+          <div class="card">
+            <span class="phase-badge phase-done">阶段一 · 已完成上线</span>
+            <h3>全链路真实产品交付</h3>
+            <p>完成官网、免安装 H5、Android 正式签名 APK、多模态 AI 识别打码、游客分级体验、示例图试玩、地图搜索、城市体检报告与开源合规体系。</p>
+          </div>
+          <div class="card">
+            <span class="phase-badge phase-next">阶段二 · 12 月加速营</span>
+            <h3>校园与社区体检落地</h3>
+            <p>联合高校志愿服务队与地方残联开展「无障碍体检周」，积累真实整改闭环案例；优化同点位多拍 AI 聚簇去重，减少重复工单。</p>
+          </div>
+          <div class="card">
+            <span class="phase-badge phase-future">阶段三 · 长期孵化</span>
+            <h3>微信小程序与政社协同</h3>
+            <p>依托孵化资质迁移至微信小程序，接入微信一键登录与群卡片转发，探索将结构化报告定期对接 12345 热线与「益心为公」公益渠道。</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="container footer-inner">
+        <div>
+          <strong>顺路（Shunlu）</strong> · 吉林大学高校公益开发团队 · AI 青年行 2026 高校好事计划参赛作品（全程免费 · MIT 开源）
+        </div>
+        <div class="footer-links no-print">
+          <a href="https://app.shunlu.cc.cd" target="_blank" rel="noreferrer">H5 在线体验</a>
+          <a href="https://www.shunlu.cc.cd" target="_blank" rel="noreferrer">产品官网</a>
+          <a href="https://github.com/baijl9924/shunlu" target="_blank" rel="noreferrer">GitHub 源码</a>
+          <button type="button" class="print-btn" onclick="window.print()">打印 / 另存为 PDF</button>
+        </div>
+      </div>
+    </footer>
+
+    <!-- 点击放大灯箱 -->
+    <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="界面截图大图预览">
+      <button type="button" class="lightbox-close" id="lb-close" aria-label="关闭大图">×</button>
+      <div class="lightbox-inner">
+        <img id="lb-img" src="" alt="" />
+        <p id="lb-cap" class="lightbox-cap"></p>
+      </div>
+    </div>
+
+    <script>
+      // 在线时同步最新实时共治数据（离线打开或导 PDF 时自动保留静态兜底值）
+      fetch('/api/stats')
+        .then(function (r) {
+          return r.ok ? r.json() : null;
+        })
+        .then(function (s) {
+          if (!s) return;
+          if (typeof s.issues === 'number') document.getElementById('stat-issues').textContent = s.issues;
+          if (typeof s.fixed === 'number') document.getElementById('stat-fixed').textContent = s.fixed;
+          if (typeof s.confirmations === 'number') document.getElementById('stat-confirm').textContent = s.confirmations;
+          if (typeof s.cities === 'number') document.getElementById('stat-cities').textContent = s.cities;
+        })
+        .catch(function () {});
+
+      // 截图点击放大灯箱
+      var lb = document.getElementById('lightbox');
+      var lbImg = document.getElementById('lb-img');
+      var lbCap = document.getElementById('lb-cap');
+      function closeLb() {
+        lb.classList.remove('open');
+        lbImg.src = '';
+      }
+      document.querySelectorAll('.shot-media[data-zoom]').forEach(function (el) {
+        el.addEventListener('click', function () {
+          if (el.classList.contains('is-fallback')) return;
+          lbImg.src = el.getAttribute('data-zoom') || '';
+          lbCap.textContent = el.getAttribute('data-caption') || '';
+          lb.classList.add('open');
+        });
+      });
+      document.getElementById('lb-close').addEventListener('click', closeLb);
+      lb.addEventListener('click', function (e) {
+        if (e.target === lb) closeLb();
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') closeLb();
+      });
+    </script>
+  </body>
+</html>
