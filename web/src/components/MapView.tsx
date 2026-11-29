@@ -122,6 +122,14 @@ export default function MapView({ tmapKey, center, zoom = 15, issues = [], onSel
       map.setCenter(new window.TMap.LatLng(center.lat, center.lng));
   }, [center.lat, center.lng]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !window.TMap) return;
+    if (typeof map.getZoom === 'function' && Math.abs(map.getZoom() - zoom) > 0.1) {
+      map.setZoom(zoom);
+    }
+  }, [zoom]);
+
   return (
     <div className={`relative isolate z-0 overflow-hidden ${className || ''}`}>
       <div ref={el} className="absolute inset-0" aria-label="问题地图" role="application" />

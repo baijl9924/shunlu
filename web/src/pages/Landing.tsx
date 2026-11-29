@@ -13,6 +13,7 @@ import {
   Smartphone,
   Sparkles,
   Users,
+  X,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
@@ -33,6 +34,17 @@ export default function Landing() {
   const [issues, setIssues] = useState<Issue[]>([]);
   const [qrApk, setQrApk] = useState('');
   const [qrWeb, setQrWeb] = useState('');
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+
+  const isProdSite = typeof window !== 'undefined' && location.hostname.endsWith('shunlu.cc.cd');
+  const appUrl = (path = '') => (isProdSite ? `https://app.shunlu.cc.cd${path || '/'}` : path || '/app');
+
+  useEffect(() => {
+    if (!privacyOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPrivacyOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [privacyOpen]);
 
   useEffect(() => {
     api<Stats>('/api/stats').then(setStats).catch(() => {});
@@ -73,9 +85,9 @@ export default function Landing() {
             <a href="#workflow" className="transition hover:text-brand">
               使用流程
             </a>
-            <Link to="/report" className="transition hover:text-brand">
+            <AppLink href={appUrl('/report')} className="transition hover:text-brand">
               城市体检报告
-            </Link>
+            </AppLink>
             <a href="#download" className="transition hover:text-brand">
               下载安装包
             </a>
@@ -90,13 +102,13 @@ export default function Landing() {
               <Download className="h-3.5 w-3.5" />
               下载 APK
             </a>
-            <Link
-              to="/app"
+            <AppLink
+              href={appUrl()}
               className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-[13px] font-semibold text-white shadow-sm shadow-brand/25 transition hover:bg-brand-dark"
             >
               在线体验
               <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
+            </AppLink>
           </div>
         </div>
       </header>
@@ -133,24 +145,24 @@ export default function Landing() {
                 <span>
                   下载 Android 安装包
                   <span className="ml-1.5 text-[12px] font-normal text-white/80">
-                    {ver ? `v${ver.version} · ` : ''}APK 4.3 MB
+                    {ver ? `v${ver.version} · ` : ''}Android APK
                   </span>
                 </span>
               </a>
 
-              <Link
-                to="/app"
+              <AppLink
+                href={appUrl()}
                 className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-6 py-3.5 text-[15px] font-semibold text-slate-800 shadow-xs transition hover:border-brand/40 hover:text-brand active:scale-[0.98]"
               >
                 <Globe className="h-5 w-5 text-brand" />
                 免安装 · 打开 H5 网页版
-              </Link>
+              </AppLink>
             </div>
 
             <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-slate-500">
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                全程免费 · 免注册即用
+                全程免费 · 免注册游客即用
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="h-4 w-4 text-brand" />
@@ -201,18 +213,18 @@ export default function Landing() {
                       {stats ? `${stats.issues} 处记录 · ${stats.fixed} 处已整改` : '连接实时无障碍地图…'}
                     </p>
                   </div>
-                  <Link to="/app" className="rounded-lg bg-brand px-2.5 py-1 text-[11px] font-semibold text-white">
+                  <AppLink href={appUrl()} className="rounded-lg bg-brand px-2.5 py-1 text-[11px] font-semibold text-white">
                     进入
-                  </Link>
+                  </AppLink>
                 </div>
 
                 {/* 实时近期上报卡片 */}
                 <p className="mb-2 mt-3.5 px-1 text-[11px] font-semibold text-slate-400">最新市民实拍记录</p>
                 <div className="space-y-2">
                   {issues.slice(0, 3).map((item) => (
-                    <Link
+                    <AppLink
                       key={item.id}
-                      to={`/issue/${item.id}`}
+                      href={appUrl(`/issue/${item.id}`)}
                       className="flex items-center gap-2.5 rounded-2xl border border-slate-200/70 bg-white p-2 shadow-2xs transition hover:border-brand/40"
                     >
                       <img src={assetUrl(item.photo)} alt={item.title} className="h-14 w-14 shrink-0 rounded-xl bg-slate-100 object-cover" />
@@ -227,7 +239,7 @@ export default function Landing() {
                         <p className="mt-0.5 truncate text-[13px] font-semibold text-slate-900">{item.title}</p>
                         <p className="truncate text-[11px] text-slate-400">{item.address}</p>
                       </div>
-                    </Link>
+                    </AppLink>
                   ))}
                   {issues.length === 0 && (
                     <div className="rounded-2xl bg-white p-6 text-center text-[12px] text-slate-400">正在加载实时记录…</div>
@@ -235,13 +247,13 @@ export default function Landing() {
                 </div>
 
                 {/* 底部随手拍入口预览 */}
-                <Link
-                  to="/capture"
+                <AppLink
+                  href={appUrl('/capture')}
                   className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-2xl bg-brand py-3 text-[13px] font-semibold text-white shadow-md shadow-brand/25 transition hover:bg-brand-dark"
                 >
                   <Camera className="h-4 w-4" />
-                  立即随手拍体验
-                </Link>
+                  免注册随手拍 / 示例图试玩
+                </AppLink>
               </div>
             </div>
           </div>
@@ -273,13 +285,13 @@ export default function Landing() {
         <div className="mt-10 grid gap-5 sm:grid-cols-2">
           <FeatureCard
             icon={Camera}
-            title="随手拍 · AI 视觉识别与内容审核"
-            desc="接入通义千问视觉大模型，拍下照片后自动判断问题分类（盲道、坡道、扶手、电梯等）、评估安全隐患等级、撰写客观现场说明，同时自动过滤无关或不当图片。"
+            title="随手拍 · AI 视觉识别与示例图试玩"
+            desc="接入通义千问视觉大模型（qwen3-vl-plus），自动判断 9 类无障碍问题、评估隐患等级并过滤无关图片；支持免注册游客体验与内置示例路障图试玩，电脑端 15 秒也能走通全流程。"
           />
           <FeatureCard
             icon={ShieldCheck}
             title="隐私优先 · 自动打码与本地资料卡"
-            desc="AI 自动定位画面中的行人面孔与机动车车牌，服务端即时打码，也支持手指手动补涂；举报人姓名与电话仅存于用户本机，不上传服务器。"
+            desc="自动抹除照片 EXIF 拍摄元数据，AI 定位人脸与机动车车牌并服务端即时打码，同时支持手动补涂；举报人姓名与电话仅存于用户本机，不上传服务器。"
           />
           <FeatureCard
             icon={FileText}
@@ -289,7 +301,7 @@ export default function Landing() {
           <FeatureCard
             icon={BarChart3}
             title="城市无障碍体检报告 · 看见改变"
-            desc="按城市与区县实时汇总问题分布、计算无障碍健康度评分，由 AI 生成可落地的整改建议，支持一键生成高清分享长图或导出 PDF 递交相关部门。"
+            desc="按城市与区县实时汇总问题分布、计算无障碍健康度评分，由 AI 生成可落地的整改建议，支持语音听报告、一键保存分享长图或导出 PDF 递交相关部门。"
           />
         </div>
       </section>
@@ -321,7 +333,7 @@ export default function Landing() {
               </div>
               <h2 className="mt-3 text-[28px] font-bold tracking-tight sm:text-[34px]">立即获取「顺路」安装包</h2>
               <p className="mt-2.5 text-[15px] leading-relaxed text-white/85">
-                安卓手机推荐下载原生封装 APK，支持手势返回、三键虚拟导航栏自适应与快速调用相机；苹果手机或电脑端可直接打开 H5 网页版，功能完全一致。
+                安卓手机推荐下载正式签名原生封装 APK，支持覆盖升级、手势返回、海报一键保存到相册与快速调用相机；苹果手机或电脑端可直接打开 H5 网页版，功能一致。
               </p>
 
               <div className="mt-6 flex flex-wrap gap-3">
@@ -331,7 +343,7 @@ export default function Landing() {
                   className="inline-flex items-center gap-2 rounded-2xl bg-white px-6 py-3.5 text-[15px] font-bold text-brand shadow-md transition hover:bg-slate-50 active:scale-[0.98]"
                 >
                   <Download className="h-5 w-5" />
-                  直接下载顺路.apk（4.3 MB）
+                  直接下载顺路.apk{ver ? `（v${ver.version}）` : ''}
                 </a>
                 <a
                   href={RELEASE_URL}
@@ -342,13 +354,13 @@ export default function Landing() {
                   <Code2 className="h-4 w-4" />
                   GitHub 备用下载
                 </a>
-                <Link
-                  to="/app"
+                <AppLink
+                  href={appUrl()}
                   className="inline-flex items-center gap-2 rounded-2xl border border-white/30 bg-white/10 px-5 py-3.5 text-[14px] font-semibold text-white backdrop-blur-xs transition hover:bg-white/20"
                 >
                   <MapPin className="h-4 w-4" />
                   打开 H5 网页版
-                </Link>
+                </AppLink>
               </div>
 
               <p className="mt-4 text-[12px] leading-relaxed text-white/75">
@@ -381,22 +393,104 @@ export default function Landing() {
             <span>· 随手拍，让每条路都顺</span>
           </div>
           <div className="flex flex-wrap items-center gap-5">
-            <Link to="/app" className="hover:text-brand">
+            <AppLink href={appUrl()} className="hover:text-brand">
               无障碍地图
-            </Link>
-            <Link to="/report" className="hover:text-brand">
+            </AppLink>
+            <AppLink href={appUrl('/report')} className="hover:text-brand">
               城市体检报告
-            </Link>
+            </AppLink>
             <a href={GITHUB_URL} target="_blank" rel="noreferrer" className="hover:text-brand">
-              GitHub 开源
+              GitHub 开源（MIT）
             </a>
-            <Link to="/admin" className="hover:text-brand">
-              管理后台
-            </Link>
+            <button type="button" onClick={() => setPrivacyOpen(true)} className="hover:text-brand">
+              隐私与数据说明
+            </button>
           </div>
         </div>
       </footer>
+
+      {privacyOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-4 backdrop-blur-[2px] sm:items-center"
+          role="dialog"
+          aria-modal
+          aria-labelledby="privacy-title"
+          onClick={() => setPrivacyOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="sheet-up max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-6 text-slate-700 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-brand" />
+                <h2 id="privacy-title" className="text-[18px] font-bold text-slate-900">
+                  隐私与数据说明
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPrivacyOpen(false)}
+                className="grid h-8 w-8 place-items-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200"
+                aria-label="关闭"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3 text-[13px] leading-relaxed text-slate-600">
+              <div>
+                <h3 className="font-semibold text-slate-900">1. 现场照片与自动打码</h3>
+                <p className="mt-0.5">
+                  你上传的现场照片仅用于调用云端视觉模型（阿里云百炼通义千问）识别无障碍问题并定位人脸与车牌。服务端会自动抹除照片 EXIF 拍摄元数据、对人脸与车牌即时打码后再保存展示，不向公众暴露未打码原图；发布前你也可以手指手动补涂马赛克。
+                </p>
+              </div>
+              <div>
+                <h3 className="font-semibold text-slate-900">2. 举报人资料仅存本机</h3>
+                <p className="mt-0.5">
+                  生成 12345 / 12315 反映文本时填写的「姓名」与「联系电话」仅保存在当前设备的本地浏览器存储（localStorage）中，绝不上传至服务器。
+                </p>
+              </div>
+              <div>
+                <h3 className="font-semibold text-slate-900">3. 定位与地图服务</h3>
+                <p className="mt-0.5">
+                  位置信息仅在你授权后用于标注路障坐标与逆地址解析。地图渲染与地址解析采用腾讯位置服务，降级场景使用 OpenStreetMap（© OpenStreetMap contributors）。
+                </p>
+              </div>
+              <div>
+                <h3 className="font-semibold text-slate-900">4. 账号安全与纯公益承诺</h3>
+                <p className="mt-0.5">
+                  支持免注册游客体验；注册或转正后的账号密码采用加盐不可逆哈希（scrypt）存储。本项目为「AI 青年行 · 2026 高校好事计划」纯公益开源产品，全程免费、无任何商业导流，代码遵循 MIT 协议开源，第三方字体与依赖声明见仓库 THIRD_PARTY_NOTICES.md。
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setPrivacyOpen(false)}
+              className="mt-5 w-full rounded-xl bg-brand py-2.5 text-[14px] font-semibold text-white transition hover:bg-brand-dark"
+            >
+              我知道了
+            </button>
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+function AppLink({ href, className, children }: { href: string; className?: string; children: React.ReactNode }) {
+  if (href.startsWith('http')) {
+    return (
+      <a href={href} className={className}>
+        {children}
+      </a>
+    );
+  }
+  return (
+    <Link to={href} className={className}>
+      {children}
+    </Link>
   );
 }
 

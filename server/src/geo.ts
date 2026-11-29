@@ -4,8 +4,10 @@ const TMAP_KEY = process.env.TMAP_KEY?.trim();
 const TMAP_SK = process.env.TMAP_SK?.trim();
 
 export type GeoInfo = { address: string; city: string; district: string };
+export type PlaceItem = { title: string; address: string; city: string; district: string; lat: number; lng: number };
 
 const cache = new Map<string, { v: GeoInfo; exp: number }>();
+const placeCache = new Map<string, { v: PlaceItem[]; exp: number }>();
 
 // GCJ-02 -> WGS84 粗略反算（用于 OSM Nominatim 兜底，误差 < 1 米）
 const PI = Math.PI;
@@ -36,6 +38,19 @@ function gcj02ToWgs84(lat: number, lng: number) {
   dLat = (dLat * 180) / (((A * (1 - EE)) / (magic * sqrtMagic)) * PI);
   dLng = (dLng * 180) / ((A / sqrtMagic) * Math.cos(radLat) * PI);
   return { lat: lat - dLat, lng: lng - dLng };
+}
+
+function wgs84ToGcj02(lat: number, lng: number) {
+  if (lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271) return { lat, lng };
+  let dLat = tLat(lng - 105, lat - 35);
+  let dLng = tLng(lng - 105, lat - 35);
+  const radLat = (lat / 180) * PI;
+  let magic = Math.sin(radLat);
+  magic = 1 - EE * magic * magic;
+  const sqrtMagic = Math.sqrt(magic);
+  dLat = (dLat * 180) / (((A * (1 - EE)) / (magic * sqrtMagic)) * PI);
+  dLng = (dLng * 180) / ((A / sqrtMagic) * Math.cos(radLat) * PI);
+  return { lat: lat + dLat, lng: lng + dLng };
 }
 
 async function tencentGeocode(lat: number, lng: number): Promise<GeoInfo | null> {
@@ -96,4 +111,88 @@ export async function reverseGeocode(lat: number, lng: number): Promise<GeoInfo>
     cache.set(key, { v: info, exp: Date.now() + 3600_000 });
   }
   return info;
+}
+
+async function tencentPlaceSearch(keyword: string, region?: string): Promise<PlaceItem[] | null> {
+  if (!TMAP_KEY) return null;
+  try {
+    const path = '/ws/place/v1/suggestion';
+    const params: [string, string][] = [
+      ['key', TMAP_KEY],
+      ['keyword', keyword],
+      ['page_size', '6'],
+    ];
+    if (region) params.push(['region', region]);
+    params.sort((a, b) => a[0].localeCompare(b[0]));
+    const rawQs = params.map(([k, v]) => `${k}=${v}`).join('&');
+    const encQs = params.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+    const sig = TMAP_SK ? `&sig=${crypto.createHash('md5').update(`${path}?${rawQs}${TMAP_SK}`).digest('hex')}` : '';
+    const res = await fetch(`https://apis.map.qq.com${path}?${encQs}${sig}`, { signal: AbortSignal.timeout(5000) });
+    const json: any = await res.json();
+    if (json.status !== 0) throw new Error(json.message);
+    return (Array.isArray(json.data) ? json.data : [])
+      .filter((d: any) => Number.isFinite(d?.location?.lat) && Number.isFinite(d?.location?.lng))
+      .map((d: any) => ({
+        title: String(d.title || ''),
+        address: String(d.address || ''),
+        city: String(d.city || ''),
+        district: String(d.district || ''),
+        lat: Number(d.location.lat),
+        lng: Number(d.location.lng),
+      }));
+  } catch (e) {
+    console.warn('[geo] tencent place search failed, using fallback:', (e as Error).message);
+    return null;
+  }
+}
+
+async function nominatimPlaceSearch(keyword: string): Promise<PlaceItem[]> {
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(keyword)}&accept-language=zh-CN&limit=6&addressdetails=1`;
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'ShunluAccessibilityApp/1.0 (civic accessibility tool)' },
+      signal: AbortSignal.timeout(6000),
+    });
+    const arr: any = await res.json();
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .map((d: any) => {
+        const lat = Number(d.lat);
+        const lng = Number(d.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+        const gcj = wgs84ToGcj02(lat, lng);
+        const a = d.address || {};
+        const city = a.city || a.municipality || a.prefecture || a.state || '';
+        const district = a.city_district || a.district || a.county || a.suburb || '';
+        return {
+          title: String(d.name || d.display_name?.split(',')[0] || keyword),
+          address: String(d.display_name || `${city}${district}`),
+          city: String(city),
+          district: String(district),
+          lat: gcj.lat,
+          lng: gcj.lng,
+        };
+      })
+      .filter((x: PlaceItem | null): x is PlaceItem => !!x);
+  } catch (e) {
+    console.warn('[geo] nominatim place search failed:', (e as Error).message);
+    return [];
+  }
+}
+
+/** 地点/城市联想搜索：优先腾讯位置服务，配额受限时自动回退到 OpenStreetMap，结果缓存 10 分钟 */
+export async function searchPlaces(keyword: string, region?: string): Promise<PlaceItem[]> {
+  const kw = keyword.trim().slice(0, 40);
+  if (!kw) return [];
+  const reg = (region || '').trim().slice(0, 20);
+  const key = `${reg}:${kw.toLowerCase()}`;
+  const hit = placeCache.get(key);
+  if (hit && hit.exp > Date.now()) return hit.v;
+
+  const list = (await tencentPlaceSearch(kw, reg || undefined)) ?? (await nominatimPlaceSearch(kw));
+  if (list.length > 0) {
+    if (placeCache.size > 300) placeCache.clear();
+    placeCache.set(key, { v: list, exp: Date.now() + 600_000 });
+  }
+  return list;
 }

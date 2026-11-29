@@ -9,7 +9,7 @@ import { db, POINTS_SQL, type IssueRow, type User } from './db.js';
 import { hashPassword, newToken, safeEqual, verifyPassword } from './auth.js';
 import { AI_MOCK, CATEGORIES, analyzeImage, generateReport, moderateRecheckImage, summarizeCity, type Analysis } from './ai.js';
 import { UPLOAD_DIR, mapBoxToImage, moveImage, normalize, pixelate, saveImage, toAiCanvas } from './image.js';
-import { reverseGeocode } from './geo.js';
+import { reverseGeocode, searchPlaces } from './geo.js';
 
 const app = new Hono();
 const uid = () => crypto.randomBytes(9).toString('base64url');
@@ -405,6 +405,14 @@ app.get('/api/geocode', async (c) => {
   const lng = Number(c.req.query('lng'));
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return c.json({ error: '坐标无效' }, 400);
   return c.json(await reverseGeocode(lat, lng));
+});
+
+app.get('/api/place-search', async (c) => {
+  if (!rateLimit(`place:${clientIp(c)}`, 60, 600_000)) return c.json({ error: '搜索过于频繁，请稍后再试' }, 429);
+  const q = String(c.req.query('q') || '').trim().slice(0, 40);
+  const region = String(c.req.query('region') || '').trim().slice(0, 20);
+  if (!q) return c.json({ items: [] });
+  return c.json({ items: await searchPlaces(q, region || undefined) });
 });
 
 // ---------- AI 识别（生成私有草稿；支持访客限流体验与示例图试玩预览） ----------
