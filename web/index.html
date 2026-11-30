@@ -3,10 +3,70 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#1677ff" />
-    <meta name="description" content="顺路：随手拍城市无障碍问题，自动识别、隐私打码、标上地图，并生成 12345 反映文本。让每条路都顺。" />
+    <title>顺路：城市无障碍路障记录与地图</title>
+    <meta name="description" content="拍下被占盲道或破损坡道，顺路用视觉模型识别 9 类问题、自动打码人脸与车牌，并生成 12345 反映文本。" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="顺路：城市无障碍路障记录与地图" />
+    <meta property="og:description" content="免费免注册的城市无障碍体检工具，支持网页版与 Android 正式签名 APK。" />
+    <meta property="og:image" content="/share.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/logo.svg" type="image/svg+xml" />
-    <title>顺路 · 让每条路都顺</title>
+    <meta name="theme-color" content="#f6f7f9" />
+    <link rel="canonical" href="https://www.shunlu.cc.cd/" />
+    <meta name="site-kind" content="software" />
+    <meta name="page-type" content="software" />
+    <script>
+      (function () {
+        var h = location.hostname || '';
+        var p = location.pathname || '/';
+        var isApp = h.indexOf('app.') === 0 || !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+        var isSite = p === '/site' || p === '/download' || (!isApp && (p === '/' || p === '/index.html'));
+        if (!isSite) return;
+        var d = document.documentElement;
+        d.setAttribute('data-type', 'software');
+        d.setAttribute('data-radius', 'soft');
+        d.setAttribute('data-ground', 'sage');
+        d.setAttribute('data-buttons', 'pill');
+        d.setAttribute('data-motion', '');
+        d.classList.add('m-enter', 'mo-js');
+        setTimeout(function () { d.classList.add('m-enter-done'); }, 700);
+        setTimeout(function () { d.classList.add('mo-safe'); }, 2500);
+        window.__SHUNLU_SITE__ = true;
+        var head = document.head;
+        var links = [
+          { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+          { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossOrigin: 'anonymous' },
+          { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Reddit+Sans:wght@400..700&family=JetBrains+Mono:wght@400..500&display=swap' },
+          { rel: 'stylesheet', href: '/assets/system.css' },
+          { rel: 'stylesheet', href: '/assets/ui/cards.css' },
+          { rel: 'stylesheet', href: '/assets/motion/motion.css' },
+          { rel: 'stylesheet', href: '/assets/backgrounds/backgrounds.css' },
+          { rel: 'stylesheet', href: '/assets/layout/layout.css' },
+          { rel: 'stylesheet', href: '/assets/icons/icon.css' },
+          { rel: 'stylesheet', href: '/assets/ui/base.css' },
+          { rel: 'stylesheet', href: '/assets/ui/window/fragment.css' },
+          { rel: 'stylesheet', href: '/assets/ui/doc/fragment.css' },
+          { rel: 'stylesheet', href: '/assets/diagrams/diagram.css' },
+          { rel: 'modulepreload', href: '/assets/moments/moments.js' },
+          { rel: 'modulepreload', href: '/assets/moments/lib.js' },
+          { rel: 'modulepreload', href: '/assets/moments/iris-opens/moment.js' }
+        ];
+        for (var i = 0; i < links.length; i++) {
+          var el = document.createElement('link');
+          el.rel = links[i].rel;
+          el.href = links[i].href;
+          if (links[i].crossOrigin) el.crossOrigin = links[i].crossOrigin;
+          head.appendChild(el);
+        }
+        var st = document.createElement('style');
+        st.textContent =
+          'html[data-type="software"]{--p-bg:#f6f7f9;--p-surface:#ebedf2;--p-ink:#111318;--p-muted:#65676c;--p-accent:#0e5fd8;--p-accent-ink:#f6f7f9;--p-action:#0e5fd8;--p-action-ink:#f6f7f9;--p-inv-bg:#111318;--p-inv-surface:#1e2025;--p-inv-ink:#f6f7f9;--p-inv-muted:#95979b;--p-inv-accent:#0e5fd8;--p-inv-accent-ink:#f6f7f9;--p-inv-action:#0e5fd8;--p-inv-action-ink:#f6f7f9;--font-display:"Reddit Sans",system-ui,sans-serif;--font-text:"Reddit Sans",system-ui,sans-serif;--font-mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;--display-weight:500;--display-tracking:-0.03em;--display-tracking-xl:-0.04em;--ly-scale:1}html[data-type="software"] #root{display:contents}';
+        head.appendChild(st);
+        var bgScript = document.createElement('script');
+        bgScript.src = '/assets/backgrounds/backgrounds.js';
+        head.appendChild(bgScript);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

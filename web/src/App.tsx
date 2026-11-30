@@ -26,7 +26,10 @@ export default function App() {
   const nav = useNavigate();
   const appHost = isAppEntryHost();
   const isAdmin = loc.pathname.startsWith('/admin');
-  const isSite = loc.pathname.startsWith('/site') || loc.pathname.startsWith('/download') || (!appHost && loc.pathname === '/');
+  const isSite =
+    loc.pathname.startsWith('/site') ||
+    loc.pathname.startsWith('/download') ||
+    (!appHost && (loc.pathname === '/' || loc.pathname === '/index.html'));
   const isFullPage = isAdmin || isSite;
   const showNav = !isFullPage && !loc.pathname.startsWith('/capture') && !loc.pathname.startsWith('/issue');
 
@@ -66,11 +69,16 @@ export default function App() {
   const isCapture = loc.pathname.startsWith('/capture');
   const isAppHome = loc.pathname === appHomePath();
 
+  if (isSite) {
+    return <Landing />;
+  }
+
   return (
     <div className={isFullPage ? (isAdmin ? 'safe-top min-h-full bg-surface' : 'min-h-full bg-surface') : 'mx-auto flex h-full max-w-md flex-col bg-surface shadow-xl'}>
       <main key={loc.pathname} className={`${isFullPage ? '' : 'relative flex-1 overflow-y-auto'} ${isCapture ? 'capture-enter' : !isFullPage && !isAppHome ? 'page-enter' : ''}`}>
         <Routes>
           <Route path="/" element={appHost ? <Home /> : <Landing />} />
+          <Route path="/index.html" element={appHost ? <Home /> : <Landing />} />
           <Route path="/app" element={<Home />} />
           <Route path="/site" element={<Landing />} />
           <Route path="/download" element={<Landing />} />

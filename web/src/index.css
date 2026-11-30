@@ -31,13 +31,17 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", sans-serif;
 }
 
-html,
-body,
-#root {
+html:not([data-type="software"]),
+html:not([data-type="software"]) body,
+html:not([data-type="software"]) #root {
   height: 100%;
 }
 
-body {
+html[data-type="software"] #root {
+  display: contents;
+}
+
+html:not([data-type="software"]) body {
   margin: 0;
   background: var(--color-surface);
   color: var(--color-ink);
@@ -49,7 +53,7 @@ body {
   --sab: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
 }
 
-:focus-visible {
+html:not([data-type="software"]) :focus-visible {
   outline: 2.5px solid var(--color-brand);
   outline-offset: 2px;
 }

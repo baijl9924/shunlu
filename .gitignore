@@ -7,3 +7,5 @@ server/data/
 server/uploads/
 web/android/
 .DS_Store
+.taste-skill/
+shots/
