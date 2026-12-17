@@ -54,6 +54,8 @@ export default function Me() {
         <img src="/logo.svg" width={64} height={64} alt="" className="rounded-2xl shadow-md" />
         <h1 className="mt-4 text-[20px] font-bold text-slate-900">顺路无障碍体检</h1>
         <p className="mt-1.5 max-w-xs text-[14px] text-slate-500">免注册即可体验，登录可参与排行并同步记录</p>
+        {/* SHUNLU-SAMPLES：独立公开报道索引，不写入正式数据 */}
+        <a className="mt-4 text-sm font-semibold text-brand underline" href="/samples.html">公开案例（历史报道）</a>
         <div className="mt-6 flex w-full max-w-xs flex-col gap-2.5">
           <button
             onClick={async () => {
@@ -109,6 +111,8 @@ export default function Me() {
   return (
     <div className="min-h-full bg-surface pb-14">
       <section className="safe-top bg-gradient-to-br from-brand to-brand-dark px-5 pb-16 text-white [--st-pad:1.5rem]">
+        {/* SHUNLU-SAMPLES：独立公开报道索引，不写入正式数据 */}
+        <a className="mb-3 inline-block text-sm font-semibold underline" href="/samples.html">公开案例（历史报道）</a>
         {editName && !me.isGuest ? (
           <form
             className="flex gap-2"
