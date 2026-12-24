@@ -5,7 +5,7 @@ process.env.SHUNLU_TEST_IN_MEMORY = '1';
 process.env.DASHSCOPE_API_KEY = '';
 const { db } = await import('./db.js');
 assert.ok(db.memory);
-const { issueRoutes } = await import('./routes/issues.js');
+const { issueRoutes, normalizeIssueGeo } = await import('./routes/issues.js');
 const { reportRoutes } = await import('./routes/report.js');
 
 db.exec("INSERT INTO users (id,token,nickname,created_at) VALUES ('u','test-one','Civic阿明',1),('v','test-two','访客',1)");
@@ -135,4 +135,21 @@ it('reuses unchanged reports but invalidates the summary when confirmations chan
   assert.equal((await report()).summary, '旧摘要');
   db.exec("INSERT INTO confirmations(issue_id,user_id,created_at) VALUES ('反馈','v',100)");
   assert.notEqual((await report()).summary, '旧摘要');
+});
+
+
+it('truncates oversized geo fields before they reach report generation and storage', () => {
+  const geo = normalizeIssueGeo({
+    address: '  ' + '路'.repeat(5000),
+    city: '市'.repeat(5000),
+    district: '区'.repeat(5000),
+  });
+  assert.equal(geo.address.length, 120);
+  assert.equal(geo.city.length, 50);
+  assert.equal(geo.district.length, 50);
+  assert.deepEqual(normalizeIssueGeo({}), { address: '', city: '', district: '' });
+  assert.deepEqual(
+    normalizeIssueGeo({ address: ' 朝阳路 1 号 ', city: '北京市', district: '朝阳区' }),
+    { address: '朝阳路 1 号', city: '北京市', district: '朝阳区' },
+  );
 });
