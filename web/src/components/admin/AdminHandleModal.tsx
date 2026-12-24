@@ -36,11 +36,17 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [photoPreview, setPhotoPreview] = useState('');
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const mountedRef = useRef(true);
 
-  useModalDismiss(true, onClose, { containerRef: dialogRef });
+  // 提交在途时禁止关闭：请求已发出，关掉弹窗只会让管理员误以为未保存而重复处置
+  const requestClose = () => {
+    if (!busyRef.current) onClose();
+  };
+
+  useModalDismiss(true, requestClose, { containerRef: dialogRef });
 
   useEffect(() => {
     mountedRef.current = true;
@@ -57,6 +63,10 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    // 提交按钮 disabled 挡不住输入框回车触发的表单提交；无此守卫时连按回车会发出
+    // 多个相同处置请求，服务端按 note/photo 非空逐条写入公开时间线并重复打码凭证照
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       const fd = new FormData();
@@ -71,6 +81,7 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
     } catch (error) {
       alert((error as Error).message);
     } finally {
+      busyRef.current = false;
       if (mountedRef.current) setBusy(false);
     }
   }
@@ -83,13 +94,16 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
       aria-modal="true"
       aria-label="受理与处置问题"
       className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4 backdrop-blur-xs outline-none"
-      onClick={onClose}
+      onClick={requestClose}
     >
       <form
         onSubmit={submit}
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[90vh] w-full max-w-lg space-y-3.5 overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl"
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl"
       >
+        {/* 提交中冻结全部字段：FormData 已按点击保存时的值发出，事后改动不会进请求，
+            却会随成功关闭被误认为已保存 */}
+        <fieldset disabled={busy} className="m-0 min-w-0 space-y-3.5 border-0 p-0">
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 className="text-[17px] font-bold text-slate-900">受理与处置问题</h2>
@@ -106,7 +120,7 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             aria-label="关闭受理与处置弹窗"
             className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500"
           >
@@ -214,7 +228,7 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
         </div>
 
         <div className="flex items-center justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className="rounded-xl border border-slate-200 px-4 py-2 text-[13.5px] font-medium text-slate-600">
+          <button type="button" onClick={requestClose} className="rounded-xl border border-slate-200 px-4 py-2 text-[13.5px] font-medium text-slate-600">
             取消
           </button>
           <button
@@ -226,6 +240,7 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
             {busy ? '保存中…' : '保存处理记录'}
           </button>
         </div>
+        </fieldset>
       </form>
     </div>
   );
