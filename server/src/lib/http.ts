@@ -99,7 +99,13 @@ export function validNickname(raw: unknown): { ok: true; value: string } | { ok:
   if (name.length < 2) return { ok: false, error: '昵称至少 2 个字' };
   if (name.length > 16) return { ok: false, error: '昵称最多 16 个字' };
   if (/[\r\n\t<>]/.test(name)) return { ok: false, error: '昵称不能包含特殊控制字符' };
-  if (RESERVED_NICKNAMES.has(name.toLowerCase())) return { ok: false, error: '该昵称为系统保留名称，请换一个昵称' };
+  // 零宽/方向控制等不可见格式字符（Cf）与控制字符（Cc）会让昵称与系统账号或他人昵称
+  // 在界面上完全一致（如「顺路管理员」+ U+200B），绕过保留名与重名校验，必须拒绝
+  if (/[\p{Cf}\p{Cc}]/u.test(name)) return { ok: false, error: '昵称不能包含不可见或方向控制字符' };
+  // 保留名按骨架比对：NFKC 折叠全角/兼容字符并去掉内部空白，
+  // 防止「ａｄｍｉｎ」「顺路 管理员」等视觉等价变体冒充系统账号
+  const skeleton = name.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+  if (RESERVED_NICKNAMES.has(skeleton)) return { ok: false, error: '该昵称为系统保留名称，请换一个昵称' };
   return { ok: true, value: name };
 }
 

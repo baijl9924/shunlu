@@ -281,3 +281,23 @@ describe('Static caching, SPA fallback boundaries, hidden upload access & global
     assert.equal(data.error, '服务暂时异常，请稍后重试');
   });
 });
+
+describe('Reserved nickname impersonation guard', () => {
+  it('rejects invisible/fullwidth/spaced variants of reserved names but allows normal nicknames', async () => {
+    const register = (nickname: string) =>
+      app.request('/api/auth/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ nickname, password: 'password123' }),
+      });
+
+    // 零宽字符拼出的「顺路管理员」与系统账号在界面上完全一致，必须拒绝
+    for (const spoof of ['顺路管理员\u200b', '顺路管理员\u200d', '顺路 管理员', 'ａｄｍｉｎ', '张三\u202e', '李四\u0007']) {
+      const res = await register(spoof);
+      assert.equal(res.status, 400, `nickname ${JSON.stringify(spoof)} must be rejected`);
+    }
+
+    const ok = await register('顺路热心市民');
+    assert.equal(ok.status, 200);
+  });
+});
