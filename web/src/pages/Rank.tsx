@@ -13,29 +13,33 @@ type Data = {
 
 export default function Rank() {
   const nav = useNavigate();
-  const { toast, loggedIn, isGuest, openAuth, userGeo, refreshGeo } = useApp();
+  const { loggedIn, isGuest, openAuth, userGeo, refreshGeo } = useApp();
   const [tab, setTab] = useState<'users' | 'cities'>('users');
   const [city, setCity] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [data, setData] = useState<Data | null>(null);
+  // data 记录其对应的请求城市：切城市后旧城市的排行绝不能在新城市标签下展示
+  const [data, setData] = useState<(Data & { forCity: string }) | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
   const [guestPoints, setGuestPoints] = useState<number | null>(null);
 
   useEffect(() => {
     const ctrl = new AbortController();
     setLoading(true);
+    setError('');
     api<Data>(`/api/leaderboard${city ? `?city=${encodeURIComponent(city)}` : ''}`, { signal: ctrl.signal })
       .then((d) => {
-        if (!ctrl.signal.aborted) setData(d);
+        if (!ctrl.signal.aborted) setData({ ...d, forCity: city });
       })
       .catch((e) => {
-        if (!ctrl.signal.aborted) toast(e.message);
+        if (!ctrl.signal.aborted) setError(e.message);
       })
       .finally(() => {
         if (!ctrl.signal.aborted) setLoading(false);
       });
     return () => ctrl.abort();
-  }, [city, isGuest, toast]);
+  }, [city, isGuest, retry]);
 
   useEffect(() => {
     if (loggedIn && isGuest) {
@@ -54,6 +58,9 @@ export default function Rank() {
   }, [loggedIn, isGuest]);
 
   const pickerCities = (data?.cities || []).map((c) => ({ city: c.city, issues: c.issues }));
+  // 仅当数据确属当前所选城市时才渲染体检官榜；城市榜为全局数据，沿用最近一次成功结果
+  const current = data && data.forCity === city ? data : null;
+  const showError = !!error && !current && (tab === 'users' || !data);
 
   return (
     <div className="min-h-full bg-surface pb-10">
@@ -132,7 +139,7 @@ export default function Rank() {
           </div>
         )}
 
-        {loading && !data ? (
+        {loading && !current && (tab === 'users' || !data) ? (
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white divide-y divide-slate-100" aria-busy="true" aria-label="正在加载排行榜">
             {[0, 1, 2, 3, 4].map((n) => (
               <div key={n} className="flex items-center gap-3 px-4 py-3.5">
@@ -142,10 +149,21 @@ export default function Rank() {
               </div>
             ))}
           </div>
+        ) : showError ? (
+          <div role="alert" className="rounded-2xl border border-slate-200 bg-white px-4 py-14 text-center">
+            <p className="text-[14px] text-rose-700">{error}</p>
+            <button
+              type="button"
+              onClick={() => setRetry((n) => n + 1)}
+              className="mt-4 min-h-11 rounded-xl bg-brand px-5 text-[14px] font-semibold text-white active:bg-brand-dark"
+            >
+              重新加载
+            </button>
+          </div>
         ) : tab === 'users' ? (
-          data && data.users.length > 0 ? (
+          current && current.users.length > 0 ? (
             <ol className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white tabular-nums">
-              {data.users.map((u, i) => (
+              {current.users.map((u, i) => (
                 <li key={u.id} className="flex items-center gap-3 px-4 py-3.5">
                   <RankNum idx={i} />
                   <div className="min-w-0 flex-1">
