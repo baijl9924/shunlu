@@ -11,7 +11,7 @@ export type MosaicHandle = {
 };
 
 /** 在照片上用手指涂抹马赛克（支持逐笔撤销、全部重置与二维区域合并） */
-const MosaicEditor = forwardRef<MosaicHandle, { src: string }>(function MosaicEditor({ src }, ref) {
+const MosaicEditor = forwardRef<MosaicHandle, { src: string; disabled?: boolean }>(function MosaicEditor({ src, disabled }, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [editing, setEditing] = useState(false);
   const [strokeCount, setStrokeCount] = useState(0);
@@ -117,6 +117,12 @@ const MosaicEditor = forwardRef<MosaicHandle, { src: string }>(function MosaicEd
     }
   }
 
+  // 提交中冻结：若正涂抹时进入 disabled，立即收笔，避免笔触悬空
+  useEffect(() => {
+    if (disabled) finishStroke();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [disabled]);
+
   function finishStroke() {
     if (!drawing.current) return;
     drawing.current = false;
@@ -210,13 +216,13 @@ const MosaicEditor = forwardRef<MosaicHandle, { src: string }>(function MosaicEd
         className={`w-full rounded-xl bg-slate-100 ${editing ? 'touch-none ring-2 ring-brand' : ''}`}
         aria-label="打码后的现场照片"
         onPointerDown={(e) => {
-          if (!editing) return;
+          if (!editing || disabled) return;
           drawing.current = true;
           strokesRef.current.push([]);
           (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
           paint(e);
         }}
-        onPointerMove={(e) => editing && drawing.current && paint(e)}
+        onPointerMove={(e) => !disabled && editing && drawing.current && paint(e)}
         onPointerUp={finishStroke}
         onPointerCancel={finishStroke}
         onLostPointerCapture={finishStroke}
@@ -224,8 +230,9 @@ const MosaicEditor = forwardRef<MosaicHandle, { src: string }>(function MosaicEd
       <div className="mt-2.5 flex flex-wrap gap-2 text-[13px]">
         <button
           type="button"
+          disabled={disabled}
           onClick={() => setEditing((v) => !v)}
-          className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 font-semibold transition ${
+          className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 font-semibold transition disabled:opacity-50 ${
             editing ? 'bg-brand text-white' : 'border border-slate-200 bg-white text-ink hover:bg-slate-50'
           }`}
         >
@@ -235,8 +242,9 @@ const MosaicEditor = forwardRef<MosaicHandle, { src: string }>(function MosaicEd
         {strokeCount > 0 && (
           <button
             type="button"
+            disabled={disabled}
             onClick={undoLastStroke}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 font-medium text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             <Undo2 className="h-4 w-4" />
             撤销上一笔
@@ -245,8 +253,9 @@ const MosaicEditor = forwardRef<MosaicHandle, { src: string }>(function MosaicEd
         {strokeCount > 1 && (
           <button
             type="button"
+            disabled={disabled}
             onClick={reset}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 font-medium text-slate-600 hover:bg-slate-50"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
           >
             <RotateCcw className="h-4 w-4" />
             重置
