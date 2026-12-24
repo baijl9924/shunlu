@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import sharp from 'sharp';
 import { MAX_PRIVACY_BOXES, parseAnalyzeResponse } from './ai.js';
-import { MAX_INPUT_PIXELS, normalize } from './image.js';
+import { MAX_INPUT_PIXELS, normalize, parseManualRegions } from './image.js';
 import { TtlLruCache } from './lib/cache.js';
 import { decideHandleAction, decideRecheckOutcome, isPassabilityFresh, scoreActionableIssue } from './lib/recheck.js';
 import {
@@ -623,5 +623,34 @@ describe('image pipeline resource limits', () => {
     const boxes = Array.from({ length: 5000 }, () => ({ type: 'face', bbox: [0, 0, 10, 10] }));
     const parsed = parseAnalyzeResponse({ accept: true, privacy_boxes: boxes });
     assert.equal(parsed.privacy_boxes.length, MAX_PRIVACY_BOXES);
+  });
+  it('bounds manual mosaic regions by total area so full-frame duplicates cannot amplify pixelate', () => {
+    // 攻击面：200 个全画幅区域曾让 pixelate 单请求跑 ~20s、RSS ~800MB（每区域全图解码+放大并发）
+    const full = Array.from({ length: 200 }, () => ({ x: 0, y: 0, w: 1, h: 1 }));
+    assert.equal(parseManualRegions(JSON.stringify(full), 1600, 1600).length, 1);
+    // 近全画幅微调坐标绕不过面积预算
+    const nearFull = Array.from({ length: 50 }, (_, i) => ({ x: 0, y: 0, w: 1 - i * 0.001, h: 1 }));
+    assert.equal(parseManualRegions(JSON.stringify(nearFull), 1600, 1600).length, 1);
+    // 完全相同的重复区域只保留一份
+    const dup = Array.from({ length: 50 }, () => ({ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }));
+    assert.equal(parseManualRegions(JSON.stringify(dup), 1600, 1600).length, 1);
+  });
+
+  it('keeps legitimate partitioned manual regions covering the whole frame', () => {
+    // 前端涂抹按网格分区合并，区域互不重叠、总面积至多一整幅图，不得被预算误伤
+    const tiles = Array.from({ length: 200 }, (_, i) => ({
+      x: (i % 20) / 20,
+      y: Math.floor(i / 20) / 10,
+      w: 0.05,
+      h: 0.1,
+    }));
+    assert.equal(parseManualRegions(JSON.stringify(tiles), 1600, 1600).length, 200);
+    // 超预算的大区域被跳过后，后续小区域仍可保留（continue 而非 break）
+    const mixed = [
+      { x: 0, y: 0, w: 0.95, h: 1 },
+      { x: 0, y: 0, w: 0.5, h: 0.5 },
+      { x: 0.96, y: 0, w: 0.04, h: 0.5 },
+    ];
+    assert.equal(parseManualRegions(JSON.stringify(mixed), 1600, 1600).length, 2);
   });
 });
