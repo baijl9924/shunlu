@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono';
-import { hashPassword, hashToken, newToken, verifyPassword } from '../auth.js';
+import { hashPassword, hashToken, verifyPassword } from '../auth.js';
 import { db, HANDLED_UPDATE_TYPES_SQL, POINTS_SQL, type IssueRow, type User } from '../db.js';
 import {
   clientIp,
@@ -28,12 +28,11 @@ async function registerFormalAccount(c: Context, opts: { pwdError: string; dupEr
   if (dup) return c.json({ error: opts.dupError, code: 'NICKNAME_TAKEN' }, 409);
 
   const id = uid();
-  const token = newToken();
   const t = now();
   try {
     db.prepare('INSERT INTO users (id, token, nickname, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
       id,
-      token,
+      `__revoked__${id}`,
       check.value,
       hashPassword(password),
       'user',
@@ -100,13 +99,12 @@ authRoutes.post('/api/auth/guest', (c) => {
     return c.json({ error: '访客创建过于频繁，请稍后再试或直接注册正式账号' }, 429);
   }
   const id = uid();
-  const token = newToken();
   const nickname = createGuestNickname();
   const t = now();
   try {
     db.prepare('INSERT INTO users (id, token, nickname, password_hash, role, is_guest, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
       id,
-      token,
+      `__revoked__${id}`,
       nickname,
       '',
       'user',
@@ -279,7 +277,7 @@ authRoutes.post('/api/me/password', async (c) => {
   }
   const currentToken = c.req.header('x-user-token') || '';
   const updatePwd = db.transaction(() => {
-    db.prepare('UPDATE users SET password_hash = ?, token = ? WHERE id = ?').run(hashPassword(next), newToken(), user.id);
+    db.prepare('UPDATE users SET password_hash = ?, token = ? WHERE id = ?').run(hashPassword(next), `__revoked__${user.id}`, user.id);
     // 保留当前设备会话，同时注销该账号在其他设备上的全部旧会话
     db.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').run(user.id, hashToken(currentToken));
   });

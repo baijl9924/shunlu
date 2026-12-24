@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono';
-import { hashPassword, hashToken, newToken, safeEqual } from '../auth.js';
+import { hashPassword, hashToken, safeEqual } from '../auth.js';
 import { db, type IssueRow, type IssueStatus } from '../db.js';
 import { clientIp, now, rateLimit, readImage, uid } from '../lib/http.js';
 import { ISSUE_SELECT, publicIssue } from '../lib/issues.js';
@@ -367,7 +367,7 @@ adminRoutes.post('/api/admin/users/:id/reset-password', async (c) => {
   if (!user) return c.json({ error: '用户不存在' }, 404);
   if (user.is_guest) return c.json({ error: '临时访客账号无需重置密码' }, 400);
   const reset = db.transaction(() => {
-    db.prepare('UPDATE users SET password_hash = ?, token = ? WHERE id = ?').run(hashPassword(next), newToken(), targetId);
+    db.prepare('UPDATE users SET password_hash = ?, token = ? WHERE id = ?').run(hashPassword(next), `__revoked__${targetId}`, targetId);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(targetId);
   });
   reset();

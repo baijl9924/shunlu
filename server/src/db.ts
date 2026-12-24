@@ -245,20 +245,6 @@ db.exec(`
   WHERE status = 'fixed' AND resolved_at IS NULL;
 `);
 
-// 仅迁移历史上尚未拥有 session 的免密老正式账号，绝不把 system_admin 或已被重置密码撤销的旧 token 重新注入 sessions
-db.exec(`
-  INSERT OR IGNORE INTO sessions (token, user_id, created_at, expires_at)
-  SELECT token, id, created_at, created_at + 365 * 86400000
-  FROM users
-  WHERE token <> ''
-    AND id <> 'system_admin'
-    AND SUBSTR(token, 1, 2) <> '__'
-    AND is_guest = 0
-    AND password_hash = ''
-    AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = users.id);
-  DELETE FROM sessions WHERE user_id = 'system_admin' OR token = '__system_admin__';
-`);
-
 /**
  * 将历史明文会话令牌就地迁移为 SHA-256 哈希（幂等：64 位十六进制视为已哈希跳过）。
  * 客户端持有的仍是原令牌，服务端查哈希比对，迁移不踢任何已登录用户/管理员下线。
@@ -276,7 +262,32 @@ export function hashStoredSessionTokens(): void {
   });
   migrate();
 }
-hashStoredSessionTokens();
+
+/**
+ * 历史令牌迁移（启动时执行，幂等）：
+ * 1. 仅把尚未拥有 session 的免密老正式账号的 users.token 注入 sessions（绝不复活 system_admin
+ *    或已被重置密码撤销的旧 token）；
+ * 2. sessions/admin_sessions 明文就地哈希；
+ * 3. users.token 源列统一擦除为 __revoked__<id> 占位——该列不再保存任何活凭据，
+ *    数据库泄漏无可冒充之物，登出删 session 后重启也不会被重新注入复活。
+ */
+export function migrateLegacySessionTokens(): void {
+  db.exec(`
+    INSERT OR IGNORE INTO sessions (token, user_id, created_at, expires_at)
+    SELECT token, id, created_at, created_at + 365 * 86400000
+    FROM users
+    WHERE token <> ''
+      AND id <> 'system_admin'
+      AND SUBSTR(token, 1, 2) <> '__'
+      AND is_guest = 0
+      AND password_hash = ''
+      AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = users.id);
+    DELETE FROM sessions WHERE user_id = 'system_admin' OR token = '__system_admin__';
+  `);
+  hashStoredSessionTokens();
+  db.exec("UPDATE users SET token = '__revoked__' || id WHERE id <> 'system_admin' AND SUBSTR(token, 1, 2) <> '__'");
+}
+migrateLegacySessionTokens();
 
 // 预置系统管理员实体（用于密码登录的管理后台写入处理时间线，避免外键失败或与普通用户昵称冲突）
 {

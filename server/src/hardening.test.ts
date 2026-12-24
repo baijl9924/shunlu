@@ -9,7 +9,7 @@ import sharp from 'sharp';
 process.env.SHUNLU_TEST_IN_MEMORY = '1';
 process.env.DASHSCOPE_API_KEY = '';
 
-const { db, hashStoredSessionTokens } = await import('./db.js');
+const { db, hashStoredSessionTokens, migrateLegacySessionTokens } = await import('./db.js');
 assert.ok(db.memory);
 const { AiUnavailableError, parseAnalyzeResponse, parseCompareResponse, parseRecheckModerationResponse } = await import('./ai.js');
 const { createApp } = await import('./app.js');
@@ -179,6 +179,38 @@ describe('Session tokens are hashed at rest', () => {
     hashStoredSessionTokens();
     const meAgain = await app.request('/api/me', { headers: { 'x-user-token': 'legacy-plaintext-session-token' } });
     assert.equal(meAgain.status, 200);
+  });
+});
+
+describe('users.token legacy column holds no live credential', () => {
+  it('registers and creates guests without storing a usable token in users.token', async () => {
+    const regRes = await app.request('/api/auth/register', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ nickname: '源列清理测试', password: 'password123' }),
+    });
+    assert.equal(regRes.status, 200);
+    const guestRes = await app.request('/api/auth/guest', { method: 'POST' });
+    assert.equal(guestRes.status, 200);
+    const rows = db.prepare("SELECT token FROM users WHERE id <> 'system_admin'").all() as { token: string }[];
+    assert.equal(rows.length, 2);
+    for (const r of rows) assert.ok(r.token.startsWith('__revoked__'), `users.token must be a revoked placeholder, got ${r.token}`);
+  });
+
+  it('scrubs the legacy plaintext token after migration and never resurrects it after logout', async () => {
+    db.prepare("INSERT INTO users (id, token, nickname, password_hash, is_guest, created_at) VALUES ('legacy2', 'legacy-live-token', '免密老用户', '', 0, ?)").run(Date.now());
+
+    migrateLegacySessionTokens();
+
+    const user = db.prepare("SELECT token FROM users WHERE id = 'legacy2'").get() as { token: string };
+    assert.ok(user.token.startsWith('__revoked__'));
+    const me = await app.request('/api/me', { headers: { 'x-user-token': 'legacy-live-token' } });
+    assert.equal(me.status, 200);
+
+    await app.request('/api/auth/logout', { method: 'POST', headers: { 'x-user-token': 'legacy-live-token' } });
+    migrateLegacySessionTokens();
+    const meAfter = await app.request('/api/me', { headers: { 'x-user-token': 'legacy-live-token' } });
+    assert.equal(meAfter.status, 401);
   });
 });
 
