@@ -186,6 +186,7 @@ export function ReopenPanel({
               </p>
               <input
                 value={note}
+                disabled={busy}
                 onChange={(e) => onNoteChange(e.target.value)}
                 maxLength={200}
                 placeholder="说明复发情况，如：今天早高峰盲道又停满单车"
@@ -225,6 +226,7 @@ export function ReopenPanel({
                 )}
                 <button
                   type="button"
+                  disabled={busy}
                   onClick={onCancel}
                   className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700"
                 >
