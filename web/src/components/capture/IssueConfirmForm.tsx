@@ -119,7 +119,7 @@ export default function IssueConfirmForm({
               : '未检测到清晰人脸或车牌，请检查是否需要手动打码'}
         </div>
         <Suspense fallback={<div className="grid h-56 place-items-center rounded-xl bg-slate-100 text-[13px] text-slate-600">加载打码预览…</div>}>
-          <MosaicEditor ref={mosaicRef} src={draft.photo} />
+          <MosaicEditor ref={mosaicRef} src={draft.photo} disabled={submitting} />
         </Suspense>
       </section>
 
@@ -147,7 +147,7 @@ export default function IssueConfirmForm({
         </div>
 
         {detailsOpen && (
-          <div className="mt-4 space-y-3.5 border-t border-slate-100 pt-3.5">
+          <fieldset disabled={submitting} className="mt-4 min-w-0 space-y-3.5 border-t border-slate-100 pt-3.5">
             <label className="block">
               <span className="text-[12.5px] font-semibold text-slate-700">问题类型</span>
               <select
@@ -205,7 +205,7 @@ export default function IssueConfirmForm({
                 className="mt-1 w-full rounded-xl border border-slate-200 bg-surface p-3 text-[14.5px] text-ink outline-none focus:border-brand focus:bg-white"
               />
             </label>
-          </div>
+          </fieldset>
         )}
       </section>
 
