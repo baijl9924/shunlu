@@ -12,6 +12,7 @@ export default function Onboarding() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const attemptRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (authModal) {
@@ -20,7 +21,20 @@ export default function Onboarding() {
     }
   }, [authModal]);
 
-  useModalDismiss(!!authModal, closeAuth, { containerRef: dialogRef });
+  // 关闭弹窗即取消：清除已输入的昵称/密码，并中止在途的登录/注册/升级请求。
+  // 否则共用设备上重新打开弹窗即可看到上一位使用者的昵称、密码框仍填好，一点即登录；
+  // 提交中关闭也会在请求返回后照样完成登录，关闭并不等于取消。
+  function handleClose() {
+    attemptRef.current?.abort();
+    attemptRef.current = null;
+    setName('');
+    setPassword('');
+    setErr('');
+    setBusy(false);
+    closeAuth();
+  }
+
+  useModalDismiss(!!authModal, handleClose, { containerRef: dialogRef });
 
   if (!authModal) return null;
 
@@ -32,35 +46,46 @@ export default function Onboarding() {
     const n = name.trim();
     if (n.length < 2) return setErr('昵称至少需要 2 个字');
     if (password.length < 6) return setErr('密码至少需要 6 位');
+    const ctrl = new AbortController();
+    attemptRef.current = ctrl;
     setBusy(true);
     try {
       if (isUpgrade) {
-        await upgradeGuest(n, password);
+        await upgradeGuest(n, password, ctrl.signal);
         toast(`升级成功！欢迎成为正式顺路体检官，${n}`);
       } else if (mode === 'register') {
-        await register(n, password);
+        await register(n, password, ctrl.signal);
         toast(`欢迎加入顺路，${n}`);
       } else {
-        await login(n, password);
+        await login(n, password, ctrl.signal);
         toast(`欢迎回来，${n}`);
       }
       setPassword('');
       setName('');
     } catch (error) {
-      setErr((error as Error).message);
+      if (!ctrl.signal.aborted) setErr((error as Error).message);
     } finally {
-      setBusy(false);
+      // 已被关闭取消或被新一次尝试取代时，不再改动新尝试的 busy 状态。
+      if (attemptRef.current === ctrl) {
+        attemptRef.current = null;
+        setBusy(false);
+      }
     }
   }
 
   async function startGuest() {
     setErr('');
+    const ctrl = new AbortController();
+    attemptRef.current = ctrl;
     setBusy(true);
     try {
-      const ok = await enterAsGuest();
-      if (ok) toast('已开启免注册游客体验，可直接拍照识别与生成 12345 文本');
+      const ok = await enterAsGuest(ctrl.signal);
+      if (ok && !ctrl.signal.aborted) toast('已开启免注册游客体验，可直接拍照识别与生成 12345 文本');
     } finally {
-      setBusy(false);
+      if (attemptRef.current === ctrl) {
+        attemptRef.current = null;
+        setBusy(false);
+      }
     }
   }
 
@@ -72,7 +97,7 @@ export default function Onboarding() {
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-title"
-      onClick={closeAuth}
+      onClick={handleClose}
     >
       <form
         onSubmit={submit}
@@ -91,7 +116,7 @@ export default function Onboarding() {
               </p>
             </div>
           </div>
-          <button type="button" onClick={closeAuth} className="-mr-2 grid h-11 w-11 place-items-center rounded-full text-slate-600 hover:bg-slate-100" aria-label="关闭">
+          <button type="button" onClick={handleClose} className="-mr-2 grid h-11 w-11 place-items-center rounded-full text-slate-600 hover:bg-slate-100" aria-label="关闭">
             <X className="h-5 w-5" />
           </button>
         </div>
