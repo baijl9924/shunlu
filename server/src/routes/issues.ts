@@ -12,6 +12,17 @@ import { getUser, isAdmin } from '../lib/session.js';
 
 export const issueRoutes = new Hono();
 
+// geo 字段与 title/description 一样必须截断：全局 body 上限 16MB，
+// 未截断的 address 会进入 generateReport 提示并写入 report_text，
+// 超大 city/district 会污染 cities/report/列表响应（与 drafts.ts 的 address 截 120 先例一致）。
+export function normalizeIssueGeo(input: { address?: unknown; city?: unknown; district?: unknown }) {
+  return {
+    address: String(input.address || '').trim().slice(0, 120),
+    city: String(input.city || '').trim().slice(0, 50),
+    district: String(input.district || '').trim().slice(0, 50),
+  };
+}
+
 // ---------- 50 米内同位置自动防重复检测 ----------
 issueRoutes.get('/api/issues/nearby', (c) => {
   if (!rateLimit(`nearby:${clientIp(c)}`, 120, 600_000)) return c.json({ error: '请求过于频繁' }, 429);
@@ -92,8 +103,8 @@ issueRoutes.post('/api/issues', async (c) => {
   const severity = [1, 2, 3].includes(Number(body.severity)) ? Number(body.severity) : a.severity;
   const title = String(body.title || a.title).trim().slice(0, 20) || a.title;
   const description = String(body.description || a.description).trim().slice(0, 200);
-  let geo = { address: String(body.address || ''), city: String(body.city || ''), district: String(body.district || '') };
-  if (!geo.city) geo = { ...(await reverseGeocode(lat, lng)), ...(geo.address ? { address: geo.address } : {}) };
+  let geo = normalizeIssueGeo(body);
+  if (!geo.city) geo = normalizeIssueGeo({ ...(await reverseGeocode(lat, lng)), ...(geo.address ? { address: geo.address } : {}) });
 
   const reportText = await generateReport({
     category,
