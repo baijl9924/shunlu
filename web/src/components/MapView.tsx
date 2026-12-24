@@ -20,13 +20,30 @@ export type RouteMapOverlay = {
 };
 
 let loader: Promise<any> | null = null;
+const LOAD_TIMEOUT_MS = 15_000;
 export function loadTMap(key: string): Promise<any> {
   if (window.TMap) return Promise.resolve(window.TMap);
   if (!loader)
     loader = new Promise((resolve, reject) => {
       const s = document.createElement('script');
       s.src = `https://map.qq.com/api/gljs?v=1.exp&key=${encodeURIComponent(key)}`;
+      let settled = false;
+      // 脚本请求挂起（CDN 停滞/门户网络/弱网）时 onload/onerror 都不会触发，
+      // 没有超时则 loader 永不 settle：错误/重试 UI 永不出现，地图永久空白，
+      // 且缓存的 loader 让后续挂载连重试机会都没有。
+      const timer = window.setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        loader = null;
+        s.onload = null;
+        s.onerror = null;
+        s.remove();
+        reject(new Error('地图加载超时，请检查网络连接后重试'));
+      }, LOAD_TIMEOUT_MS);
       s.onload = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
         if (window.TMap) {
           resolve(window.TMap);
         } else {
@@ -36,6 +53,9 @@ export function loadTMap(key: string): Promise<any> {
         }
       };
       s.onerror = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
         loader = null;
         s.remove();
         reject(new Error('地图加载失败，请检查网络连接'));
