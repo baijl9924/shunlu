@@ -84,6 +84,11 @@ export function parseManualRegions(raw: unknown, width: number, height: number):
   }
   if (!Array.isArray(list)) return [];
   const out: PixelRegion[] = [];
+  const seen = new Set<string>();
+  // 面积预算：前端涂抹按网格分区合并，区域互不重叠、总面积至多一整幅图（留 5% 取整余量）。
+  // 无预算时 200 个全画幅区域会让 pixelate 每区域全图解码+放大并发，单请求耗尽 CPU/内存。
+  const areaBudget = width * height * 1.05;
+  let usedArea = 0;
   for (const item of list.slice(0, 200)) {
     const r = item as Record<string, unknown>;
     const x = Number(r?.x);
@@ -95,7 +100,13 @@ export function parseManualRegions(raw: unknown, width: number, height: number):
     const top = Math.max(0, Math.min(height - 1, Math.floor(y * height)));
     const rw = Math.min(width - left, Math.ceil(w * width));
     const rh = Math.min(height - top, Math.ceil(h * height));
-    if (rw >= 4 && rh >= 4) out.push({ left, top, width: rw, height: rh });
+    if (rw < 4 || rh < 4) continue;
+    const key = `${left},${top},${rw},${rh}`;
+    if (seen.has(key)) continue;
+    if (usedArea + rw * rh > areaBudget) continue;
+    seen.add(key);
+    usedArea += rw * rh;
+    out.push({ left, top, width: rw, height: rh });
   }
   return out;
 }
@@ -103,17 +114,22 @@ export function parseManualRegions(raw: unknown, width: number, height: number):
 /** 对指定区域打马赛克 */
 export async function pixelate(buf: Buffer, regions: PixelRegion[], fixedBlock?: number): Promise<Buffer> {
   if (!regions.length) return buf;
-  const overlays = await Promise.all(
-    regions.map(async (r) => {
-      const block = fixedBlock ? Math.max(8, Math.round(fixedBlock)) : Math.max(8, Math.round(Math.max(r.width, r.height) / 8));
-      const small = await sharp(buf)
-        .extract(r)
-        .resize(Math.max(1, Math.round(r.width / block)), Math.max(1, Math.round(r.height / block)))
-        .toBuffer();
-      const big = await sharp(small).resize(r.width, r.height, { kernel: 'nearest' }).toBuffer();
-      return { input: big, left: r.left, top: r.top };
-    }),
-  );
+  // 限并发：每区域都要全图解码一次，无界 Promise.all 在区域多/大时内存峰值随区域数线性放大
+  const overlays: { input: Buffer; left: number; top: number }[] = [];
+  for (let start = 0; start < regions.length; start += 8) {
+    const batch = await Promise.all(
+      regions.slice(start, start + 8).map(async (r) => {
+        const block = fixedBlock ? Math.max(8, Math.round(fixedBlock)) : Math.max(8, Math.round(Math.max(r.width, r.height) / 8));
+        const small = await sharp(buf)
+          .extract(r)
+          .resize(Math.max(1, Math.round(r.width / block)), Math.max(1, Math.round(r.height / block)))
+          .toBuffer();
+        const big = await sharp(small).resize(r.width, r.height, { kernel: 'nearest' }).toBuffer();
+        return { input: big, left: r.left, top: r.top };
+      }),
+    );
+    overlays.push(...batch);
+  }
   return sharp(buf).composite(overlays).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
 }
 
