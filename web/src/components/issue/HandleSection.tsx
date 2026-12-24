@@ -65,6 +65,12 @@ export default function HandleSection({
   const [roleLabel, setRoleLabel] = useState<HandlerRole>('热心路人');
   const [note, setNote] = useState('');
   const [reopenNote, setReopenNote] = useState('');
+  // 选图后先在本机压缩（大图可达数秒），父级 busy 要等压缩完才置位；
+  // 压缩期必须本地上锁并把解码失败（如 HEIC）明确告诉用户，不能静默无反应。
+  const [preparing, setPreparing] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const preparingRef = useRef(false);
+  const locked = busy || preparing;
   const resolveFileRef = useRef<HTMLInputElement>(null);
   const progressFileRef = useRef<HTMLInputElement>(null);
   const recheckFileRef = useRef<HTMLInputElement>(null);
@@ -104,6 +110,22 @@ export default function HandleSection({
     if (ok) {
       setReopenNote('');
       setMode('none');
+    }
+  }
+
+  async function handlePhoto(file: File | undefined, submit: (photo: Blob) => Promise<unknown>) {
+    if (!file || busy || preparingRef.current) return;
+    preparingRef.current = true;
+    setPreparing(true);
+    setPhotoError('');
+    try {
+      const photo = await compressImage(file);
+      await submit(photo);
+    } catch (e) {
+      setPhotoError((e as Error).message || '照片处理失败，请换一张照片再试');
+    } finally {
+      preparingRef.current = false;
+      setPreparing(false);
     }
   }
 
@@ -174,6 +196,24 @@ export default function HandleSection({
         </div>
       )}
 
+      {preparing && (
+        <div
+          className="mt-3 flex items-center gap-2 rounded-xl border border-brand/25 bg-brand-soft px-3 py-2.5 text-[13px] font-medium text-brand"
+          role="status"
+          aria-live="polite"
+        >
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+          <span>正在处理照片并提交，请稍候…</span>
+        </div>
+      )}
+
+      {photoError && (
+        <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-[12.5px] leading-relaxed text-red-900" role="alert">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+          <span>{photoError}</span>
+        </div>
+      )}
+
       <input
         ref={resolveFileRef}
         type="file"
@@ -182,14 +222,14 @@ export default function HandleSection({
         onChange={async (e) => {
           const f = e.target.files?.[0];
           e.target.value = '';
-          if (f) {
-            onClearVerifyError();
-            const ok = await onResolveWithPhoto(roleLabel, note.trim(), await compressImage(f));
+          if (f) onClearVerifyError();
+          await handlePhoto(f, async (photo) => {
+            const ok = await onResolveWithPhoto(roleLabel, note.trim(), photo);
             if (ok) {
               setNote('');
               setMode('none');
             }
-          }
+          });
         }}
       />
       <input
@@ -200,7 +240,7 @@ export default function HandleSection({
         onChange={async (e) => {
           const f = e.target.files?.[0];
           e.target.value = '';
-          if (f) await submitClaim(await compressImage(f));
+          await handlePhoto(f, (photo) => submitClaim(photo));
         }}
       />
       <input
@@ -211,7 +251,7 @@ export default function HandleSection({
         onChange={async (e) => {
           const f = e.target.files?.[0];
           e.target.value = '';
-          if (f) await onSubmitRecheckStillBlocked(await compressImage(f));
+          await handlePhoto(f, (photo) => onSubmitRecheckStillBlocked(photo));
         }}
       />
       <input
@@ -222,7 +262,7 @@ export default function HandleSection({
         onChange={async (e) => {
           const f = e.target.files?.[0];
           e.target.value = '';
-          if (f) await submitReopen(await compressImage(f));
+          await handlePhoto(f, (photo) => submitReopen(photo));
         }}
       />
 
@@ -231,7 +271,7 @@ export default function HandleSection({
           <div className="mt-3.5 grid grid-cols-2 gap-2.5">
             <button
               type="button"
-              disabled={busy}
+              disabled={locked}
               aria-expanded={mode === 'claim'}
               onClick={async () => {
                 if (!(await onEnsureSession())) return;
@@ -246,7 +286,7 @@ export default function HandleSection({
             </button>
             <button
               type="button"
-              disabled={busy}
+              disabled={locked}
               aria-expanded={mode === 'resolve'}
               onClick={async () => {
                 if (!(await onEnsureSession())) return;
@@ -263,7 +303,7 @@ export default function HandleSection({
 
           <button
             type="button"
-            disabled={busy}
+            disabled={locked}
             onClick={async () => {
               if (!(await onEnsureSession())) return;
               recheckFileRef.current?.click();
@@ -284,6 +324,7 @@ export default function HandleSection({
                       key={r}
                       type="button"
                       aria-pressed={roleLabel === r}
+                      disabled={locked}
                       onClick={() => setRoleLabel(r)}
                       className={`min-h-9 rounded-full border px-3 text-[12px] font-semibold transition ${
                         roleLabel === r ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white text-slate-700'
@@ -300,6 +341,7 @@ export default function HandleSection({
                   rows={2}
                   maxLength={200}
                   value={note}
+                  disabled={locked}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder={
                     isAlreadyProcessing
@@ -313,6 +355,7 @@ export default function HandleSection({
                     <button
                       key={preset}
                       type="button"
+                      disabled={locked}
                       onClick={() => setNote(preset)}
                       className="min-h-8 rounded-full border border-slate-200 bg-white px-2.5 text-[12px] text-slate-700 active:bg-brand-soft active:text-brand"
                     >
@@ -324,7 +367,7 @@ export default function HandleSection({
               <div className="flex gap-2">
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={locked}
                   onClick={() => submitClaim()}
                   className="min-h-11 flex-1 rounded-xl bg-brand text-[13.5px] font-semibold text-white active:bg-brand-dark disabled:opacity-50"
                 >
@@ -332,7 +375,7 @@ export default function HandleSection({
                 </button>
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={locked}
                   onClick={() => progressFileRef.current?.click()}
                   className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-brand/30 bg-white px-3 text-[13px] font-semibold text-brand active:bg-brand-soft disabled:opacity-50"
                   title="附带处理现场照片"
@@ -355,6 +398,7 @@ export default function HandleSection({
                     key={r}
                     type="button"
                     aria-pressed={roleLabel === r}
+                    disabled={locked}
                     onClick={() => setRoleLabel(r)}
                     className={`min-h-9 rounded-full border px-3 text-[12px] font-semibold transition ${
                       roleLabel === r ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-200 bg-white text-slate-700'
@@ -366,6 +410,7 @@ export default function HandleSection({
               </div>
               <input
                 value={note}
+                disabled={locked}
                 onChange={(e) => setNote(e.target.value)}
                 maxLength={200}
                 placeholder="简述处理结果（可选），如：已将单车移至划定停车框"
@@ -376,6 +421,7 @@ export default function HandleSection({
                   <button
                     key={preset}
                     type="button"
+                    disabled={locked}
                     onClick={() => setNote(preset)}
                     className="min-h-8 rounded-full border border-slate-200 bg-white px-2.5 text-[12px] text-slate-700 active:bg-emerald-50 active:text-emerald-800"
                   >
@@ -385,7 +431,7 @@ export default function HandleSection({
               </div>
               <button
                 type="button"
-                disabled={busy}
+                disabled={locked}
                 onClick={() => resolveFileRef.current?.click()}
                 className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-700 text-[14px] font-semibold text-white active:bg-emerald-800 disabled:opacity-50"
               >
@@ -400,7 +446,7 @@ export default function HandleSection({
           open={mode === 'reopen'}
           isGuest={isGuest}
           needPhotoToReopen={needPhotoToReopen}
-          busy={busy}
+          busy={locked}
           note={reopenNote}
           onNoteChange={setReopenNote}
           onToggleOpen={async () => {
