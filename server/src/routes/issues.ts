@@ -287,6 +287,9 @@ issueRoutes.post('/api/issues/:id/confirm', (c) => {
   if (user.is_guest && !rateLimit(`confirm:guest:${clientIp(c)}`, 30, 3600_000)) {
     return c.json({ error: '操作太频繁，请稍后再试' }, 429);
   }
+  if (!user.is_guest && !rateLimit(`confirm:user:${user.id}`, 60, 3600_000)) {
+    return c.json({ error: '操作太频繁，请稍后再试' }, 429);
+  }
   const row = db.prepare('SELECT user_id FROM issues WHERE id = ? AND hidden = 0').get(c.req.param('id')) as
     | { user_id: string }
     | undefined;
