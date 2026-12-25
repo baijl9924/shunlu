@@ -136,3 +136,19 @@ it('reuses unchanged reports but invalidates the summary when confirmations chan
   db.exec("INSERT INTO confirmations(issue_id,user_id,created_at) VALUES ('反馈','v',100)");
   assert.notEqual((await report()).summary, '旧摘要');
 });
+
+it('rate-limits formal-user confirmations so one account cannot sweep the whole board for points', async () => {
+  const { createSession } = await import('./lib/session.js');
+  const token = createSession('v');
+  db.transaction(() => {
+    for (let i = 0; i < 61; i++) add('待确认' + i);
+  })();
+  const confirm = (id: string) => issueRoutes.request(`/api/issues/${encodeURIComponent(id)}/confirm`, {
+    method: 'POST',
+    headers: { 'x-user-token': token },
+  });
+  for (let i = 0; i < 60; i++) assert.equal((await confirm('待确认' + i)).status, 200);
+  assert.equal((await confirm('待确认60')).status, 429);
+  const n = db.prepare("SELECT COUNT(*) AS n FROM confirmations WHERE user_id = 'v'").get() as { n: number };
+  assert.equal(n.n, 60);
+});
