@@ -63,6 +63,26 @@ export class AiUnavailableError extends Error {
   }
 }
 
+/**
+ * 模型输出不可信（同 privacy_boxes 上限）：提示词里的字数要求只是软约束，
+ * 用户标题/描述/地址又会进入提示词可诱导长输出。反映文本会落库并随问题
+ * 列表/详情公开返回，城市总结会进 report_cache，必须在服务端硬性限长。
+ */
+export const MAX_AI_REASON_CHARS = 200;
+export const MAX_AI_REPORT_CHARS = 800;
+export const MAX_AI_SUMMARY_CHARS = 600;
+
+function capText(text: string, max: number): string {
+  return text.length > max ? text.slice(0, max) : text;
+}
+
+/** AI 城市总结超长时回退到模板总结；模板本身也限长 */
+export function sanitizeCitySummary(text: string | null | undefined, fallback: string): string {
+  const trimmed = text?.trim();
+  if (!trimmed || trimmed.length > MAX_AI_SUMMARY_CHARS) return capText(fallback, MAX_AI_SUMMARY_CHARS);
+  return trimmed;
+}
+
 function extractJson(text: string): any {
   const cleaned = text.replace(/```json|```/g, '');
   const start = cleaned.indexOf('{');
@@ -77,7 +97,7 @@ export function parseAnalyzeResponse(raw: any): Analysis {
   const accept = raw?.accept === true;
   return {
     accept,
-    reject_reason: accept ? '' : String(raw?.reject_reason || ''),
+    reject_reason: accept ? '' : String(raw?.reject_reason || '').slice(0, MAX_AI_REASON_CHARS),
     category,
     severity: (sev === 1 || sev === 3 ? sev : 2) as 1 | 2 | 3,
     title: String(raw?.title || category).slice(0, 20),
@@ -92,7 +112,7 @@ export function parseRecheckModerationResponse(raw: any): { accept: boolean; rea
   const accept = raw?.accept === true;
   return {
     accept,
-    reason: accept ? '' : String(raw?.reason || '请上传真实的现场环境照片'),
+    reason: accept ? '' : String(raw?.reason || '请上传真实的现场环境照片').slice(0, MAX_AI_REASON_CHARS),
     privacy_boxes: parsePrivacyBoxes(raw?.privacy_boxes),
   };
 }
@@ -104,7 +124,7 @@ export function parseCompareResponse(raw: any): AiCompareResult {
   const conf = Math.max(0, Math.min(100, Math.round(Number(raw?.confidence) || 0)));
   return {
     accept,
-    reason: accept ? '' : String(raw?.reason || '请上传真实的现场环境照片'),
+    reason: accept ? '' : String(raw?.reason || '请上传真实的现场环境照片').slice(0, MAX_AI_REASON_CHARS),
     sameScene,
     verdict,
     confidence: conf,
@@ -385,17 +405,20 @@ ${legalCitationForCategory(r.category, r.department)}`;
 
 /** 校验 AI 撰写的事实陈述并统一拼接程序硬编码的准确法条；若 AI 擅自写出“第X条”或丢失占位符，自动退回安全模板 */
 export function sanitizeAndAttachLegalClause(aiText: string | null | undefined, r: ReportInput): string {
-  const fallback = templateReport(r);
+  // 模板会拼入用户标题/描述/地址，本身也须限长，避免超长输入原样落库公开放大
+  const fallback = capText(templateReport(r), MAX_AI_REPORT_CHARS);
   const text = (aiText || '').trim();
   if (!text || !text.includes('【姓名】') || !text.includes('【电话】') || ARTICLE_NUMBER_RE.test(text)) {
     return fallback;
   }
   const citation = legalCitationForCategory(r.category, r.department);
-  return `${text.replace(/[。！!\s]+$/, '。')}\n${citation}`;
+  const full = `${text.replace(/[。！!\s]+$/, '。')}\n${citation}`;
+  // 超长 AI 正文回退完整模板，避免截断出半截诉求或截掉法条
+  return full.length > MAX_AI_REPORT_CHARS ? fallback : full;
 }
 
 export async function generateReport(r: ReportInput): Promise<string> {
-  const fallback = templateReport(r);
+  const fallback = capText(templateReport(r), MAX_AI_REPORT_CHARS);
   if (!client) return fallback;
   try {
     const res = await client.chat.completions.create(
@@ -422,7 +445,7 @@ export async function generateReport(r: ReportInput): Promise<string> {
 export async function summarizeCityWithMeta(scope: string, stats: any): Promise<{ summary: string; isFallback: boolean }> {
   const n = Number(stats?.total?.n || 0);
   const fallback = `${scope}目前共汇总 ${n} 处市民随手拍记录。建议优先处置影响通行安全的高危点位，并针对高发问题开展定点巡查。\n1. 优先对标记为安全隐患的点位开展现场核查与限时整改。\n2. 针对盲道占用与坡道破损等高频问题，建立常态化巡检机制。\n3. 鼓励市民持续复查反馈，形成“发现—反映—整改”闭环。`;
-  if (!client) return { summary: `【模拟模式】${fallback}`, isFallback: false };
+  if (!client) return { summary: capText(`【模拟模式】${fallback}`, MAX_AI_SUMMARY_CHARS), isFallback: false };
   try {
     const res = await client.chat.completions.create(
       {
@@ -440,9 +463,12 @@ export async function summarizeCityWithMeta(scope: string, stats: any): Promise<
       { timeout: 25_000 },
     );
     const text = res.choices[0]?.message?.content?.trim();
-    return text ? { summary: text, isFallback: false } : { summary: fallback, isFallback: true };
+    if (!text || text.length > MAX_AI_SUMMARY_CHARS) {
+      return { summary: sanitizeCitySummary(text, fallback), isFallback: true };
+    }
+    return { summary: text, isFallback: false };
   } catch {
-    return { summary: fallback, isFallback: true };
+    return { summary: capText(fallback, MAX_AI_SUMMARY_CHARS), isFallback: true };
   }
 }
 

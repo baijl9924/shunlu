@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import sharp from 'sharp';
-import { MAX_PRIVACY_BOXES, parseAnalyzeResponse } from './ai.js';
+import {
+  generateReport,
+  MAX_AI_REASON_CHARS,
+  MAX_AI_REPORT_CHARS,
+  MAX_AI_SUMMARY_CHARS,
+  MAX_PRIVACY_BOXES,
+  parseAnalyzeResponse,
+  parseCompareResponse,
+  parseRecheckModerationResponse,
+  sanitizeAndAttachLegalClause,
+  sanitizeCitySummary,
+  summarizeCity,
+} from './ai.js';
 import { MAX_INPUT_PIXELS, normalize } from './image.js';
 import { TtlLruCache } from './lib/cache.js';
 import { decideHandleAction, decideRecheckOutcome, isPassabilityFresh, scoreActionableIssue } from './lib/recheck.js';
@@ -620,6 +632,41 @@ describe('issue handling & live passability policy', () => {
   });
 });
 
+
+describe('AI generated text bounds', () => {
+  it('caps AI reject reasons like every other parsed AI text field', () => {
+    const long = 'x'.repeat(5000);
+    assert.equal(parseAnalyzeResponse({ accept: false, reject_reason: long }).reject_reason.length, MAX_AI_REASON_CHARS);
+    assert.equal(parseRecheckModerationResponse({ accept: false, reason: long }).reason.length, MAX_AI_REASON_CHARS);
+    assert.equal(parseCompareResponse({ accept: false, reason: long }).reason.length, MAX_AI_REASON_CHARS);
+  });
+
+  it('falls back to the template when AI report/summary text is overlong', () => {
+    const input = {
+      category: '盲道被占用', title: '单车占道', description: '盲道被占用。', address: '测试路1号',
+      department: '城管', channel: '12345', severity: 2, time: new Date(),
+    };
+    const overlong = `您好，我是市民【姓名】，联系电话【电话】。${'x'.repeat(5000)}`;
+    const out = sanitizeAndAttachLegalClause(overlong, input);
+    assert.ok(out.length <= MAX_AI_REPORT_CHARS);
+    assert.ok(!out.includes('x'.repeat(100)));
+    assert.equal(sanitizeCitySummary('x'.repeat(5000), '模板城市总结。'), '模板城市总结。');
+    assert.equal(sanitizeCitySummary('正常城市总结。', '模板城市总结。'), '正常城市总结。');
+    assert.ok(sanitizeCitySummary(undefined, 'y'.repeat(5000)).length <= MAX_AI_SUMMARY_CHARS);
+  });
+
+  it('bounds stored report and cached city summary even with overlong inputs', async () => {
+    const long = 'x'.repeat(5000);
+    const report = await generateReport({
+      category: '盲道被占用', title: long, description: long, address: long,
+      department: '城管', channel: '12345', severity: 2, time: new Date(),
+    });
+    assert.ok(report.length <= MAX_AI_REPORT_CHARS);
+    assert.ok(report.includes('【姓名】'));
+    const summary = await summarizeCity(long, { total: { n: 1 } });
+    assert.ok(summary.length <= MAX_AI_SUMMARY_CHARS);
+  });
+});
 
 describe('image pipeline resource limits', () => {
   it('rejects decompression-bomb images above the pixel limit before decoding', async () => {
