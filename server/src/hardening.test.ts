@@ -349,8 +349,10 @@ describe('Round 1 security hardening: clientIp, readImage, manualRegions cap, PA
     assert.equal(await readImage(null), null);
     assert.equal(await readImage(''), null);
 
-    // parseManualRegions 严格截断至 MAX_MANUAL_REGIONS
-    const oversized = Array.from({ length: 200 }, () => ({ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }));
+    // parseManualRegions 严格截断至 MAX_MANUAL_REGIONS（互不重叠的分区区域不被面积预算误伤）
+    const oversized = Array.from({ length: 200 }, (_, i) => ({
+      x: (i % 20) / 20, y: Math.floor(i / 20) / 10, w: 0.05, h: 0.1,
+    }));
     assert.equal(parseManualRegions(oversized, 1000, 1000).length, MAX_MANUAL_REGIONS);
   });
 
