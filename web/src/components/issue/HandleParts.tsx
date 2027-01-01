@@ -154,8 +154,8 @@ export function BeforeAfterCompareCard({
         <p className="mt-2.5 flex items-start gap-1.5 text-sm leading-relaxed text-teal-900">
           <Camera className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
           <span>
-            AI 照片初审：{aiVerifyNote}
-            {!userVerified ? '（仅代表画面障碍物移除，请以实际使用者走通验收为准）' : ''}
+            照片核对结果：{aiVerifyNote}
+            {!userVerified ? '（仅代表画面障碍物移除，请以实际使用者现场走通为准）' : ''}
           </span>
         </p>
       )}
@@ -219,7 +219,7 @@ export function ReopenPanel({
             <>
               <p className="text-sm leading-relaxed text-amber-950">
                 {needPhotoToReopen
-                  ? '该点此前已通过实测验收、AI 初审或管理员办结，请填写复发说明并上传最新现场照片后重新开启。'
+                  ? '该点此前已有人走通、照片核对清理或由管理员办结，请填写复发说明并上传最新现场照片后重新开启。'
                   : '共享单车等动态占压若反复出现，请简述复发情况（至少 4 字）或附现场照后重新开启。'}
               </p>
               <input

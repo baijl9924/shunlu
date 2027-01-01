@@ -50,7 +50,7 @@ function formatMapError(err: unknown): { title: string; detail: string } {
   if (/webgl|getcontext|iswebgl2|cannot set properties of null/i.test(msg)) {
     return {
       title: '当前设备暂不支持交互地图渲染',
-      detail: '浏览器未开启 WebGL 图形加速，仍可切换至列表视图正常查看附近路障与沿途排查。',
+      detail: '当前浏览器不支持地图图形渲染，仍可切换至列表视图正常查看附近路障与沿途排查。',
     };
   }
   if (/网络|加载失败|初始化/.test(msg)) {

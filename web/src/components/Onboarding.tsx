@@ -204,7 +204,7 @@ export default function Onboarding() {
 
         <p className="mt-3 flex items-center justify-center gap-1 text-sm text-slate-600">
           <ShieldCheck className="h-3.5 w-3.5 text-brand" />
-          {isUpgrade ? '密码经加密哈希存储，升级后可在任意设备找回记录' : '游客可直接体验 AI 识别、自动打码与 12345 文本，暂不计入排行榜'}
+          {isUpgrade ? '密码全程加密保存，升级后可在任意设备找回记录' : '游客可直接体验照片识别、自动打码与 12345 文本，暂不计入排行榜'}
         </p>
       </form>
     </div>

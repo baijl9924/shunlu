@@ -155,13 +155,13 @@ export default function IssueTimeline({
               {u.aiVerdict === 'fixed' && (u.aiConfidence ?? 0) >= 75 && (
                 <span className="inline-flex items-center gap-0.5 rounded-full bg-teal-50 px-2 py-0.5 text-sm font-semibold text-teal-900">
                   <Camera className="h-3.5 w-3.5" />
-                  AI 照片初审通过
+                  照片对比已清理
                 </span>
               )}
               {(u.aiVerdict === 'uncertain' || (u.aiVerdict === 'fixed' && (u.aiConfidence ?? 0) < 75)) && u.aiReason && (
                 <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-2 py-0.5 text-sm font-medium text-amber-900">
                   <AlertCircle className="h-3.5 w-3.5" />
-                  AI 建议人工复核
+                  建议人工复核
                 </span>
               )}
             </div>
@@ -175,7 +175,7 @@ export default function IssueTimeline({
                 ))}
               </div>
             )}
-            {u.aiReason && <p className="mt-1 text-sm text-slate-700">AI 照片初审：{u.aiReason}</p>}
+            {u.aiReason && <p className="mt-1 text-sm text-slate-700">照片对比说明：{u.aiReason}</p>}
             {u.note && <p className="mt-1 text-sm text-slate-700">{u.note}</p>}
             {u.photo && (
               <button

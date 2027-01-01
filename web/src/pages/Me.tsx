@@ -124,7 +124,7 @@ export default function Me() {
             </li>
             <li className="flex items-center gap-2">
               <Wrench className="h-4 w-4 shrink-0 text-brand" />
-              顺手确认实时通行状态、认领处理与 AI 前后验真
+              顺手确认实时通行状态、认领处理与整改对比核验
             </li>
             <li className="flex items-center gap-2">
               <Trophy className="h-4 w-4 shrink-0 text-brand" />

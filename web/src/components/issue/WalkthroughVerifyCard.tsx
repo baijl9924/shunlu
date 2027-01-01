@@ -386,7 +386,7 @@ export default function WalkthroughVerifyCard({
                 <div>
                   <p className="mb-1.5 text-sm font-semibold text-ink">3. 说明为何仍不便通行（退回整改必填）</p>
                   <p className="mb-2 text-sm leading-relaxed text-slate-600">
-                    若该点位已通过 AI 初审、实测验收或管理员办结，退回整改时建议开启现场定位（500 米内）或附一张现场照片作为凭证。
+                    若该点位此前已通过照片核对、现场走通或管理员办结，退回整改时建议开启现场定位（500 米内）或附一张现场照片作为凭证。
                   </p>
                   <div className="mb-2 flex flex-wrap gap-1.5">
                     {FAIL_PRESETS.map((preset) => (

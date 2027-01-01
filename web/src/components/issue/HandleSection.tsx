@@ -193,7 +193,7 @@ export default function HandleSection({
           aria-live="polite"
         >
           <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-          <span>AI 正在对比原问题照与处理后新照，核验障碍是否已真正清理…</span>
+          <span>正在对比原问题照与处理后新照，核验障碍是否已清理…</span>
         </div>
       )}
 
@@ -201,7 +201,7 @@ export default function HandleSection({
         <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm leading-relaxed text-red-900" role="alert">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
           <div className="min-w-0 flex-1">
-            <p className="font-semibold text-red-950">AI 前后对比未通过</p>
+            <p className="font-semibold text-red-950">整改前后照片对比未通过</p>
             <p className="mt-0.5">{verifyError}</p>
           </div>
           <button type="button" onClick={onClearVerifyError} className="min-h-9 shrink-0 px-1 text-sm font-semibold text-red-700 underline">
@@ -499,7 +499,7 @@ export default function HandleSection({
                 className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-teal-700 text-base font-semibold text-white active:bg-teal-800 disabled:opacity-50"
               >
                 <Camera className="h-4 w-4" />
-                上传整改后照片并提交 AI 照片初审
+                上传整改后照片并提交对比核验
               </button>
             </div>
           )}

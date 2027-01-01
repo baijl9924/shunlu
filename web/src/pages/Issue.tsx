@@ -508,8 +508,8 @@ export default function IssuePage() {
       ? issue.userVerifiedAt
         ? `已由${verifierProfileLabel(issue.userVerifiedProfile)}实测确认可通行`
         : issue.aiVerifiedFixed
-          ? 'AI 照片初审通过，尚未经轮椅或视障使用者实测验收'
-          : '已标记整改，待实际使用者实测验收'
+          ? '照片核对已清理，尚未经轮椅或视障使用者现场走通'
+          : '已标记修好，待实际使用者现场走通'
       : staleDynamic
         ? `${STATUS_TEXT[issue.status]}，但已超过 48 小时未复核，现场可能已变化`
         : STATUS_TEXT[issue.status];

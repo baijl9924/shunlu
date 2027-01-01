@@ -173,14 +173,14 @@
             <div class="menu-col span-3">
               <p class="t-label">交付与合规</p>
               <a href="#screens">实机界面<span>查顺路、未记录标灰、固定法条与现场走通</span></a>
-              <a href="#architecture">AI 架构与隐私<span>多模态识别链路、防重图与隐私合规</span></a>
+              <a href="#architecture">安全与隐私<span>识别流程、防重图与隐私保护机制</span></a>
               <a href="#impact">改变与规划<span>服务对象与三阶段推进计划</span></a>
             </div>
           </div>
         </div>
       </div>
       <div class="nav__item"><a class="nav__link" href="#screens">实机界面</a></div>
-      <div class="nav__item"><a class="nav__link" href="#architecture">AI 架构</a></div>
+      <div class="nav__item"><a class="nav__link" href="#architecture">安全与隐私</a></div>
       <div class="nav__item"><a class="nav__link" href="#impact">改变与规划</a></div>
       <div class="nav__item"><a class="nav__link" href="/">产品官网</a></div>
     </nav>
@@ -397,20 +397,20 @@
     <div class="wrap">
       <div class="grid">
         <div class="span-5 stack-5">
-          <h2 id="arch-h">多模态流水线与合规防护</h2>
-          <p>React 19、Node.js 22、Hono、SQLite 与 Capacitor 8 构成模块化全栈架构，前端按路由懒加载（业务入口约 13 kB gzip），全站 rem 阶梯支持 125% 大字模式，配套 68 项单元测试、安全与闭环回归测试及 CI 门禁拦截部署。</p>
+          <h2 id="arch-h">识别流程与隐私安全</h2>
+          <p>网页端、移动客户端与服务端采用轻量化一体化设计，页面按需加载、弱网下也能流畅打开；全站支持 125% 大字模式与系统读屏，每次更新均通过自动化安全与闭环校验后再发布。</p>
           <ul class="rows">
             <li>
-              <span class="rows__name">视觉识别、重复图拦截与法条硬编码</span>
-              <p>多模态视觉模型单次完成审图、9 类分级与隐私定位，服务端通过图像指纹拦截重复网图转人工复核；《无障碍环境建设法》第 21/23/24/26/28/62 条由程序按分类固定拼接并过滤模型编造条号；整改后须由对应人群在现场 300 米内按项走通确认。</p>
+              <span class="rows__name">视觉识别、重复图拦截与准确法条</span>
+              <p>多模态视觉模型单次完成审图、9 类分级与隐私定位，服务端自动比对图像指纹拦截重复网图转人工复核；《无障碍环境建设法》第 21/23/24/26/28/62 条由系统按分类固定匹配，避免编造条号；整改后须由对应人群在现场 300 米内按项走通确认。</p>
             </li>
             <li>
               <span class="rows__name">防绕过隐私、权限隔离与数据清理</span>
-              <p>服务端图像处理链路自动擦除照片元数据并打码人脸、车牌与回执敏感信息，草稿图禁止公网直访；相册无坐标图不静默读取当前定位；单位身份须管理员授权，安全确认去积分防刷；用户删除记录满 7 天彻底物理清理，并支持自助注销账号。</p>
+              <p>服务端自动擦除照片位置与设备信息并打码人脸、车牌与回执敏感信息，未提交草稿仅本人可见；相册不含拍摄位置的照片不静默读取当前定位；单位身份须管理员授权，安全确认去积分防刷；用户删除记录满 7 天彻底清除，并支持自助注销账号。</p>
             </li>
             <li>
               <span class="rows__name">地图降级、安全认证与自动备份</span>
-              <p>地点搜索与步行规划使用腾讯位置服务（不可用时分别提示地图选点或降级为带警示的直线估算），逆地址解析兜底对 OpenStreetMap Nominatim 严格限速 1 次/秒；密码加盐 scrypt、会话令牌 SHA-256 落库，CI 部署前自动备份 SQLite，MIT 协议开源。</p>
+              <p>地点搜索与步行规划使用主流位置服务（不可用时提示地图选点或切换带警示的直线估算），地址解析配有低频限流兜底；账号密码与登录凭证全程单向加密存储，服务发布前自动备份数据，项目遵循 MIT 协议开源。</p>
             </li>
           </ul>
           <p><a class="link" href="https://github.com/baijl9924/shunlu" target="_blank" rel="noreferrer">查看 GitHub 完整源码</a></p>
@@ -423,15 +423,15 @@
                   "layout": "lanes",
                   "curve": "curve",
                   "ground": "dots",
-                  "alt": "一张路障照片经由多模态视觉模型与图像指纹校验，并行完成隐私打码与位置清除、未记录标灰与 48 小时保鲜地图、程序固定法条 12345 文书与回执台账，最终由实际使用者在现场 300 米内按人群走通确认。",
+                  "alt": "一张路障照片经由图像识别与重复图校验，并行完成隐私打码与位置清除、未记录标灰与 48 小时保鲜地图、准确匹配法条的 12345 文书与回执台账，最终由实际使用者在现场 300 米内按人群走通确认。",
                   "input": { "label": "现场照片", "icon": "ui:camera", "meta": "防重复图" },
-                  "core": { "label": "多模态视觉模型", "icon": "ui:cpu" },
+                  "core": { "label": "图像识别", "icon": "ui:cpu" },
                   "lanes": [
                     { "label": "隐私打码", "icon": "ui:shield", "meta": "7天彻底清理" },
                     { "label": "路线与保鲜", "icon": "ui:map-pin", "meta": "未记录标灰" },
-                    { "label": "固定法条工单", "icon": "ui:file-text", "meta": "防编造条号" }
+                    { "label": "固定法条工单", "icon": "ui:file-text", "meta": "准确匹配法条" }
                   ],
-                  "output": { "label": "300m 按人群走通", "icon": "ui:circle-check-big", "done": true }
+                  "output": { "label": "现场按人群走通", "icon": "ui:circle-check-big", "done": true }
                 }
               </script>
             </div>
