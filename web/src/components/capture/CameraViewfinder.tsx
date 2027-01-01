@@ -83,7 +83,7 @@ export default function CameraViewfinder({
         onClick={onRunDemo}
         className="flex min-h-16 w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-left transition hover:border-slate-300 active:scale-[0.99]"
       >
-        <img src="/demo-barrier.jpg" alt="示例路障照片" width={48} height={48} className="h-12 w-12 shrink-0 rounded-xl object-cover" />
+        <img src="/screenshots/demo-barrier-blurred.jpg" alt="示例路障照片" width={48} height={48} className="h-12 w-12 shrink-0 rounded-xl object-cover" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-base font-semibold text-ink">没有现成照片？用示例图体验流程</p>
           <p className="mt-0.5 text-sm leading-snug text-slate-600">
