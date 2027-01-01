@@ -1,10 +1,10 @@
 import { AlertCircle, CheckCircle2, ChevronRight, Flag, Footprints, Info, List, Loader2, LocateFixed, Map as MapIcon, MapPin, Route, Search, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { assetUrl, formatFreshnessLine, shouldShowPassPill, STATUS_COLOR, type Issue } from '../../lib/api';
+import { assetUrl, formatFreshnessLine, shouldShowPassPill, STATUS_COLOR, UNVERIFIED_FIXED_COLOR, type Issue } from '../../lib/api';
 import { useModalDismiss } from '../../lib/useModalDismiss';
 import CategoryIcon from '../CategoryIcon';
-import { AiVerifiedBadge, PassabilityPill, StatusBadge, UserVerifiedBadge } from '../IssueCard';
+import { PassabilityPill, StatusBadge, UserVerifiedBadge } from '../IssueCard';
 
 export type HomeStats = {
   issues: number;
@@ -210,8 +210,8 @@ const LEGEND_ITEMS: { key: string; label: string; glyph: string; color: string }
   { key: 'stale', label: '超48h待核实', glyph: '?', color: '#64748b' },
   { key: 'reported', label: '已反映', glyph: '○', color: STATUS_COLOR.reported },
   { key: 'processing', label: '处理中', glyph: '…', color: STATUS_COLOR.processing },
-  { key: 'fixed_ai', label: '照片初审·待实测', glyph: '✓', color: '#0f766e' },
-  { key: 'fixed_verified', label: '实测可通行', glyph: '✓✓', color: '#047857' },
+  { key: 'fixed_ai', label: '修好待走通', glyph: '✓', color: UNVERIFIED_FIXED_COLOR },
+  { key: 'fixed_verified', label: '有人走通', glyph: '✓✓', color: STATUS_COLOR.fixed },
 ];
 
 export function MapLegendAndLocate({
@@ -329,13 +329,11 @@ export function ClusterSheet({ items, onClose }: { items: Issue[]; onClose: () =
                 <img src={assetUrl(item.photo)} alt={item.title} width={48} height={48} className="h-12 w-12 shrink-0 rounded-lg bg-slate-100 object-cover" loading="lazy" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <StatusBadge status={item.status} />
+                    <StatusBadge status={item.status} verified={!!item.userVerifiedAt} />
                     {shouldShowPassPill(item) ? (
                       <PassabilityPill passStatus={item.passStatus} passAt={item.passAt} passNearby={item.passNearby} compact />
                     ) : item.status === 'fixed' && item.userVerifiedAt ? (
                       <UserVerifiedBadge profile={item.userVerifiedProfile} compact />
-                    ) : item.aiVerifiedFixed && item.status === 'fixed' ? (
-                      <AiVerifiedBadge compact />
                     ) : null}
                     <span className="truncate text-sm text-slate-600">{item.category}</span>
                   </div>
@@ -393,13 +391,11 @@ export function IssuePreviewCard({
         <img src={assetUrl(issue.photo)} alt={issue.title} width={80} height={80} className="h-20 w-20 shrink-0 rounded-xl bg-slate-100 object-cover" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <StatusBadge status={issue.status} />
+            <StatusBadge status={issue.status} verified={!!issue.userVerifiedAt} />
             {showPassPill ? (
               <PassabilityPill passStatus={issue.passStatus} passAt={issue.passAt} passNearby={issue.passNearby} compact />
             ) : issue.status === 'fixed' && issue.userVerifiedAt ? (
               <UserVerifiedBadge profile={issue.userVerifiedProfile} compact />
-            ) : issue.aiVerifiedFixed && issue.status === 'fixed' ? (
-              <AiVerifiedBadge compact />
             ) : null}
           </div>
           <h3 className="mt-1 line-clamp-2 text-base font-semibold leading-snug text-ink">{issue.title}</h3>

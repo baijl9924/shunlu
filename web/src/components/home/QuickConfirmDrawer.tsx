@@ -112,7 +112,7 @@ export default function QuickConfirmDrawer({ items, counts, onQuickPassability, 
                   </Link>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <StatusBadge status={item.status} />
+                      <StatusBadge status={item.status} verified={!!item.userVerifiedAt} />
                       {freshPass && (
                         <PassabilityPill passStatus={item.passStatus} passAt={item.passAt} passNearby={item.passNearby} compact />
                       )}

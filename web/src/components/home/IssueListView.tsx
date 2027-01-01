@@ -210,39 +210,23 @@ export default function IssueListView({
           />
         )}
 
-        {/* 校园闭环试点快速入口 */}
-        <Link
-          to="/pilot"
-          className="flex min-h-14 items-center gap-3 rounded-2xl border border-emerald-200/90 bg-white px-3.5 py-2.5 transition hover:border-emerald-300 active:scale-[0.99]"
-        >
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
-            <Flag className="h-4 w-4" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-ink">校园闭环试点 · 吉林大学前卫南区</p>
-            <p className="mt-0.5 truncate text-sm text-slate-600">查看从发现、工单受理到轮椅/视障实测走通的完整证据链</p>
-          </div>
-          <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
-        </Link>
-
-        {/* 克制纸面待回看提示条 */}
-        {needConfirmCount > 0 && (
-          <Link
-            to="/tasks"
-            className="flex min-h-14 items-center gap-3 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 transition hover:border-slate-300 active:scale-[0.99]"
-          >
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-700">
-              <Footprints className="h-4 w-4" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold tabular-nums text-ink">{needConfirmCount} 处急需路人顺手确认</p>
-              <p className="mt-0.5 truncate text-sm tabular-nums text-slate-600">
-                {processingCount > 0 ? `${processingCount} 处处理中 · ` : ''}前往处理台帮视障朋友看一眼路况
-              </p>
-            </div>
+        <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white">
+          {needConfirmCount > 0 && (
+            <Link to="/tasks" className="flex min-h-16 items-center gap-3 px-4 py-3 active:bg-slate-50">
+              <b className="min-w-10 shrink-0 text-center text-2xl font-bold leading-none tabular-nums text-ink">{needConfirmCount}</b>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-base font-bold text-ink">处等人顺路看一眼</span>
+                <span className="mt-0.5 block truncate text-sm text-slate-600">路过时点一下，告诉后面的人能不能走</span>
+              </span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
+            </Link>
+          )}
+          <Link to="/pilot" className="flex min-h-12 items-center gap-3 px-4 py-2.5 active:bg-slate-50">
+            <Flag className="mx-2.5 h-5 w-5 shrink-0 text-slate-600" />
+            <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-700">校园试点：吉林大学前卫南区</span>
             <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
           </Link>
-        )}
+        </div>
 
         {grouped.length > 0 && (
           <div className="flex items-center justify-between px-0.5 text-sm">

@@ -252,6 +252,7 @@ export function createApp(opts: { webDistDir?: string; apkFilePath?: string } = 
         );
       }
     });
+    app.use('/assets/*', compress());
     app.use('/assets/*', serveStatic({ root }));
     app.all('/assets/*', (c) => {
       c.header('cache-control', 'no-store');

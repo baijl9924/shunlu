@@ -34,9 +34,9 @@
   --font-display: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-text: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --display-weight: 500;
-  --display-tracking: -0.03em;
-  --display-tracking-xl: -0.04em;
+  --display-weight: 600;
+  --display-tracking: 0;
+  --display-tracking-xl: 0;
 }
 </style>
 <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
@@ -46,52 +46,27 @@
 <link rel="modulepreload" href="/assets/moments/lib.js">
 <link rel="modulepreload" href="/assets/moments/iris-opens/moment.js">
 <style>
-.hero__art > .ly-piece--note { left: var(--s-6); bottom: var(--s-6); width: 304px; z-index: 2; }
-.hero__proof { font-size: var(--t-small); color: var(--muted); }
-.sl-win { background: #fff; color: #111318; border-radius: 12px; overflow: hidden; font: 400 13px/1.4 var(--font-text);
-          box-shadow: 0 0 0 1px rgb(0 0 0 / .07), 0 24px 60px -28px rgb(0 0 0 / .42); text-align: left; }
-.sl-win__bar { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px; border-bottom: 1px solid rgb(0 0 0 / .07); font-size: 13px; color: #4d5257; }
-.sl-win__dots { display: flex; gap: 6px; }
-.sl-win__dots i { width: 9px; height: 9px; border-radius: 50%; background: #dcdfe2; }
-.sl-win__body { display: grid; grid-template-columns: 136px 1fr; min-height: 416px; }
-.sl-side { padding: 14px 10px; border-right: 1px solid rgb(0 0 0 / .07); display: grid; align-content: start; gap: 2px; font-size: 13px; color: #4d5257; }
-.sl-side > span { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: 7px; }
-.sl-side > span.is-on { background: rgb(0 0 0 / .05); color: #111318; font-weight: 500; }
-.sl-side > span i { width: 12px; height: 12px; border-radius: 3px; background: currentColor; opacity: .3; flex: none; }
-.sl-side__label { font-size: 12px; color: #5d6268; height: 24px; margin-top: 8px; }
-.sl-main { padding: 16px 18px; padding-right: var(--ly-cut-room); display: grid; align-content: start; gap: 12px; min-width: 0; }
-.sl-main__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.sl-main__head .sl-main__title { font: 600 15px/1.2 var(--font-text); margin: 0; color: #111318; }
-.sl-btn { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 7px; background: #111318; color: #fff; font-size: 12px; font-weight: 500; }
-.sl-tabs { display: flex; gap: 4px; font-size: 12px; }
-.sl-tabs span { padding: 4px 10px; border-radius: 99px; color: #4d5257; }
-.sl-tabs span.is-on { background: rgb(0 0 0 / .06); color: #111318; font-weight: 500; }
-.sl-rows { display: grid; border-top: 1px solid rgb(0 0 0 / .07); }
-.sl-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) 78px; align-items: center; gap: 10px; padding: 9px 2px; border-bottom: 1px solid rgb(0 0 0 / .07); font-size: 13px; }
-.sl-row img, .sl-row .sl-thumb { width: 36px; height: 36px; border-radius: 8px; object-fit: cover; background: #e8ecf1; }
-.sl-row b { display: block; font-weight: 500; color: #111318; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sl-row small { display: block; color: #4d5257; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sl-chip { justify-self: end; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 99px; font-size: 12px; font-weight: 500; background: #e7f4ec; color: #17673f; white-space: nowrap; }
-.sl-chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.sl-chip--warn { background: #fdf0dc; color: #8a5300; }
-.sl-chip--open { background: #fbe6e3; color: #a3271b; }
-.sl-card { background: #fff; color: #111318; border-radius: 12px; padding: 14px 16px; font: 400 13px/1.4 var(--font-text); text-align: left;
-           box-shadow: 0 0 0 1px rgb(0 0 0 / .07), 0 18px 44px -20px rgb(0 0 0 / .42); }
-.sl-card__row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
-.sl-card__row .sl-card__title { margin: 0; font: 600 14px/1.3 var(--font-text); color: #111318; }
-.sl-note__line { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 13px; color: #3d4247; border-top: 1px solid rgb(0 0 0 / .06); }
-.sl-note__line:first-of-type { border-top: 0; }
-.sl-note__line i { width: 18px; height: 18px; border-radius: 50%; flex: none; display: grid; place-items: center; background: #e7f4ec; color: #17673f; font-style: normal; font-size: 12px; font-weight: 700; }
-.sl-note__line i.warn { background: #fdf0dc; color: #8a5300; }
-.sl-note__line b { font-weight: 500; color: #111318; }
-@media (max-width: 1023px) { .hero__art > .ly-piece--note { left: var(--s-4); bottom: var(--s-4); width: 272px; } }
-@media (max-width: 639px) {
-  .sl-win__body { grid-template-columns: 1fr; min-height: 0; }
-  .sl-side { display: none; }
-  .sl-main { padding: 12px 14px; padding-right: var(--ly-cut-room); gap: 8px; }
-  .sl-row { padding: 7px 2px; }
-  .sl-row:nth-of-type(n+3) { display: none; }
+/* 首屏：真实手机画面 + 一条盲道 */
+main > .tp-hero { position: relative; overflow: hidden; padding-bottom: 184px; }
+.tp-hero > .wrap { position: relative; z-index: 1; }
+.tp-road { position: absolute; inset: auto 0 0 0; height: 144px; background: url("/brand/tile-go.svg") 0 0 / 72px 72px; }
+.tp-road::after { content: ""; position: absolute; inset: 0 0 0 58%; inset-inline-start: calc(round(down, 50vw, 72px) + 72px); background: url("/brand/tile-stop.svg") 0 0 / 72px 72px; }
+@media (min-width: 1024px) {
+  .tp-hero .hero__text { align-self: center; }
+  .tp-hero h1 { font-size: clamp(56px, 5.8vw, 84px); line-height: 1.12; white-space: nowrap; }
 }
+.tp-phone { position: relative; height: 100%; min-height: 0; }
+.tp-phone img { position: absolute; top: 0; left: 50%; width: 348px; max-width: none; height: auto; translate: -50% 0; border: 9px solid #15181d; border-radius: 44px; background: #15181d; box-shadow: 0 30px 50px -24px rgb(0 0 0 / .5); }
+@media (max-width: 1023px) {
+  main > .tp-hero { padding-bottom: 0; }
+  .tp-hero .hero__grid { gap: var(--s-6); }
+  .tp-hero > .wrap { row-gap: 0; }
+  .tp-phone { flex: 1 0 420px; height: auto; overflow: hidden; }
+  .tp-phone img { width: 288px; }
+  .tp-road { height: 108px; background-size: 54px 54px; }
+  .tp-road::after { inset-inline-start: calc(round(down, 50vw, 54px)); background-size: 54px 54px; }
+}
+.hero__proof { font-size: var(--t-small); color: var(--muted); }
 
 /* Guide street photo frame */
 #guide .guide-photo { min-height: 680px; border-radius: var(--r-lg); overflow: hidden; }
@@ -194,46 +169,22 @@
 </header>
 
 <main id="top">
-  <!-- Screen 1: Hero (collage) -->
-  <section class="hero hero--collage" data-enter aria-labelledby="hero-h">
+  <!-- Screen 1: Hero (tactile paving + phone screen) -->
+  <section class="hero hero--collage tp-hero" data-enter aria-labelledby="hero-h">
+    <div class="tp-road" aria-hidden="true"></div>
     <div class="wrap">
       <div class="hero-text grid hero__grid">
         <div class="hero__text span-5">
           <h1 id="hero-h">出门前，先看看<br>这条路能不能走</h1>
-          <p class="hero__lead">出门前先查「这一路能不能走」，没有记录的路标灰提示未知；路过随手拍可自动识别 9 类无障碍问题、50 米防重复、自动遮挡人脸车牌，生成附固定《无障碍环境建设法》条文的 12345/12315 反映文书与工单台账；修好后需轮椅或视障用户在现场 300 米内走通确认才标绿。</p>
+          <p class="hero__lead">查一查沿途有没有被占的盲道、坏掉的坡道和停用的电梯。遇到了就拍一张，自动遮住路人脸和车牌，帮你写好带准确法条的 12345 反映文书；修好以后，要有轮椅或视障用户走通才算数。</p>
           <div class="btn-row">
             <a class="btn btn--primary" href="https://app.shunlu.org">打开无障碍地图<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
             <a class="btn btn--secondary" href="#guide">查看 15 秒体验步骤</a>
           </div>
-          <p class="hero__proof" id="intro-proof">AI 青年行 · 2026 高校好事计划入选潜力支持项目。打开地图查看市民现场记录与最新通行状况。</p>
+          <p class="hero__proof" id="intro-proof">AI 青年行 · 2026 高校好事计划入选潜力支持项目。打开地图查看市民现场记录与最新通行状况。手机画面为示意，照片为合成图。</p>
         </div>
-        <div class="hero__art span-6 start-7" role="img" aria-label="顺路无障碍路障列表与视觉大模型识别打码状态" data-fx="painterly-landscape" data-fx-seed="19" data-fx-palette='{"bg":"#c9d4c5","surface":"#dce3d8","ink":"#1f2920","accent":"#5f8463"}' data-fx-params='{"blur":1,"brush":0.35,"slope":0,"hillY":0.3,"horizon":0.62,"drift":0.05}'>
-          <div class="ly-piece ly-piece--main sl-win" aria-hidden="true">
-            <div class="sl-win__bar"><span class="sl-win__dots"><i></i><i></i><i></i></span><span>顺路 · 长春市无障碍地图</span></div>
-            <div class="sl-win__body">
-              <div class="sl-side">
-                <span class="is-on"><i></i>地图列表</span><span><i></i>查顺路</span><span><i></i>校园试点</span><span><i></i>城市报告</span>
-                <span class="sl-side__label">筛选项</span><span><i></i>盲道被占</span><span><i></i>坡道破损</span>
-              </div>
-              <div class="sl-main">
-                <div class="sl-main__head"><p class="sl-main__title">市民实拍记录</p><span class="sl-btn">示例图试玩</span></div>
-                <div class="sl-tabs"><span class="is-on" id="intro-tab-all">全部</span><span>待反映</span><span id="intro-tab-fixed">已修好</span></div>
-                <div class="sl-rows">
-                  <div class="sl-row"><img src="/screenshots/thumb-barrier.webp" width="96" height="96" alt=""><div><b>盲道砖大面积碎裂中断</b><small>朝阳区前进大街 · 盲道断头或损坏</small></div><span class="sl-chip">已修好</span></div>
-                  <div class="sl-row"><span class="sl-thumb" style="background:#dce6f5"></span><div><b>共享单车与私家车占压盲道</b><small>朝阳区修正路 · 盲道被占用</small></div><span class="sl-chip sl-chip--open">待反映</span></div>
-                  <div class="sl-row"><span class="sl-thumb" style="background:#e8dfd0"></span><div><b>人行横道缘石坡道高差过大</b><small>南关区人民大街 · 坡道过陡</small></div><span class="sl-chip sl-chip--warn">已反映</span></div>
-                  <div class="sl-row"><span class="sl-thumb" style="background:#dfe7dd"></span><div><b>过街天桥楼梯缺少无障碍扶手</b><small>宽城区铁北二路 · 台阶没有扶手</small></div><span class="sl-chip sl-chip--warn">已反映</span></div>
-                  <div class="sl-row"><span class="sl-thumb" style="background:#e5e7eb"></span><div><b>施工围挡封堵人行盲道入口</b><small>绿园区西安大路 · 盲道被占用</small></div><span class="sl-chip">已修好</span></div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="ly-piece ly-piece--note sl-card" aria-hidden="true">
-            <div class="sl-card__row"><p class="sl-card__title">自动识别与隐私保护</p><span class="sl-chip">已脱敏</span></div>
-            <div class="sl-note__line"><i class="warn">!</i><span><b>盲道被占用</b> · 50 米防重复 · 重复图核验</span></div>
-            <div class="sl-note__line"><i>✓</i><span>清除拍摄位置信息并打码人脸与车牌</span></div>
-            <div class="sl-note__line"><i>✓</i><span>程序固定拼接 <b>12345 / 12315</b> 准确法条</span></div>
-          </div>
+        <div class="tp-phone start-8 span-4">
+          <img src="/screenshots/hero-detail.webp" width="780" height="1560" alt="顺路手机画面：黄色提示「有路障，请提前绕行」，下方是共享单车占压盲道的现场照片">
         </div>
       </div>
     </div>
@@ -549,13 +500,9 @@ fetch('/api/stats').then(function(r){ return r.ok ? r.json() : null; }).then(fun
   var el = document.getElementById('intro-proof');
   if (el) {
     el.textContent = s.issues < 20
-      ? 'AI 青年行 · 2026 高校好事计划入选潜力支持项目。正在征集第一批现场记录，欢迎拍下身边的无障碍路障。'
-      : 'AI 青年行 · 2026 高校好事计划入选潜力支持项目。地图现有 ' + s.issues + ' 处记录，其中已标修好 ' + s.fixed + ' 处、经实际使用者走通 ' + (s.userVerified || 0) + ' 处，覆盖 ' + s.cities + ' 座城市。';
+      ? 'AI 青年行 · 2026 高校好事计划入选潜力支持项目。正在征集第一批现场记录，欢迎拍下身边的无障碍路障。手机画面为示意，照片为合成图。'
+      : 'AI 青年行 · 2026 高校好事计划入选潜力支持项目。地图现有 ' + s.issues + ' 处记录，其中已标修好 ' + s.fixed + ' 处、经实际使用者走通 ' + (s.userVerified || 0) + ' 处，覆盖 ' + s.cities + ' 座城市。手机画面为示意，照片为合成图。';
   }
-  var allTab = document.getElementById('intro-tab-all');
-  if (allTab) allTab.textContent = '全部 ' + s.issues;
-  var fixedTab = document.getElementById('intro-tab-fixed');
-  if (fixedTab) fixedTab.textContent = '已修好 ' + s.fixed;
 }).catch(function(){});
 fetch('/api/version').then(function(r){ return r.ok ? r.json() : null; }).then(function(v){
   if (!v || !v.version) return;

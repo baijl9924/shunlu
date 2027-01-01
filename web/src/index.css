@@ -27,16 +27,28 @@
   --color-accent: #b45309;
   --color-ink: #111318;
   --color-muted: #526071;
-  --color-surface: #f6f7f9;
+  --color-surface: #eceef1;
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", sans-serif;
   --text-xs: 0.875rem;
   --text-sm: 0.875rem;
   --text-base: 1rem;
   --text-lg: 1.125rem;
-  --text-xl: 1.25rem;
-  --text-2xl: 1.5rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --color-tactile: #f2b705;
   --text-3xl: 2rem;
 }
+
+/* 中文标题按整行平衡换行，正文避免末行只剩一个字。
+   只能用 text-wrap-style：写成 text-wrap 会连带重置换行方式，让 truncate 单行省略失效 */
+html:not([data-type="software"]) :is(h1, h2, h3, .verdict-title) { text-wrap-style: balance; }
+html:not([data-type="software"]) p { text-wrap-style: pretty; }
+
+/* 盲道砖：条形 = 可以走，圆点 = 停一下。黄色只用在通行结论、随手拍和勋章 */
+.tile-go,
+.tile-stop { height: 24px; background: var(--color-tactile) repeat-x 0 0 / 24px 24px; }
+.tile-go { background-image: url("/brand/tile-go.svg"); }
+.tile-stop { background-image: url("/brand/tile-stop.svg"); }
 
 html.large-text:not([data-type="software"]) {
   font-size: 125%;

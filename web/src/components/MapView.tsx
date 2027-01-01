@@ -1,6 +1,6 @@
 import { List, MapPinOff, RotateCcw } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
-import { isPassFresh, isStaleDynamicIssue, STATUS_COLOR, type Issue, type IssueStatus } from '../lib/api';
+import { isPassFresh, isStaleDynamicIssue, STATUS_COLOR, UNVERIFIED_FIXED_COLOR, type Issue, type IssueStatus } from '../lib/api';
 import type { RouteObstacle } from '../lib/route';
 import { clusterSvg, meDotSvg, pinSvg, routeEndpointSvg, routeObstacleSvg, type PinStyleKey } from './map/mapMarkers';
 
@@ -98,7 +98,7 @@ function clusterPriorityStyle(items: Issue[]): { key: Issue['status'] | 'stale';
   if (nonFixed.length > 0) {
     return { key: 'stale', color: '#64748b' };
   }
-  return { key: 'fixed', color: STATUS_COLOR.fixed };
+  return { key: 'fixed', color: items.every((i) => i.userVerifiedAt) ? STATUS_COLOR.fixed : UNVERIFIED_FIXED_COLOR };
 }
 
 type Props = {
@@ -403,9 +403,10 @@ function MapViewInner({
         for (const [k, c] of Object.entries(STATUS_COLOR)) {
           styles[k] = new TMap.MarkerStyle({ width: 32, height: 40, src: pinSvg(c, k as IssueStatus), anchor: { x: 16, y: 40 } });
         }
+        styles.fixed = new TMap.MarkerStyle({ width: 32, height: 40, src: pinSvg(UNVERIFIED_FIXED_COLOR, 'fixed'), anchor: { x: 16, y: 40 } });
         styles.stale = new TMap.MarkerStyle({ width: 30, height: 38, src: pinSvg('#64748b', 'stale'), anchor: { x: 15, y: 38 } });
         styles.fixed_verified = new TMap.MarkerStyle({ width: 32, height: 40, src: pinSvg('#047857', 'fixed_verified'), anchor: { x: 16, y: 40 } });
-        styles.fixed_ai_only = new TMap.MarkerStyle({ width: 32, height: 40, src: pinSvg('#0f766e', 'fixed_ai_only'), anchor: { x: 16, y: 40 } });
+        styles.fixed_ai_only = new TMap.MarkerStyle({ width: 32, height: 40, src: pinSvg(UNVERIFIED_FIXED_COLOR, 'fixed_ai_only'), anchor: { x: 16, y: 40 } });
         markersRef.current = new TMap.MultiMarker({ map, zIndex: 2, styles, geometries: [] });
         markersRef.current.on('click', (e: any) => {
           if (e?.geometry?.id) cbRef.current.onSelect?.(e.geometry.id);
@@ -560,7 +561,7 @@ function MapViewInner({
             onFallbackToList ? 'px-5 pb-20 pt-36' : 'p-3'
           }`}
         >
-          <div className={`m-auto w-full max-w-xs rounded-2xl border border-slate-200 bg-white shadow-xs ${onFallbackToList ? 'p-5' : 'p-3.5'}`}>
+          <div className={`m-auto w-full max-w-xs rounded-2xl bg-white shadow-xs ${onFallbackToList ? 'p-5' : 'p-3.5'}`}>
             {onFallbackToList && (
               <div className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-xl bg-brand-soft text-brand">
                 <MapPinOff className="h-5 w-5" />

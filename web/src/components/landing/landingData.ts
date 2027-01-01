@@ -2,23 +2,6 @@ export const APK_URL = '/shunlu.apk';
 export const GITHUB_URL = 'https://github.com/baijl9924/shunlu';
 export const RELEASE_URL = 'https://github.com/baijl9924/shunlu/releases/tag/apk-latest';
 
-export type HeroRow = {
-  id: string;
-  title: string;
-  address: string;
-  status: 'pending' | 'reported' | 'processing' | 'fixed';
-  thumb: string;
-  color: string;
-};
-
-export const FALLBACK_HERO_ROWS: HeroRow[] = [
-  { id: 'f1', title: '盲道砖大面积碎裂中断', address: '朝阳区前进大街 · 盲道断头或损坏', status: 'fixed', thumb: '/screenshots/thumb-barrier.webp', color: '' },
-  { id: 'f2', title: '共享单车与私家车占压盲道', address: '朝阳区修正路 · 盲道被占用', status: 'pending', thumb: '', color: '#dce6f5' },
-  { id: 'f3', title: '人行横道缘石坡道高差过大', address: '南关区人民大街 · 坡道过陡', status: 'reported', thumb: '', color: '#e8dfd0' },
-  { id: 'f4', title: '过街天桥楼梯缺少无障碍扶手', address: '宽城区铁北二路 · 台阶没有扶手', status: 'reported', thumb: '', color: '#dfe7dd' },
-  { id: 'f5', title: '施工围挡封堵人行盲道入口', address: '绿园区西安大路 · 盲道被占用', status: 'fixed', thumb: '', color: '#e5e7eb' },
-];
-
 export const APP_FRAME_ROWS = [
   { abbr: '朝', tone: '1', place: '朝阳区 · 前进大街', subject: '盲道砖大面积碎裂中断', status: '已走通', cls: 'is-done', age: '2天前' },
   { abbr: '朝', tone: '3', place: '朝阳区 · 修正路', subject: '共享单车占压盲道', status: '待反映', cls: '', age: '14分' },

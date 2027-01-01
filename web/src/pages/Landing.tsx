@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import '../components/landing/landing.css';
-import { APK_URL, FALLBACK_HERO_ROWS, type HeroRow } from '../components/landing/landingData';
+import { APK_URL } from '../components/landing/landingData';
 import {
   CapabilitiesSection,
   DownloadSection,
@@ -12,14 +12,13 @@ import {
   WorkflowSection,
   type LandingStats,
 } from '../components/landing/LandingSections';
-import { api, assetUrl, type Issue } from '../lib/api';
+import { api } from '../lib/api';
 
 const TASTE_SCRIPTS = ['/assets/system.js', '/assets/motion/motion.js', '/assets/layout/layout.js', '/assets/diagrams/mount.js'];
 
 export default function Landing() {
   const [stats, setStats] = useState<LandingStats | null>(null);
   const [ver, setVer] = useState<{ version: string; notes: string } | null>(null);
-  const [issues, setIssues] = useState<Issue[]>([]);
   const [qrApk, setQrApk] = useState('');
   const [qrWeb, setQrWeb] = useState('');
 
@@ -42,9 +41,6 @@ export default function Landing() {
     Promise.all([
       api<LandingStats>('/api/stats', { signal: ctrl.signal }).then(setStats).catch(() => {}),
       api<{ version: string; notes: string }>('/api/version', { signal: ctrl.signal }).then(setVer).catch(() => {}),
-      api<Issue[]>('/api/issues?limit=5', { signal: ctrl.signal })
-        .then(setIssues)
-        .catch(() => {}),
       import('qrcode')
         .then(({ default: QRCode }) =>
           Promise.all([
@@ -69,21 +65,6 @@ export default function Landing() {
     }
   }, []);
 
-  const heroRows = useMemo<HeroRow[]>(
-    () =>
-      issues.length > 0
-        ? issues.slice(0, 5).map((item, idx) => ({
-            id: item.id,
-            title: item.title,
-            address: [item.address || item.city, item.category].filter(Boolean).join(' · '),
-            status: item.status,
-            thumb: item.photo && !item.photo.endsWith('/uploads/') ? assetUrl(item.photo) : '',
-            color: ['#dce6f5', '#e8dfd0', '#dfe7dd', '#e5e7eb'][idx % 4],
-          }))
-        : FALLBACK_HERO_ROWS,
-    [issues],
-  );
-
   const proofLine = stats
     ? stats.issues < 20
       ? '正在征集第一批现场记录，欢迎拍下身边的无障碍路障。'
@@ -96,7 +77,7 @@ export default function Landing() {
     <>
       <LandingHeader appUrl={appUrl} />
       <main id="top">
-        <HeroSection appUrl={appUrl} proofLine={proofLine} demo={issues.length === 0} heroRows={heroRows} />
+        <HeroSection appUrl={appUrl} proofLine={proofLine} />
         <ProductFrameSection appUrl={appUrl} />
         <CapabilitiesSection appUrl={appUrl} />
         <WorkflowSection />

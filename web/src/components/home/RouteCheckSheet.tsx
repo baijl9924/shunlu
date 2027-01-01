@@ -73,7 +73,7 @@ export default function RouteCheckSheet({
     <section
       className={
         inline
-          ? 'overflow-hidden rounded-2xl border border-slate-200 bg-white'
+          ? 'overflow-hidden rounded-2xl bg-white'
           : 'sheet-up absolute inset-x-3.5 bottom-8 z-20 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl'
       }
       aria-label="沿途无障碍路况总结"
@@ -222,7 +222,7 @@ export default function RouteCheckSheet({
                               </span>
                             ) : aiOnlyStructural ? (
                               <span className="rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-sm font-semibold text-teal-900">
-                                {obs.aiVerifiedFixed ? 'AI初审·待实测' : '整改·待实测'}
+                                修好待走通
                               </span>
                             ) : obs.status === 'fixed' ? (
                               <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-sm font-semibold text-rose-800">
@@ -245,7 +245,7 @@ export default function RouteCheckSheet({
                                 重点提醒
                               </span>
                             ) : (
-                              <StatusBadge status={obs.status} />
+                              <StatusBadge status={obs.status} verified={!!obs.userVerifiedAt} />
                             )}
                           </div>
                           <p className="mt-1 line-clamp-1 text-base font-semibold text-ink">{obs.title}</p>

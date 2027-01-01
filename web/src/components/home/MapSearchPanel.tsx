@@ -1,6 +1,6 @@
 import { ArrowUpDown, ChevronRight, Compass, Loader2, LocateFixed, MapPin, Navigation, Route, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { STATUS_COLOR, type Issue, type PlaceItem } from '../../lib/api';
+import { issueStatusColor, type Issue, type PlaceItem } from '../../lib/api';
 import { distanceMeters, formatDistance } from '../../lib/geo';
 import { MOBILITY_PROFILES, type MobilityProfile, type RoutePoint } from '../../lib/route';
 import { useModalDismiss } from '../../lib/useModalDismiss';
@@ -577,7 +577,7 @@ export default function MapSearchPanel({
                             onClick={() => onSelectIssue(item)}
                             className="flex min-h-12 w-full items-center gap-2.5 py-2 text-left active:bg-slate-50"
                           >
-                            <i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: STATUS_COLOR[item.status] }} />
+                            <i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: issueStatusColor(item) }} />
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5">
                                 <p className="truncate text-sm font-medium text-ink">{item.title}</p>
@@ -660,7 +660,7 @@ export default function MapSearchPanel({
                             onClick={() => onSelectIssue(item)}
                             className="flex min-h-12 w-full items-center gap-2.5 py-2 text-left active:bg-slate-50"
                           >
-                            <i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: STATUS_COLOR[item.status] }} />
+                            <i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: issueStatusColor(item) }} />
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-sm font-semibold text-ink">{item.title}</p>
                               <p className="truncate text-sm text-slate-600">

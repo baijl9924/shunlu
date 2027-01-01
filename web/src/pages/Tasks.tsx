@@ -11,8 +11,10 @@ type TabFilter = '' | 'need_confirm' | 'awaiting_verify' | IssueStatus;
 const VALID_TAB_FILTERS = new Set<TabFilter>(['', 'need_confirm', 'awaiting_verify', 'pending', 'reported', 'processing', 'fixed']);
 
 const TABS: { id: TabFilter; label: string }[] = [
+  { id: '', label: '全部' },
   { id: 'need_confirm', label: '附近待看' },
   { id: 'pending', label: '待反映' },
+  { id: 'reported', label: '已反映' },
   { id: 'processing', label: '处理中' },
   { id: 'fixed', label: '已修好' },
 ];
@@ -254,7 +256,7 @@ export default function Tasks() {
         {loading && !data && (
           <div className="space-y-3" aria-busy="true" aria-label="正在加载任务清单">
             {[0, 1, 2].map((i) => (
-              <div key={i} className="rounded-2xl border border-slate-200 bg-white p-3.5">
+              <div key={i} className="rounded-2xl bg-white p-3.5">
                 <div className="flex gap-3">
                   <div className="h-20 w-20 shrink-0 rounded-xl bg-slate-100" />
                   <div className="flex-1 space-y-2 py-1">
@@ -273,7 +275,7 @@ export default function Tasks() {
         )}
 
         {data && data.items.length === 0 && (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+          <div className="rounded-2xl bg-white p-8 text-center">
             <p className="text-base font-semibold text-ink">
               {filter === 'need_confirm'
                 ? '附近暂时没有需要去看看的点位'

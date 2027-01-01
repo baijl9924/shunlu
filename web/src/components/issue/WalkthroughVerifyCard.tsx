@@ -242,7 +242,7 @@ export default function WalkthroughVerifyCard({
           className={`mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl text-sm font-semibold transition active:scale-[0.98] ${
             issue.userVerifiedAt || selfResolverLocked
               ? 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-              : 'bg-teal-700 text-white active:bg-teal-800'
+              : 'bg-brand text-white active:bg-brand-dark'
           }`}
         >
           <Footprints className="h-4 w-4" />
@@ -335,7 +335,7 @@ export default function WalkthroughVerifyCard({
                     onClick={() => setPassed(false)}
                     className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-semibold transition ${
                       !effectivePassed
-                        ? 'border-rose-700 bg-rose-700 text-white'
+                        ? 'border-red-600 bg-red-600 text-white'
                         : 'border-slate-200 bg-white text-slate-700'
                     }`}
                   >
@@ -466,8 +466,8 @@ export default function WalkthroughVerifyCard({
                     !canSubmit
                       ? 'bg-slate-200 text-slate-500'
                       : effectivePassed
-                        ? 'bg-emerald-700 text-white active:bg-emerald-800'
-                        : 'bg-rose-700 text-white active:bg-rose-800'
+                        ? 'bg-brand text-white active:bg-brand-dark'
+                        : 'bg-red-600 text-white active:bg-red-700'
                   }`}
                 >
                   {submitting ? (
@@ -477,7 +477,7 @@ export default function WalkthroughVerifyCard({
                   ) : (
                     <RotateCcw className="h-4 w-4 shrink-0" />
                   )}
-                  {effectivePassed ? '确认实地走通 (+25 分)' : '退回继续整改'}
+                  {effectivePassed ? '确认实地走通' : '退回继续整改'}
                 </button>
                 <button
                   type="button"

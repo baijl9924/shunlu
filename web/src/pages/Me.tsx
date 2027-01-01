@@ -108,7 +108,7 @@ export default function Me() {
   if (!loggedIn) {
     return (
       <div className="safe-top min-h-full bg-surface p-4 pb-10 [--st-pad:1rem]">
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
+        <section className="rounded-2xl bg-white p-5">
           <div className="flex items-center gap-3">
             <img src="/logo.svg" width={48} height={48} alt="" className="rounded-xl" />
             <div>
@@ -166,7 +166,7 @@ export default function Me() {
 
         <div className="mt-3.5 space-y-2.5">
           {/* 无障碍大字模式开关（未登录也可立即开启） */}
-          <div className="flex min-h-14 items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3">
+          <div className="flex min-h-14 items-center gap-3 rounded-2xl bg-white px-4 py-3">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
               <Type className="h-4 w-4" />
             </span>
@@ -200,7 +200,7 @@ export default function Me() {
           </Link>
           <Link
             to="/rank"
-            className="flex min-h-14 items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 active:bg-slate-50"
+            className="flex min-h-14 items-center gap-3 rounded-2xl bg-white px-4 py-3 active:bg-slate-50"
           >
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
               <Trophy className="h-4 w-4" />
@@ -219,8 +219,8 @@ export default function Me() {
   if (!me) {
     return (
       <div className="safe-top space-y-3.5 p-4" aria-busy="true" aria-label="正在加载个人信息">
-        <div className="h-32 rounded-2xl border border-slate-200 bg-white p-4" />
-        <div className="h-24 rounded-2xl border border-slate-200 bg-white p-4" />
+        <div className="h-32 rounded-2xl bg-white p-4" />
+        <div className="h-24 rounded-2xl bg-white p-4" />
       </div>
     );
   }
@@ -349,7 +349,8 @@ export default function Me() {
 
         {!me.isGuest && (
           <>
-            <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar"
+              aria-label="升级进度" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
               <div className="h-full rounded-full bg-brand" style={{ width: `${progress}%` }} />
             </div>
             <p className="mt-1.5 text-sm tabular-nums text-slate-600">
@@ -361,7 +362,7 @@ export default function Me() {
 
       <div className="space-y-3.5 p-4">
         {/* 无障碍大字模式开关 */}
-        <section className="flex min-h-14 items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3" aria-label="显示与阅读设置">
+        <section className="flex min-h-14 items-center gap-3 rounded-2xl bg-white px-4 py-3" aria-label="显示与阅读设置">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
             <Type className="h-4 w-4" />
           </span>
@@ -421,14 +422,69 @@ export default function Me() {
           )
         )}
 
-        <section className="grid grid-cols-4 divide-x divide-slate-100 rounded-2xl border border-slate-200 bg-white py-4 text-center tabular-nums">
+        <section className="grid grid-cols-4 divide-x divide-slate-100 rounded-2xl bg-white py-4 text-center tabular-nums">
           <Stat n={stats.issues} label="标记问题" />
           <Stat n={stats.handled ?? 0} label="参与处理" />
           <Stat n={stats.confirmed} label="获得确认" />
           <Stat n={stats.fixed} label="推动整改" />
         </section>
 
-        <section className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <section>
+          <div className="mb-2.5 flex items-center gap-2" role="tablist" aria-label="我的记录列表切换">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={listTab === 'mine'}
+              onClick={() => setListTab('mine')}
+              className={`min-h-10 rounded-full border px-3.5 text-sm font-semibold tabular-nums transition ${
+                listTab === 'mine' ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white text-slate-700'
+              }`}
+            >
+              我的标记（{me.issues.length}）
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={listTab === 'handled'}
+              onClick={() => setListTab('handled')}
+              className={`min-h-10 rounded-full border px-3.5 text-sm font-semibold tabular-nums transition ${
+                listTab === 'handled' ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white text-slate-700'
+              }`}
+            >
+              我参与处理（{me.handledIssues?.length ?? 0}）
+            </button>
+          </div>
+          {listTab === 'mine' ? (
+            <div className="space-y-2.5">
+              {me.issues.length === 0 && (
+                <p className="rounded-2xl bg-white p-6 text-center text-sm text-slate-600">还没有标记，去随手拍下第一处吧</p>
+              )}
+              {me.issues.map((i) => (
+                <div key={i.id} className="cv-issue-card">
+                  <IssueCard issue={i} />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {(!me.handledIssues || me.handledIssues.length === 0) && (
+                <div className="rounded-2xl bg-white p-6 text-center text-sm text-slate-600">
+                  <p>还没有处理或顺手确认记录</p>
+                  <Link to="/tasks" className="mt-2 inline-block font-semibold text-brand">
+                    去问题处理台认领或顺手确认 →
+                  </Link>
+                </div>
+              )}
+              {me.handledIssues?.map((i) => (
+                <div key={i.id} className="cv-issue-card">
+                  <IssueCard issue={i} />
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white">
           <Link to="/pilot" className="flex min-h-14 items-center gap-3 px-4 py-3 active:bg-slate-50">
             <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
               <Flag className="h-4 w-4" />
@@ -474,7 +530,7 @@ export default function Me() {
         </section>
 
         {!me.isGuest && (
-          <section className="rounded-2xl border border-slate-200 bg-white p-4">
+          <section className="rounded-2xl bg-white p-4">
             <p className="text-base leading-relaxed tabular-nums text-slate-700">
               {stats.issues > 0 ? (
                 <>
@@ -505,7 +561,7 @@ export default function Me() {
           </section>
         )}
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-4">
+        <section className="rounded-2xl bg-white p-4">
           <div className="mb-3 flex items-center justify-between gap-2">
             <h2 className="text-base font-bold text-ink">成就勋章</h2>
             {me.isGuest ? (
@@ -519,7 +575,7 @@ export default function Me() {
               </span>
             )}
           </div>
-          <ul className="grid grid-cols-4 gap-2.5">
+          <ul className="grid grid-cols-3 gap-x-2.5 gap-y-3">
             {me.badges.map((b) => {
               const Icon = BADGE_ICON[b.id] || Award;
               const unlocked = !me.isGuest && b.got;
@@ -535,17 +591,17 @@ export default function Me() {
                     aria-pressed={selected}
                     className={`w-full rounded-xl py-1.5 text-center transition ${
                       selected ? 'bg-brand-soft/60 ring-1 ring-brand/40' : ''
-                    } ${unlocked ? '' : 'opacity-55'}`}
+                    }`}
                   >
                     <div
-                      className={`mx-auto grid h-11 w-11 place-items-center rounded-xl ${
-                        unlocked ? 'bg-brand-soft text-brand' : 'bg-slate-100 text-slate-500'
+                      className={`mx-auto grid h-14 w-14 place-items-center rounded-lg ${
+                        unlocked ? 'bg-tactile text-ink' : 'border-2 border-dashed border-slate-300 text-slate-400'
                       }`}
                       aria-hidden
                     >
-                      <Icon className="h-5 w-5" />
+                      <Icon className="h-6 w-6" />
                     </div>
-                    <p className="mt-1.5 text-sm font-medium text-ink">{b.name}</p>
+                    <p className={`mt-1.5 text-sm ${unlocked ? 'font-bold text-ink' : 'text-slate-600'}`}>{b.name}</p>
                     <span className="sr-only">
                       {unlocked ? '已获得' : '未解锁'}：{b.desc}
                     </span>
@@ -561,15 +617,15 @@ export default function Me() {
           )}
         </section>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-4">
+        <section className="rounded-2xl bg-white p-4">
           <h2 className="text-base font-bold text-ink">举报资料卡</h2>
           <p className="mb-3 mt-0.5 text-sm text-slate-600">生成 12345 反映文本时自动填入，仅保存在本机。</p>
-          <div className="flex gap-2">
+          <div className="grid gap-2">
             <input
               value={p.name}
               onChange={(e) => setP({ ...p, name: e.target.value })}
               placeholder="姓名"
-              className="min-h-11 w-1/3 rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+              className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
               aria-label="姓名"
             />
             <input
@@ -577,7 +633,7 @@ export default function Me() {
               onChange={(e) => setP({ ...p, phone: e.target.value })}
               placeholder="联系电话"
               inputMode="tel"
-              className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+              className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
               aria-label="联系电话"
             />
           </div>
@@ -593,7 +649,7 @@ export default function Me() {
           </button>
         </section>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-4">
+        <section className="rounded-2xl bg-white p-4">
           <h2 className="text-base font-bold text-ink">账号与安全</h2>
           <div className="mt-3 flex gap-2.5">
             {me.isGuest ? (
@@ -745,61 +801,6 @@ export default function Me() {
               </div>
             )}
           </div>
-        </section>
-
-        <section>
-          <div className="mb-2.5 flex items-center gap-2" role="tablist" aria-label="我的记录列表切换">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={listTab === 'mine'}
-              onClick={() => setListTab('mine')}
-              className={`min-h-10 rounded-full border px-3.5 text-sm font-semibold tabular-nums transition ${
-                listTab === 'mine' ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white text-slate-700'
-              }`}
-            >
-              我的标记（{me.issues.length}）
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={listTab === 'handled'}
-              onClick={() => setListTab('handled')}
-              className={`min-h-10 rounded-full border px-3.5 text-sm font-semibold tabular-nums transition ${
-                listTab === 'handled' ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white text-slate-700'
-              }`}
-            >
-              我参与处理（{me.handledIssues?.length ?? 0}）
-            </button>
-          </div>
-          {listTab === 'mine' ? (
-            <div className="space-y-2.5">
-              {me.issues.length === 0 && (
-                <p className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">还没有标记，去随手拍下第一处吧</p>
-              )}
-              {me.issues.map((i) => (
-                <div key={i.id} className="cv-issue-card">
-                  <IssueCard issue={i} />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {(!me.handledIssues || me.handledIssues.length === 0) && (
-                <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">
-                  <p>还没有处理或顺手确认记录</p>
-                  <Link to="/tasks" className="mt-2 inline-block font-semibold text-brand">
-                    去问题处理台认领或顺手确认 →
-                  </Link>
-                </div>
-              )}
-              {me.handledIssues?.map((i) => (
-                <div key={i.id} className="cv-issue-card">
-                  <IssueCard issue={i} />
-                </div>
-              ))}
-            </div>
-          )}
         </section>
       </div>
 

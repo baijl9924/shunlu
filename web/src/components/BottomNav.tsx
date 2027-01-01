@@ -49,13 +49,13 @@ export default function BottomNav() {
         <button
           type="button"
           onClick={openCapture}
-          className={`flex min-h-14 min-w-[60px] flex-col items-center justify-center gap-0.5 py-1 text-sm font-semibold text-brand transition-transform duration-150 active:scale-95 ${
+          className={`flex min-h-14 min-w-[64px] flex-col items-center justify-center gap-0.5 py-1.5 text-sm font-bold text-ink transition-transform duration-150 active:scale-95 ${
             lifting ? '-translate-y-0.5' : ''
           }`}
           aria-label="随手拍，记录无障碍问题"
         >
-          <span className="grid h-8 w-12 place-items-center rounded-xl bg-brand text-white shadow-xs">
-            <Camera className="h-[19px] w-[19px]" strokeWidth={2.15} />
+          <span className="-mt-4 grid h-11 w-14 place-items-center rounded-xl bg-tactile text-ink ring-4 ring-white">
+            <Camera className="h-6 w-6" strokeWidth={2.2} />
           </span>
           <span>随手拍</span>
         </button>

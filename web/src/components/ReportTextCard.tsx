@@ -206,7 +206,7 @@ export default function ReportTextCard({
   const isDisabled = busy || submitting;
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4">
+    <section className="rounded-2xl bg-white p-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-1.5 text-base font-bold text-ink">
           <FileText className="h-4 w-4 text-brand" />
@@ -397,7 +397,7 @@ export default function ReportTextCard({
           disabled={isDisabled}
           onClick={() => setReceiptOpen(true)}
           className={`mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl px-3 text-base font-semibold transition ${
-            isDisabled ? 'bg-slate-200 text-slate-500' : 'bg-amber-700 text-white active:bg-amber-800'
+            isDisabled ? 'bg-slate-200 text-slate-500' : 'bg-brand text-white active:bg-brand-dark'
           }`}
         >
           <ReceiptText className="h-4 w-4" />
@@ -417,7 +417,7 @@ export default function ReportTextCard({
                     onClick={() => setChannelUsed(ch)}
                     className={`min-h-9 rounded-full border px-3 text-sm font-semibold transition ${
                       channelUsed === ch
-                        ? 'border-amber-700 bg-amber-700 text-white'
+                        ? 'border-brand bg-brand text-white'
                         : 'border-slate-200 bg-white text-slate-700'
                     }`}
                   >
@@ -509,7 +509,7 @@ export default function ReportTextCard({
               disabled={isDisabled}
               onClick={handleReceiptSubmit}
               className={`min-h-11 flex-1 rounded-xl px-3 text-sm font-semibold transition ${
-                isDisabled ? 'bg-slate-200 text-slate-500' : 'bg-amber-700 text-white active:bg-amber-800'
+                isDisabled ? 'bg-slate-200 text-slate-500' : 'bg-brand text-white active:bg-brand-dark'
               }`}
             >
               {reported ? '保存补充回执' : '确认登记已反映（+5 分）'}

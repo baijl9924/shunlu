@@ -76,7 +76,7 @@ export default function IssueTimeline({
       .at(-1)?.createdAt || null;
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4">
+    <section className="rounded-2xl bg-white p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="text-base font-bold text-ink">处理与复查时间线</h2>
         {issue.status === 'fixed' && issue.resolvedAt && issue.resolvedAt > issue.createdAt && (

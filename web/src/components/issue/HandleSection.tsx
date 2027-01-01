@@ -142,7 +142,7 @@ export default function HandleSection({
   }
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4" aria-label="问题处理与照片初审">
+    <section className="rounded-2xl bg-white p-4" aria-label="问题处理与照片初审">
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex min-w-0 items-center gap-1.5 text-lg font-semibold text-ink">
           <Wrench className="h-4 w-4 shrink-0 text-brand" />
@@ -312,7 +312,7 @@ export default function HandleSection({
                 setMode((m) => (m === 'resolve' ? 'none' : 'resolve'));
               }}
               className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 text-base font-semibold transition active:scale-[0.98] disabled:opacity-50 ${
-                mode === 'resolve' ? 'bg-slate-800 text-white' : 'bg-slate-700 text-white active:bg-slate-800'
+                mode === 'resolve' ? 'border border-brand bg-brand-soft text-brand' : 'border border-brand bg-white text-brand active:bg-brand-soft'
               }`}
             >
               {verifyingFixed ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4 shrink-0" />}
@@ -455,7 +455,7 @@ export default function HandleSection({
                     aria-pressed={roleLabel === r}
                     onClick={() => setRoleLabel(r)}
                     className={`min-h-9 rounded-full border px-3 text-xs font-medium transition ${
-                      roleLabel === r ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-200 bg-white text-slate-700'
+                      roleLabel === r ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white text-slate-700'
                     }`}
                   >
                     {r}
@@ -496,7 +496,7 @@ export default function HandleSection({
                 type="button"
                 disabled={busy}
                 onClick={() => resolveFileRef.current?.click()}
-                className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-teal-700 text-base font-semibold text-white active:bg-teal-800 disabled:opacity-50"
+                className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-brand text-base font-semibold text-white active:bg-brand-dark disabled:opacity-50"
               >
                 <Camera className="h-4 w-4" />
                 上传整改后照片并提交对比核验

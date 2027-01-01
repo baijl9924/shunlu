@@ -6,7 +6,6 @@ import {
   GITHUB_URL,
   PIPELINE_DIAGRAM,
   RELEASE_URL,
-  type HeroRow,
 } from './landingData';
 
 export type LandingStats = { issues: number; fixed: number; userVerified?: number; confirmations: number; cities: number; users: number };
@@ -105,16 +104,14 @@ export function LandingHeader({ appUrl }: { appUrl: (path?: string) => string })
 export function HeroSection({
   appUrl,
   proofLine,
-  demo,
-  heroRows,
 }: {
   appUrl: (path?: string) => string;
   proofLine: string;
-  demo: boolean;
-  heroRows: HeroRow[];
 }) {
   return (
-    <section className="hero hero--collage" data-enter aria-labelledby="hero-h">
+    <section className="hero hero--collage tp-hero" data-enter aria-labelledby="hero-h">
+      {/* 一条盲道：条形砖一路能走，到手机前变成圆点砖，提示停下 */}
+      <div className="tp-road" aria-hidden="true" />
       <div className="wrap">
         <div className="hero-text grid hero__grid">
           <div className="hero__text span-5">
@@ -124,7 +121,7 @@ export function HeroSection({
               这条路能不能走
             </h1>
             <p className="hero__lead">
-              查看沿途被占的盲道、坏掉的坡道和停用的电梯。遇到问题拍张照，自动遮住路人脸和车牌，生成带准确法条依据的 12345 反映文书；修好以后，由轮椅或视障用户走一遍才算真正能走。
+              查一查沿途有没有被占的盲道、坏掉的坡道和停用的电梯。遇到了就拍一张，帮你写好 12345 反映文书；修好以后，要有轮椅或视障用户走通才算数。
             </p>
             <div className="btn-row">
               <a className="btn btn--primary" href={appUrl()}>
@@ -136,124 +133,16 @@ export function HeroSection({
               </a>
             </div>
             <p className="hero__proof">
-              AI 青年行 · 2026 高校好事计划入选潜力支持项目。{proofLine}
+              AI 青年行 · 2026 高校好事计划入选潜力支持项目。{proofLine}手机画面为示意，照片为合成图。
             </p>
           </div>
-          <div
-            className="hero__art span-6 start-7"
-            role="img"
-            aria-label="顺路无障碍路障记录列表与 AI 视觉识别结果"
-            data-fx="painterly-landscape"
-            data-fx-seed="17"
-            data-fx-palette='{"bg":"#c9d4c5","surface":"#dce3d8","ink":"#1f2920","accent":"#5f8463"}'
-            data-fx-params='{"blur":1,"brush":0.35,"slope":0,"hillY":0.3,"horizon":0.62,"drift":0.05}'
-          >
-            <div className="ly-piece ly-piece--main sl-win" aria-hidden="true">
-              <div className="sl-win__bar">
-                <span className="sl-win__dots">
-                  <i />
-                  <i />
-                  <i />
-                </span>
-                <span>顺路 · {demo ? '无障碍地图示例' : '近期路障'}</span>
-              </div>
-              <div className="sl-win__body">
-                <div className="sl-side">
-                  <span className="is-on">
-                    <i />
-                    地图列表
-                  </span>
-                  <span>
-                    <i />
-                    查顺路
-                  </span>
-                  <span>
-                    <i />
-                    校园试点
-                  </span>
-                  <span>
-                    <i />
-                    城市报告
-                  </span>
-                  <span className="sl-side__label">筛选项</span>
-                  <span>
-                    <i />
-                    盲道被占
-                  </span>
-                  <span>
-                    <i />
-                    坡道破损
-                  </span>
-                </div>
-                <div className="sl-main">
-                  <div className="sl-main__head">
-                    <h4>{demo ? '路障示例' : '市民实拍记录'}</h4>
-                    <span className="sl-btn">示例图试玩</span>
-                  </div>
-                  <div className="sl-tabs">
-                    <span className="is-on">全部 {heroRows.length}</span>
-                    <span>待反映</span>
-                    <span>已修好 {heroRows.filter(r => r.status === 'fixed').length}</span>
-                  </div>
-                  <div className="sl-rows">
-                    {heroRows.map((row) => (
-                      <div className="sl-row" key={row.id}>
-                        {row.thumb ? (
-                          <img src={row.thumb} width={96} height={96} alt="" />
-                        ) : (
-                          <span className="sl-thumb" style={{ background: row.color || '#dce6f5' }} />
-                        )}
-                        <div>
-                          <b>{row.title}</b>
-                          <small>{row.address}</small>
-                        </div>
-                        <span
-                          className={`sl-chip ${
-                            row.status === 'fixed'
-                              ? ''
-                              : row.status === 'reported' || row.status === 'processing'
-                                ? 'sl-chip--warn'
-                                : 'sl-chip--open'
-                          }`}
-                        >
-                          {row.status === 'fixed'
-                            ? '已修好'
-                            : row.status === 'processing'
-                              ? '处理中'
-                              : row.status === 'reported'
-                                ? '已反映'
-                                : '待反映'}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="ly-piece ly-piece--note sl-card" aria-hidden="true">
-              <div className="sl-card__row">
-                <h5>自动识别与隐私保护</h5>
-                <span className="sl-chip">已脱敏</span>
-              </div>
-              <div className="sl-note__line">
-                <i className="warn">!</i>
-                <span>
-                  <b>盲道被占用</b> · 50 米内自动防重复
-                </span>
-              </div>
-              <div className="sl-note__line">
-                <i>✓</i>
-                <span>
-                  照片里的位置信息会清除，人脸和车牌会遮住
-                </span>
-              </div>
-              <div className="sl-note__line">
-                <i>✓</i>
-                <span>
-                  已生成附准确法条的 <b>12345 / 12315</b> 反映文书
-                </span>
-              </div>
-            </div>
+          <div className="tp-phone start-8 span-4">
+            <img
+              src="/screenshots/hero-detail.webp"
+              width={780}
+              height={1560}
+              alt="顺路手机画面：黄色提示「有路障，请提前绕行」，下方是共享单车占压盲道的现场照片"
+            />
           </div>
         </div>
       </div>
@@ -478,6 +367,14 @@ export function WorkflowSection() {
             </p>
           </div>
           <div className="span-6 start-7">
+            {/* 窄屏放不下并行连线图，改成从上往下读的步骤 */}
+            <ol className="wf-steps">
+              <li><b>现场拍照</b><span>先查有没有重复的照片</span></li>
+              <li><b>识别问题类型</b><span>同时遮住人脸和车牌，清掉照片里的位置信息</span></li>
+              <li><b>提醒要路过的人</b><span>按轮椅、视障等人群给出避障路线</span></li>
+              <li><b>生成 12345 文书</b><span>附上法条，超时提醒催办</span></li>
+              <li><b>有人走通才算好走</b><span>由轮椅、视障等使用者到现场确认</span></li>
+            </ol>
             <div className="dg-frame" data-visual>
               <div className="dg" data-diagram={PIPELINE_DIAGRAM} data-icon-base="/assets/icons/" />
             </div>

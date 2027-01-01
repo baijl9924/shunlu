@@ -42,11 +42,12 @@ export function ratePercent(a: number, b: number) {
 export default function HealthCard({ total, userVerified }: { total: ReportTotals; userVerified?: number }) {
   const processingCount = total.processing || 0;
   const fixedCount = total.fixed || 0;
+  const walked = Math.min(fixedCount, userVerified ?? 0);
   const reportedCount = total.reported || 0;
   const pendingCount = Math.max(0, total.n - reportedCount - processingCount - fixedCount);
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4">
+    <section className="rounded-2xl bg-white p-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-semibold text-ink">当前记录概况</h2>
         <span className="text-xs font-medium tabular-nums text-slate-600">{total.users} 人参与</span>
@@ -64,7 +65,7 @@ export default function HealthCard({ total, userVerified }: { total: ReportTotal
 
       {total.n > 0 && (
         <div className="mt-3.5 border-t border-slate-100 pt-3">
-          <div className="flex h-2 overflow-hidden rounded-full bg-slate-100">
+          <div className="flex h-3 gap-0.5 overflow-hidden rounded-sm">
             {pendingCount > 0 && <div className="bg-red-600 transition-all" style={{ width: `${(pendingCount / total.n) * 100}%` }} />}
             {reportedCount > 0 && (
               <div className="bg-amber-700 transition-all" style={{ width: `${(reportedCount / total.n) * 100}%` }} />
@@ -73,7 +74,10 @@ export default function HealthCard({ total, userVerified }: { total: ReportTotal
               <div className="bg-brand transition-all" style={{ width: `${(processingCount / total.n) * 100}%` }} />
             )}
             {fixedCount > 0 && (
-              <div className="bg-emerald-700 transition-all" style={{ width: `${(fixedCount / total.n) * 100}%` }} />
+              <>
+                <div className="bg-slate-600 transition-all" style={{ width: `${((fixedCount - walked) / total.n) * 100}%` }} />
+                <div className="bg-emerald-700 transition-all" style={{ width: `${(walked / total.n) * 100}%` }} />
+              </>
             )}
           </div>
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 text-xs tabular-nums text-slate-600">
@@ -89,7 +93,10 @@ export default function HealthCard({ total, userVerified }: { total: ReportTotal
               </span>
             )}
             <span className="inline-flex items-center gap-1">
-              <i className="h-2 w-2 rounded-full bg-emerald-700" /> 已修好 {fixedCount}
+              <i className="h-2 w-2 rounded-full bg-slate-600" /> 修好待走通 {fixedCount - walked}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <i className="h-2 w-2 rounded-full bg-emerald-700" /> 有人走通 {walked}
             </span>
             {total.severe > 0 && (
               <span className="font-medium text-red-700">安全隐患 {total.severe}</span>

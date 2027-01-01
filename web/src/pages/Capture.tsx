@@ -436,7 +436,7 @@ export default function Capture() {
             )}
           </div>
           {step === 'rejected' && (
-            <div className="sheet-up mt-4 rounded-2xl border border-slate-200 bg-white p-5" role="alert">
+            <div className="sheet-up mt-4 rounded-2xl bg-white p-5" role="alert">
               <div className="flex items-start gap-3">
                 <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-700">
                   <AlertCircle className="h-5 w-5" />

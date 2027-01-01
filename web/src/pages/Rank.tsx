@@ -133,7 +133,7 @@ export default function Rank() {
         )}
 
         {loading && !data ? (
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white divide-y divide-slate-100" aria-busy="true" aria-label="正在加载排行榜">
+          <div className="overflow-hidden rounded-2xl bg-white divide-y divide-slate-100" aria-busy="true" aria-label="正在加载排行榜">
             {[0, 1, 2, 3, 4].map((n) => (
               <div key={n} className="flex items-center gap-3 px-4 py-3.5">
                 <div className="h-7 w-7 rounded-full bg-slate-100" />
@@ -144,7 +144,7 @@ export default function Rank() {
           </div>
         ) : tab === 'users' ? (
           data && data.users.length > 0 ? (
-            <ol className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white tabular-nums">
+            <ol className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white tabular-nums">
               {data.users.map((u, i) => (
                 <li key={u.id} className="flex items-center gap-3 px-4 py-3.5">
                   <RankNum idx={i} />
@@ -163,12 +163,12 @@ export default function Rank() {
               ))}
             </ol>
           ) : (
-            <p className="rounded-2xl border border-slate-200 bg-white py-14 text-center text-base text-slate-600">
+            <p className="rounded-2xl bg-white py-14 text-center text-base text-slate-600">
               还没有人上榜，去随手拍下第一条吧
             </p>
           )
         ) : data && data.cities.length > 0 ? (
-          <ol className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white tabular-nums">
+          <ol className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white tabular-nums">
             {data.cities.map((c, i) => (
               <li key={c.city}>
                 <Link
@@ -188,7 +188,7 @@ export default function Rank() {
             ))}
           </ol>
         ) : (
-          <p className="rounded-2xl border border-slate-200 bg-white py-14 text-center text-base text-slate-600">暂无城市数据</p>
+          <p className="rounded-2xl bg-white py-14 text-center text-base text-slate-600">暂无城市数据</p>
         )}
       </div>
 

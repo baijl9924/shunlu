@@ -141,7 +141,7 @@ export default function Admin() {
   if (!authed)
     return (
       <form
-        className="mx-auto mt-24 max-w-sm space-y-3 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
+        className="mx-auto mt-24 max-w-sm space-y-3 rounded-2xl bg-white p-6 shadow-xs"
         onSubmit={async (e) => {
           e.preventDefault();
           setErr('');
@@ -187,7 +187,7 @@ export default function Admin() {
       {tab === 'issues' && (
         <div className="space-y-4">
           {/* 顶部筛选与搜索栏 */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-3.5">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
@@ -231,7 +231,7 @@ export default function Admin() {
             </div>
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="overflow-x-auto rounded-2xl bg-white p-4">
             <table className="w-full text-base">
               <thead>
                 <tr className="border-b border-slate-200 text-left text-sm text-slate-500">
@@ -259,7 +259,7 @@ export default function Admin() {
                     </td>
                     <td className="max-w-xs py-3 pr-3">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <StatusBadge status={i.status} />
+                        <StatusBadge status={i.status} verified={!!i.userVerifiedAt} />
                         <a href={`/issue/${i.id}`} target="_blank" rel="noreferrer" className="font-semibold text-brand hover:underline">
                           {i.title}
                         </a>
@@ -330,7 +330,7 @@ export default function Admin() {
       )}
 
       {tab === 'users' && (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="overflow-x-auto rounded-2xl bg-white p-4">
           <div className="mb-3 flex items-center justify-between text-sm text-slate-500">
             <span>
               正式用户 {users.filter((u) => !u.isGuest).length} 人 · 临时访客 {users.filter((u) => !!u.isGuest).length} 人

@@ -250,7 +250,10 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
     body = JSON.stringify(init.json);
   }
   const res = await fetch(API_BASE + path, { ...init, headers, body });
-  const data = await res.json().catch(() => ({}));
+  const data = await res.json().catch((e) => {
+    if (init.signal?.aborted) throw e;
+    return {};
+  });
   if (!res.ok) throw new Error(data.error || `请求失败（${res.status}）`);
   return data as T;
 }
@@ -267,6 +270,11 @@ export const STATUS_COLOR: Record<Issue['status'], string> = {
   processing: '#0e5fd8',
   fixed: '#047857',
 };
+/** 绿色只给「有人走通」。列表、地图、图例一律从这里取色，不再各写各的 */
+export const UNVERIFIED_FIXED_COLOR = '#475569';
+export function issueStatusColor(i: { status: Issue['status']; userVerifiedAt?: number | null }): string {
+  return i.status === 'fixed' && !i.userVerifiedAt ? UNVERIFIED_FIXED_COLOR : STATUS_COLOR[i.status];
+}
 export const SEVERITY_TEXT: Record<number, string> = { 1: '轻微不便', 2: '影响通行', 3: '安全隐患' };
 
 export function timeAgo(ts: number) {
@@ -329,12 +337,12 @@ export function formatFreshnessLine(
     }
     if (issue.aiVerifiedFixed) {
       return {
-        text: `${foundLabel} · 看照片已清理，还没人走过`,
+        text: `${foundLabel} · 照片里已清理`,
         tone: 'ai_only',
       };
     }
     return {
-      text: `${foundLabel} · 已标为修好，还没人走过`,
+      text: `${foundLabel} · 已标为修好`,
       tone: 'ai_only',
     };
   }

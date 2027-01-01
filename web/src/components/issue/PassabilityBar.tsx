@@ -57,7 +57,7 @@ export default function PassabilityBar({ issue, busy, onSubmitPassability }: Pro
   }
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4" aria-label="现场通行确认">
+    <section className="rounded-2xl bg-white p-4" aria-label="现场通行确认">
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-1.5 text-lg font-semibold text-ink">
           <Footprints className="h-4 w-4 text-emerald-700" />
@@ -160,7 +160,7 @@ export default function PassabilityBar({ issue, busy, onSubmitPassability }: Pro
                 type="button"
                 disabled={busy || submitting !== null}
                 onClick={() => submit('passable')}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-base font-semibold text-white transition active:scale-[0.98] active:bg-emerald-800 disabled:opacity-50"
+                className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-3 text-base font-semibold text-white transition active:scale-[0.98] active:bg-brand-dark disabled:opacity-50"
                 aria-label="已在现场附近，确认现在能走了"
               >
                 {submitting === 'passable' ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}

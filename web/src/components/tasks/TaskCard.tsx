@@ -8,7 +8,7 @@ import {
   type HandlerRole,
 } from '../../lib/api';
 import { formatDistance } from '../../lib/geo';
-import { AiVerifiedBadge, PassabilityPill, StatusBadge, UserVerifiedBadge } from '../IssueCard';
+import { PassabilityPill, StatusBadge, UserVerifiedBadge } from '../IssueCard';
 
 type Props = {
   item: ActionableIssue;
@@ -49,7 +49,7 @@ export default function TaskCard({ item, busyKey, onQuickPassability }: Props) {
   }
 
   return (
-    <article className="flex items-center gap-3 rounded-2xl border border-slate-200/90 bg-white p-3">
+    <article className="flex items-center gap-3 rounded-2xl bg-white p-3">
       <Link to={`/issue/${item.id}`} className="shrink-0">
         <img
           src={assetUrl(item.photo)}
@@ -68,8 +68,6 @@ export default function TaskCard({ item, busyKey, onQuickPassability }: Props) {
             <PassabilityPill passStatus={item.passStatus} passAt={item.passAt} passNearby={item.passNearby} compact />
           ) : item.status === 'fixed' && item.userVerifiedAt ? (
             <UserVerifiedBadge profile={item.userVerifiedProfile} compact />
-          ) : awaitingWalkthrough ? (
-            <AiVerifiedBadge compact />
           ) : null}
         </div>
 
@@ -83,7 +81,7 @@ export default function TaskCard({ item, busyKey, onQuickPassability }: Props) {
           {awaitingWalkthrough ? (
             <Link
               to={`/issue/${item.id}?action=walkthrough#walkthrough`}
-              className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-sm font-semibold text-white active:bg-emerald-800"
+              className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand px-3 text-sm font-semibold text-white active:bg-brand-dark"
             >
               <Footprints className="h-4 w-4 shrink-0" />
               去走一遍确认

@@ -16,7 +16,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { appHomePath } from '../App';
-import { AiVerifiedBadge, StatusBadge, UserVerifiedBadge } from '../components/IssueCard';
+import { StatusBadge, UserVerifiedBadge } from '../components/IssueCard';
 import {
   api,
   assetUrl,
@@ -42,7 +42,7 @@ const MINI_NODES = [
   { step: 1, label: '发现' },
   { step: 2, label: '反映' },
   { step: 3, label: '处理中' },
-  { step: 4, label: '看照片清理' },
+  { step: 4, label: '照片清理' },
   { step: 5, label: '有人走通' },
 ] as const;
 
@@ -122,12 +122,17 @@ export default function Pilot() {
 
       {/* 试点示范区纸面抬头 */}
       <section className="border-b border-slate-200 bg-white px-4 pb-4 pt-5">
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-sm font-semibold text-emerald-900">
-          <Flag className="h-3.5 w-3.5 text-emerald-700" />
+        <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-sm font-semibold text-slate-700">
+          <Flag className="h-3.5 w-3.5" />
           单点做通 · 真实闭环试点区
         </div>
-        <h2 className="mt-2 text-xl font-bold leading-snug tracking-tight text-ink">{zone.name}</h2>
-        <p className="mt-1.5 text-sm font-medium leading-relaxed text-brand">{zone.goal}</p>
+        <h2 className="mt-2 text-xl font-bold leading-snug tracking-tight text-ink">
+          {/* 按「·」分段换行，避免把「校园」拆成两行 */}
+          {zone.name.split(' · ').map((part) => (
+            <span key={part} className="block">{part}</span>
+          ))}
+        </h2>
+        <p className="mt-1.5 text-base leading-relaxed text-ink">{zone.goal}</p>
         <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{zone.description}</p>
 
         <div className="mt-3 flex flex-wrap gap-1.5">
@@ -160,17 +165,17 @@ export default function Pilot() {
 
         {loading && !data && (
           <div className="space-y-3" aria-busy="true" aria-label="正在加载校园试点数据">
-            <div className="h-48 rounded-2xl border border-slate-200 bg-white p-4" />
-            <div className="h-32 rounded-2xl border border-slate-200 bg-white p-4" />
+            <div className="h-48 rounded-2xl bg-white p-4" />
+            <div className="h-32 rounded-2xl bg-white p-4" />
           </div>
         )}
 
         {/* 五步真实闭环漏斗 */}
         {funnel && (
-          <section className="rounded-2xl border border-slate-200 bg-white p-4" aria-label="试点区五步闭环漏斗">
+          <section className="rounded-2xl bg-white p-4" aria-label="试点区五步闭环漏斗">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-ink">从「发现」到「真正好走」五步闭环</h3>
-              <span className="text-sm font-semibold tabular-nums text-emerald-800">
+              <h3 className="text-base font-bold text-ink">从发现到走通，走到了哪一步</h3>
+              <span className="shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums text-slate-700">
                 实测闭环 {funnel.discovered > 0 ? Math.round((funnel.userVerified / funnel.discovered) * 100) : 0}%
               </span>
             </div>
@@ -240,7 +245,7 @@ export default function Pilot() {
             </div>
 
             {filteredItems.length === 0 ? (
-              <div className="rounded-2xl border border-slate-200 bg-white p-7 text-center">
+              <div className="rounded-2xl bg-white p-7 text-center">
                 <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-emerald-50 text-emerald-700">
                   <Flag className="h-6 w-6" />
                 </div>
@@ -278,7 +283,7 @@ export default function Pilot() {
                   const freshness = formatFreshnessLine(item);
                   const needsWalkthrough = item.status === 'fixed' && !item.userVerifiedAt;
                   return (
-                    <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-3.5">
+                    <article key={item.id} className="rounded-2xl bg-white p-3.5">
                       <Link to={`/issue/${item.id}`} className="flex gap-3">
                         <img
                           src={assetUrl(item.photo)}
@@ -290,11 +295,9 @@ export default function Pilot() {
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
-                            <StatusBadge status={item.status} />
+                            <StatusBadge status={item.status} verified={!!item.userVerifiedAt} />
                             {item.status === 'fixed' && item.userVerifiedAt ? (
                               <UserVerifiedBadge profile={item.userVerifiedProfile} compact />
-                            ) : item.status === 'fixed' && item.aiVerifiedFixed ? (
-                              <AiVerifiedBadge compact />
                             ) : item.slaStatus === 'overdue_accept' || item.slaStatus === 'overdue_fix' ? (
                               <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-sm font-semibold text-amber-900">
                                 <AlertTriangle className="h-3 w-3 text-amber-700" />
@@ -328,7 +331,7 @@ export default function Pilot() {
                                     ? node.step === 5
                                       ? 'bg-emerald-700 text-white'
                                       : node.step === 4
-                                        ? 'bg-teal-700 text-white'
+                                        ? 'bg-slate-600 text-white'
                                         : 'bg-brand text-white'
                                     : 'border border-slate-300 bg-white text-slate-600'
                                 }`}
@@ -372,10 +375,10 @@ export default function Pilot() {
                         {needsWalkthrough ? (
                           <Link
                             to={`/issue/${item.id}?action=walkthrough#walkthrough`}
-                            className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-teal-700 px-3.5 text-sm font-semibold text-white active:bg-teal-800"
+                            className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-brand px-3.5 text-sm font-semibold text-white active:bg-brand-dark"
                           >
                             <Footprints className="h-4 w-4" />
-                            实地走通验收 (+25 分)
+                            去走一遍确认
                           </Link>
                         ) : (
                           <Link
@@ -397,7 +400,7 @@ export default function Pilot() {
 
         {/* 同区县历史参考点位（仅当校区半径内暂无记录时单独展示，绝不混入本校区闭环漏斗） */}
         {data && !data.matchedInRadius && data.nearbyReferenceItems && data.nearbyReferenceItems.length > 0 && (
-          <section className="rounded-2xl border border-slate-200 bg-white p-4" aria-label="周边同区县参考点位">
+          <section className="rounded-2xl bg-white p-4" aria-label="周边同区县参考点位">
             <h3 className="text-base font-bold text-ink">周边 {zone.city}{zone.district} 参考点位</h3>
             <p className="mt-0.5 text-sm text-slate-600">
               以下点位位于试点区 {(zone.radiusMeters / 1000).toFixed(1)} 公里半径外，仅作参考，不计入本校区闭环统计。
@@ -416,7 +419,7 @@ export default function Pilot() {
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <StatusBadge status={refItem.status} />
+                        <StatusBadge status={refItem.status} verified={!!refItem.userVerifiedAt} />
                         <span className="truncate text-sm font-semibold text-ink">{refItem.title}</span>
                       </div>
                       <p className="mt-0.5 truncate text-sm text-slate-600">{refItem.address}</p>

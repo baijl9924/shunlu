@@ -109,7 +109,7 @@ export default function IssueConfirmForm({
       )}
 
       {/* 隐私打码卡片 */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-3.5">
+      <section className="rounded-2xl bg-white p-3.5">
         <div className={`mb-2.5 flex items-center gap-1.5 text-sm font-medium ${aiMock ? 'text-amber-800' : 'text-emerald-800'}`}>
           <ShieldCheck className="h-4 w-4 shrink-0" />
           {aiMock
@@ -124,7 +124,7 @@ export default function IssueConfirmForm({
       </section>
 
       {/* AI 识别结果摘要 + 按需展开修改 */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4">
+      <section className="rounded-2xl bg-white p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5 text-sm">
@@ -211,7 +211,7 @@ export default function IssueConfirmForm({
 
       {/* 位置核对卡片（修复残留关键词静默锁死提交 + 折叠地图防单手误拖） */}
       {!draft.isDemo && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4">
+        <section className="rounded-2xl bg-white p-4">
           <div className="mb-2.5 flex items-center justify-between gap-2">
             <h2 className="text-base font-bold text-ink">确认位置</h2>
             <div className="flex items-center gap-2">

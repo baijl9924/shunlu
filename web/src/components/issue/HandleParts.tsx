@@ -236,7 +236,7 @@ export function ReopenPanel({
                     type="button"
                     disabled={busy}
                     onClick={onPickPhoto}
-                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-700 text-sm font-semibold text-white active:bg-amber-800 disabled:opacity-50"
+                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand text-sm font-semibold text-white active:bg-brand-dark disabled:opacity-50"
                   >
                     <Camera className="h-4 w-4" />
                     拍照凭证并重开处理
@@ -247,7 +247,7 @@ export function ReopenPanel({
                       type="button"
                       disabled={busy}
                       onClick={onSubmitText}
-                      className="min-h-11 flex-1 rounded-xl bg-amber-700 text-sm font-semibold text-white active:bg-amber-800 disabled:opacity-50"
+                      className="min-h-11 flex-1 rounded-xl bg-brand text-sm font-semibold text-white active:bg-brand-dark disabled:opacity-50"
                     >
                       确认重开待处理
                     </button>

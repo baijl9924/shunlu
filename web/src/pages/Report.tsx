@@ -192,11 +192,11 @@ export default function Report() {
       {error && <p role="alert" className="p-6 text-base text-rose-700">{error}</p>}
       {!data && !error && (
         <div className="space-y-3.5 p-4" aria-busy="true" aria-label="正在汇总体检数据">
-          <div className="h-36 rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="h-36 rounded-2xl bg-white p-4">
             <div className="h-5 w-32 rounded bg-slate-100" />
             <div className="mt-3 h-16 rounded-xl bg-slate-100" />
           </div>
-          <div className="h-28 rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="h-28 rounded-2xl bg-white p-4">
             <div className="h-5 w-24 rounded bg-slate-100" />
             <div className="mt-3 h-12 rounded-xl bg-slate-100" />
           </div>
@@ -204,7 +204,7 @@ export default function Report() {
       )}
 
       {data && data.total.n === 0 && (
-        <div className="m-4 rounded-2xl border border-slate-200 bg-white p-8 text-center">
+        <div className="m-4 rounded-2xl bg-white p-8 text-center">
           <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-soft text-brand">
             <MapPin className="h-7 w-7" />
           </div>
@@ -235,13 +235,13 @@ export default function Report() {
 
           {/* 透明进度条：明确区分「看照片已清理」与「有人走过」 */}
           {data.closedLoop && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-4" aria-label="修好的地方，有没有人走过">
+            <section className="rounded-2xl bg-white p-4" aria-label="修好的地方，有没有人走过">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="flex items-center gap-1.5 text-lg font-semibold text-ink">
                   <BadgeCheck className="h-4 w-4 text-emerald-700" />
                   修好的地方，有没有人走过
                 </h2>
-                <Link to="/pilot" className="inline-flex items-center gap-1 text-sm font-medium text-emerald-800 hover:underline">
+                <Link to="/pilot" className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-sm font-medium text-brand hover:underline">
                   <Flag className="h-3.5 w-3.5" />
                   校园试点
                   <ChevronRight className="h-3.5 w-3.5" />
@@ -268,7 +268,7 @@ export default function Report() {
             </section>
           )}
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-4">
+          <section className="rounded-2xl bg-white p-4">
             <div className="mb-2.5 flex items-center justify-between gap-2">
               <h2 className="flex items-center gap-1.5 text-base font-bold text-ink">
                 <FileText className="h-4 w-4 text-brand" />
@@ -285,7 +285,7 @@ export default function Report() {
           </section>
 
           {parsed.suggestions.length > 0 && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-4">
+            <section className="rounded-2xl bg-white p-4">
               <h2 className="mb-2 flex items-center gap-1.5 text-base font-bold text-ink">
                 <Lightbulb className="h-4 w-4 text-amber-700" />
                 优先整改建议
@@ -303,7 +303,7 @@ export default function Report() {
             </section>
           )}
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-4">
+          <section className="rounded-2xl bg-white p-4">
             <h2 className="mb-3 flex items-center gap-1.5 text-base font-bold text-ink">
               <BarChart3 className="h-4 w-4 text-brand" />
               问题类型分布
@@ -325,7 +325,7 @@ export default function Report() {
           </section>
 
           {data.byDistrict.length > 0 && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-4">
+            <section className="rounded-2xl bg-white p-4">
               <h2 className="mb-2 text-base font-bold text-ink">各区县情况</h2>
               <table className="w-full text-sm tabular-nums">
                 <thead>
@@ -363,7 +363,7 @@ export default function Report() {
             </section>
           )}
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-4">
+          <section className="rounded-2xl bg-white p-4">
             <h2 className="mb-1 text-base font-bold text-ink">市民最关注的问题</h2>
             <ol className="divide-y divide-slate-100">
               {data.top.map((i) => (
@@ -372,7 +372,7 @@ export default function Report() {
                     <img src={assetUrl(i.photo)} alt={i.title} width={56} height={56} className="h-14 w-14 shrink-0 rounded-xl bg-slate-100 object-cover" loading="lazy" />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5">
-                        <StatusBadge status={i.status} />
+                        <StatusBadge status={i.status} verified={!!i.userVerifiedAt} />
                         <b className="truncate text-base font-semibold text-ink">{i.title}</b>
                       </span>
                       <span className="mt-1 block truncate text-sm text-slate-600">{i.address}</span>

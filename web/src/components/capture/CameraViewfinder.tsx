@@ -27,7 +27,7 @@ export default function CameraViewfinder({
 }: Props) {
   return (
     <div className="space-y-3.5 p-4">
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
+      <section className="rounded-2xl bg-white p-5">
         <div className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 text-sm font-semibold text-brand">
           <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
           {aiMock ? '模拟识别 · 支持手动打码' : '免注册即拍 · 自动隐私打码'} · 50 米防重复
@@ -94,7 +94,7 @@ export default function CameraViewfinder({
       </button>
 
       {/* 明确的非交互说明清单，不再伪装成可点击的筛选胶囊 */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4" aria-label="常见可记录的无障碍问题类型">
+      <section className="rounded-2xl bg-white p-4" aria-label="常见可记录的无障碍问题类型">
         <h3 className="text-sm font-semibold text-ink">常见可记录场景</h3>
         <ul className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 text-sm text-slate-700">
           {HINTS.map((h) => (
