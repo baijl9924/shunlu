@@ -23,13 +23,21 @@ export default function Landing() {
   const [qrApk, setQrApk] = useState('');
   const [qrWeb, setQrWeb] = useState('');
 
-  const isProdSite = typeof window !== 'undefined' && location.hostname.endsWith('shunlu.cc.cd');
-  const appUrl = useCallback((path = '') => (isProdSite ? `https://app.shunlu.cc.cd${path || '/'}` : path || '/app'), [isProdSite]);
+  const host = typeof window !== 'undefined' ? location.hostname : '';
+  const prodBaseDomain = host.endsWith('shunlu.org')
+    ? 'shunlu.org'
+    : host.endsWith('shunlu.cc.cd')
+      ? 'shunlu.cc.cd'
+      : '';
+  const appUrl = useCallback(
+    (path = '') => (prodBaseDomain ? `https://app.${prodBaseDomain}${path || '/'}` : path || '/app'),
+    [prodBaseDomain],
+  );
 
   useEffect(() => {
     const ctrl = new AbortController();
     const origin = location.origin;
-    const h5Url = location.hostname.endsWith('shunlu.cc.cd') ? 'https://app.shunlu.cc.cd/' : `${origin}/app`;
+    const h5Url = prodBaseDomain ? `https://app.${prodBaseDomain}/` : `${origin}/app`;
 
     Promise.all([
       api<LandingStats>('/api/stats', { signal: ctrl.signal }).then(setStats).catch(() => {}),

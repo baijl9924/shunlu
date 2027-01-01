@@ -1,6 +1,6 @@
 {
-  "version": "1.4.0",
-  "versionCode": 6,
-  "notes": "新增顺手确认通行与四阶段问题处理闭环、Android 原生语音播报与无障碍弹窗焦点管理，统一路线受阻提醒，并加固 AI 审核、静态缓存与会话安全。",
-  "apkUrl": "https://www.shunlu.cc.cd/shunlu.apk"
+  "version": "1.5.0",
+  "versionCode": 7,
+  "notes": "启用新官网域名 shunlu.org；全面升级信息时效衰减提示、轮椅/视障实际使用者实测验收、可追踪反映工单台账与吉林大学前卫南区校园闭环试点。",
+  "apkUrl": "https://www.shunlu.org/shunlu.apk"
 }

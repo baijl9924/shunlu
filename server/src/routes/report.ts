@@ -22,7 +22,7 @@ function readVersion(): Record<string, unknown> {
     cachedVersion = { mtimeMs: stat.mtimeMs, data };
     return data;
   } catch {
-    return { version: '1.0.0', versionCode: 1, notes: '', apkUrl: 'https://www.shunlu.cc.cd/shunlu.apk' };
+    return { version: '1.0.0', versionCode: 1, notes: '', apkUrl: 'https://www.shunlu.org/shunlu.apk' };
   }
 }
 

@@ -7,10 +7,10 @@
 
 ## 在线体验与下载
 
-- **免安装 H5 网页版**：https://app.shunlu.cc.cd
-- **产品官网与 APK 下载页**：https://www.shunlu.cc.cd
-- **作品图文介绍页**：https://www.shunlu.cc.cd/intro.html
-- **Android 正式签名 APK 直连**：https://www.shunlu.cc.cd/shunlu.apk
+- **免安装 H5 网页版**：https://app.shunlu.org（备用镜像：https://app.shunlu.cc.cd）
+- **产品官网与 APK 下载页**：https://www.shunlu.org（备用镜像：https://www.shunlu.cc.cd）
+- **作品图文介绍页**：https://www.shunlu.org/intro.html
+- **Android 正式签名 APK 直连**：https://www.shunlu.org/shunlu.apk
 
 ## 核心功能
 

@@ -3,9 +3,9 @@
   "appName": "顺路",
   "webDir": "dist",
   "server": {
-    "url": "https://app.shunlu.cc.cd",
+    "url": "https://app.shunlu.org",
     "cleartext": false,
-    "allowNavigation": ["app.shunlu.cc.cd", "*.qq.com", "*.12315.cn"]
+    "allowNavigation": ["app.shunlu.org", "app.shunlu.cc.cd", "*.qq.com", "*.12315.cn"]
   },
   "android": {
     "allowMixedContent": false
