@@ -1,15 +1,15 @@
 import {
   AlertTriangle,
+  BadgeCheck,
   Camera,
   CheckCircle2,
   ClipboardCheck,
   Loader2,
-  ShieldCheck,
   Wrench,
   XCircle,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { formatElapsedZh, HANDLER_ROLES, type HandlerRole, type IssueDetail } from '../../lib/api';
+import { formatElapsedZh, HANDLER_ROLES, isStructuralHazard, type HandlerRole, type IssueDetail } from '../../lib/api';
 import { compressImage } from '../../lib/image';
 import { BeforeAfterCompareCard, HandleProgressStepper, HandlerSummaryCard, ReopenPanel } from './HandleParts';
 
@@ -38,8 +38,14 @@ type Props = {
   onClearVerifyError: () => void;
   onUpgrade: () => void;
   onEnsureSession: () => Promise<boolean>;
-  onClaimOrProgress: (action: 'claim' | 'progress', roleLabel: HandlerRole, note: string, photo?: Blob) => Promise<boolean>;
-  onResolveWithPhoto: (roleLabel: HandlerRole, note: string, photo: Blob) => Promise<boolean>;
+  onClaimOrProgress: (
+    action: 'claim' | 'progress',
+    roleLabel: HandlerRole,
+    note: string,
+    photo?: Blob,
+    extra?: { handlerOrg?: string; expectedFixAt?: string },
+  ) => Promise<boolean>;
+  onResolveWithPhoto: (roleLabel: HandlerRole, note: string, photo: Blob, handlerOrg?: string) => Promise<boolean>;
   onSubmitRecheckStillBlocked: (photo: Blob) => Promise<boolean>;
   onReopen: (note: string, photo?: Blob) => Promise<boolean>;
   onPreviewPhoto?: (src: string, caption?: string) => void;
@@ -63,6 +69,10 @@ export default function HandleSection({
 }: Props) {
   const [mode, setMode] = useState<Mode>(issue.status === 'fixed' ? 'none' : initialMode);
   const [roleLabel, setRoleLabel] = useState<HandlerRole>('热心路人');
+  const [handlerOrg, setHandlerOrg] = useState(issue.handlerOrg || '');
+  const [expectedFixDate, setExpectedFixDate] = useState(
+    issue.expectedFixAt ? new Date(issue.expectedFixAt).toISOString().slice(0, 10) : '',
+  );
   const [note, setNote] = useState('');
   const [reopenNote, setReopenNote] = useState('');
   const resolveFileRef = useRef<HTMLInputElement>(null);
@@ -72,7 +82,7 @@ export default function HandleSection({
 
   let lastReopenIdx = -1;
   for (let idx = issue.updates.length - 1; idx >= 0; idx--) {
-    if (issue.updates[idx].type === 'reopened') {
+    if (issue.updates[idx].type === 'reopened' || issue.updates[idx].type === 'walkthrough_failed') {
       lastReopenIdx = idx;
       break;
     }
@@ -92,7 +102,10 @@ export default function HandleSection({
 
   async function submitClaim(photo?: Blob) {
     const action = isAlreadyProcessing ? 'progress' : 'claim';
-    const ok = await onClaimOrProgress(action, roleLabel, note.trim(), photo);
+    const ok = await onClaimOrProgress(action, roleLabel, note.trim(), photo, {
+      handlerOrg: handlerOrg.trim() || undefined,
+      expectedFixAt: expectedFixDate || undefined,
+    });
     if (ok) {
       setNote('');
       setMode('none');
@@ -108,16 +121,21 @@ export default function HandleSection({
   }
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4" aria-label="问题处理与整改验真">
+    <section className="rounded-2xl border border-slate-200 bg-white p-4" aria-label="问题处理与照片初审">
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex min-w-0 items-center gap-1.5 text-[15px] font-bold text-ink">
           <Wrench className="h-4 w-4 shrink-0 text-brand" />
-          <span className="truncate">问题处理与 AI 验真</span>
+          <span className="truncate">问题处理与照片初审</span>
         </h2>
-        {issue.aiVerifiedFixed && issue.status === 'fixed' ? (
-          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[12px] font-semibold text-emerald-800">
-            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-            AI 验真
+        {issue.status === 'fixed' && issue.userVerifiedAt ? (
+          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[12px] font-semibold text-emerald-900">
+            <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+            实测可通行
+          </span>
+        ) : issue.aiVerifiedFixed && issue.status === 'fixed' ? (
+          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[12px] font-semibold text-teal-900">
+            <Camera className="h-3.5 w-3.5 shrink-0 text-teal-700" />
+            AI初审·待实测
           </span>
         ) : resolveElapsed ? (
           <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[12px] font-semibold tabular-nums text-emerald-800">
@@ -130,13 +148,14 @@ export default function HandleSection({
         )}
       </div>
 
-      <HandleProgressStepper status={issue.status} />
+      <HandleProgressStepper issue={issue} />
       <HandlerSummaryCard issue={issue} />
       {issue.status === 'fixed' && verifiedUpdate?.photo && (
         <BeforeAfterCompareCard
           beforePhoto={issue.photo}
           afterPhoto={verifiedUpdate.photo}
           aiVerifyNote={issue.aiVerifyNote}
+          userVerified={!!issue.userVerifiedAt}
           onPreviewPhoto={onPreviewPhoto}
         />
       )}
@@ -184,7 +203,7 @@ export default function HandleSection({
           e.target.value = '';
           if (f) {
             onClearVerifyError();
-            const ok = await onResolveWithPhoto(roleLabel, note.trim(), await compressImage(f));
+            const ok = await onResolveWithPhoto(roleLabel, note.trim(), await compressImage(f), handlerOrg.trim() || undefined);
             if (ok) {
               setNote('');
               setMode('none');
@@ -257,7 +276,7 @@ export default function HandleSection({
               }`}
             >
               {verifyingFixed ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4 shrink-0" />}
-              {verifyingFixed ? 'AI 验真中…' : '已处理完·验真'}
+              {verifyingFixed ? '照片初审中…' : '已清理·照片初审'}
             </button>
           </div>
 
@@ -292,6 +311,33 @@ export default function HandleSection({
                       {r}
                     </button>
                   ))}
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[12px] font-semibold text-slate-700" htmlFor="handle-org-input">
+                    责任 / 受理单位（可选）
+                  </label>
+                  <input
+                    id="handle-org-input"
+                    value={handlerOrg}
+                    onChange={(e) => setHandlerOrg(e.target.value)}
+                    maxLength={40}
+                    placeholder="如：吉大后勤保障处 / 朝阳区市政"
+                    className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-[13px] text-ink outline-none focus:border-brand focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[12px] font-semibold text-slate-700" htmlFor="handle-expected-date">
+                    预计整改完成日期（可选）
+                  </label>
+                  <input
+                    id="handle-expected-date"
+                    type="date"
+                    value={expectedFixDate}
+                    onChange={(e) => setExpectedFixDate(e.target.value)}
+                    className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-[13px] text-ink outline-none focus:border-brand focus:bg-white"
+                  />
                 </div>
               </div>
               <div>
@@ -347,7 +393,10 @@ export default function HandleSection({
           {mode === 'resolve' && (
             <div className="mt-3 space-y-2.5 border-t border-slate-100 pt-3">
               <p className="text-[13px] leading-relaxed text-slate-700">
-                上传处理后的现场照片，AI 会自动与<b>原问题照前后对比验真</b>并为人脸车牌打码；核验通过即标为「已整改」并同步更新为「现在可以走了」（积分 +20）。
+                上传处理后的现场照片，AI 会自动与<b>原问题照对比初审</b>并打码（+20 分）。
+                {isStructuralHazard(issue.category)
+                  ? '该类属于设施结构隐患，照片初审后仍会邀请轮椅/视障使用者实地走通验收，才会标为「实测可通行」。'
+                  : '照片初审通过后，也欢迎轮椅/视障使用者实地走一遍确认畅通。'}
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {HANDLER_ROLES.map((r) => (
@@ -364,6 +413,13 @@ export default function HandleSection({
                   </button>
                 ))}
               </div>
+              <input
+                value={handlerOrg}
+                onChange={(e) => setHandlerOrg(e.target.value)}
+                maxLength={40}
+                placeholder="可选：完成整改的责任单位，如：校园后勤维修班"
+                className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-[13px] text-ink outline-none focus:border-emerald-700 focus:bg-white"
+              />
               <input
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
@@ -387,10 +443,10 @@ export default function HandleSection({
                 type="button"
                 disabled={busy}
                 onClick={() => resolveFileRef.current?.click()}
-                className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-700 text-[14px] font-semibold text-white active:bg-emerald-800 disabled:opacity-50"
+                className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-teal-700 text-[14px] font-semibold text-white active:bg-teal-800 disabled:opacity-50"
               >
                 <Camera className="h-4 w-4" />
-                上传处理后现场照并 AI 验真办结
+                上传整改后照片并提交 AI 照片初审
               </button>
             </div>
           )}

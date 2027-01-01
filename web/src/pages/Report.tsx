@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { BarChart3, Camera, ChevronDown, ChevronRight, Copy, FileText, Globe, ImageDown, Lightbulb, MapPin, Printer, Trophy } from 'lucide-react';
+import { BadgeCheck, BarChart3, Camera, ChevronDown, ChevronRight, Copy, FileText, Flag, Globe, ImageDown, Lightbulb, MapPin, Printer, Trophy } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import CategoryIcon from '../components/CategoryIcon';
@@ -15,6 +15,12 @@ const ReportPoster = lazy(() => import('../components/ReportPoster'));
 type ReportData = {
   scope: string;
   total: ReportTotals;
+  closedLoop?: {
+    userVerified: number;
+    awaitingVerify: number;
+    withTicket: number;
+    overdue: number;
+  };
   byCategory: { category: string; n: number }[];
   districtOptions: { district: string; n: number }[];
   byDistrict: { city: string; district: string; n: number; fixed: number }[];
@@ -224,6 +230,41 @@ export default function Report() {
       {data && data.total.n > 0 && health && (
         <div className="space-y-3.5 p-4">
           <HealthCard total={data.total} />
+
+          {/* 闭环可信度透明条：真实区分「照片初审」与「实际使用者实测走通」 */}
+          {data.closedLoop && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-4" aria-label="闭环可信度指标">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-1.5 text-[15px] font-bold text-ink">
+                  <BadgeCheck className="h-4 w-4 text-emerald-700" />
+                  整改闭环可信度
+                </h2>
+                <Link to="/pilot" className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-emerald-800 hover:underline">
+                  <Flag className="h-3.5 w-3.5" />
+                  校园闭环试点
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+              <div className="mt-3 grid grid-cols-4 divide-x divide-slate-100 border-t border-slate-100 pt-3 text-center tabular-nums">
+                <div>
+                  <p className="text-[18px] font-bold text-emerald-700">{data.closedLoop.userVerified}</p>
+                  <p className="mt-0.5 text-[12px] text-slate-600">实测走通</p>
+                </div>
+                <div>
+                  <p className="text-[18px] font-bold text-teal-800">{data.closedLoop.awaitingVerify}</p>
+                  <p className="mt-0.5 text-[12px] text-slate-600">待实测</p>
+                </div>
+                <div>
+                  <p className="text-[18px] font-bold text-amber-800">{data.closedLoop.withTicket}</p>
+                  <p className="mt-0.5 text-[12px] text-slate-600">登记工单</p>
+                </div>
+                <div>
+                  <p className="text-[18px] font-bold text-rose-700">{data.closedLoop.overdue}</p>
+                  <p className="mt-0.5 text-[12px] text-slate-600">超期未办</p>
+                </div>
+              </div>
+            </section>
+          )}
 
           <section className="rounded-2xl border border-slate-200 bg-white p-4">
             <div className="mb-2.5 flex items-center justify-between gap-2">

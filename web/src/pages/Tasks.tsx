@@ -1,15 +1,17 @@
-import { Footprints, Navigation, Wrench } from 'lucide-react';
+import { ChevronRight, Flag, Footprints, Navigation, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import TaskCard from '../components/tasks/TaskCard';
 import { api, type ActionableIssue, type ActionableResponse, type HandlerRole, type IssueStatus } from '../lib/api';
 import { useApp } from '../lib/store';
 import { useQuickPassability } from '../lib/useQuickPassability';
 
-type TabFilter = '' | 'need_confirm' | IssueStatus;
+type TabFilter = '' | 'need_confirm' | 'awaiting_verify' | IssueStatus;
 
 const TABS: { id: TabFilter; label: string }[] = [
   { id: '', label: '全部' },
   { id: 'need_confirm', label: '急需回看' },
+  { id: 'awaiting_verify', label: '待实测验收' },
   { id: 'pending', label: '待反映' },
   { id: 'reported', label: '已反映' },
   { id: 'processing', label: '处理中' },
@@ -132,6 +134,7 @@ export default function Tasks() {
     if (!counts) return null;
     if (id === '') return counts.pending + counts.reported + counts.processing + counts.fixed;
     if (id === 'need_confirm') return counts.needConfirm;
+    if (id === 'awaiting_verify') return counts.awaitingVerify ?? 0;
     return counts[id];
   };
 
@@ -190,10 +193,21 @@ export default function Tasks() {
       </header>
 
       <div className="space-y-3 p-4">
+        {/* 校园闭环试点快速入口 */}
+        <Link
+          to="/pilot"
+          className="flex min-h-12 items-center gap-2.5 rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-[12.5px] transition active:bg-slate-50"
+        >
+          <Flag className="h-4 w-4 shrink-0 text-emerald-700" />
+          <span className="min-w-0 flex-1 truncate font-semibold text-ink">校园闭环试点 · 吉林大学前卫南区</span>
+          <span className="shrink-0 font-semibold text-emerald-800">五步追踪</span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+        </Link>
+
         {/* 克制纸面提示条 */}
         <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[12.5px] leading-snug text-slate-700">
           <Footprints className="h-4 w-4 shrink-0 text-teal-700" />
-          <p>路过现场点「现在可以走了」或「仍挡道」免拍照同步路况；也可认领处理并留痕。</p>
+          <p>路过现场免拍照确认能否通行；AI 照片初审通过的点位，欢迎轮椅/视障使用者前往「待实测验收」走通确认。</p>
         </div>
 
         {loading && !data && (
@@ -220,7 +234,11 @@ export default function Tasks() {
         {data && data.items.length === 0 && (
           <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
             <p className="text-[15px] font-semibold text-ink">
-              {filter === 'need_confirm' ? '当前没有超期未回看的路障' : '当前筛选下暂无问题记录'}
+              {filter === 'need_confirm'
+                ? '当前没有超期未回看的路障'
+                : filter === 'awaiting_verify'
+                  ? '当前没有等待实测验收的整改点位'
+                  : '当前筛选下暂无问题记录'}
             </p>
             <p className="mt-1 text-[13px] text-slate-600">切换其他状态标签，或查看全国所有任务</p>
             <div className="mt-4 flex justify-center gap-2">

@@ -1,10 +1,10 @@
-import { AlertCircle, CheckCircle2, ChevronRight, Footprints, Info, List, Loader2, LocateFixed, Map as MapIcon, MapPin, Route, Search, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ChevronRight, Flag, Footprints, Info, List, Loader2, LocateFixed, Map as MapIcon, MapPin, Route, Search, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { assetUrl, shouldShowPassPill, STATUS_COLOR, type Issue } from '../../lib/api';
+import { assetUrl, formatFreshnessLine, shouldShowPassPill, STATUS_COLOR, type Issue } from '../../lib/api';
 import { useModalDismiss } from '../../lib/useModalDismiss';
 import CategoryIcon from '../CategoryIcon';
-import { AiVerifiedBadge, PassabilityPill, StatusBadge } from '../IssueCard';
+import { AiVerifiedBadge, PassabilityPill, StatusBadge, UserVerifiedBadge } from '../IssueCard';
 
 export type HomeStats = {
   issues: number;
@@ -182,6 +182,13 @@ export function MapTopBar({
 
       {!routeActive && (
         <div className="no-scrollbar pointer-events-auto mt-2 flex gap-1.5 overflow-x-auto pb-1" aria-label="按类型筛选">
+          <Link
+            to="/pilot"
+            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-300 bg-emerald-50/96 px-3.5 py-1.5 text-[12.5px] font-semibold text-emerald-900 shadow-xs transition active:scale-95"
+          >
+            <Flag className="h-3.5 w-3.5 text-emerald-700" />
+            校园试点
+          </Link>
           <Chip active={!category} onClick={() => onCategoryChange('')} floating>
             全部
           </Chip>
@@ -197,11 +204,13 @@ export function MapTopBar({
   );
 }
 
-const LEGEND_ITEMS: { key: Issue['status']; label: string; glyph: string }[] = [
-  { key: 'pending', label: '待反映 / 受阻', glyph: '!' },
-  { key: 'reported', label: '已反映', glyph: '○' },
-  { key: 'processing', label: '处理中', glyph: '…' },
-  { key: 'fixed', label: '已整改', glyph: '✓' },
+const LEGEND_ITEMS: { key: string; label: string; glyph: string; color: string }[] = [
+  { key: 'pending', label: '待反映 / 受阻', glyph: '!', color: STATUS_COLOR.pending },
+  { key: 'stale', label: '超48h待核实', glyph: '?', color: '#64748b' },
+  { key: 'reported', label: '已反映', glyph: '○', color: STATUS_COLOR.reported },
+  { key: 'processing', label: '处理中', glyph: '…', color: STATUS_COLOR.processing },
+  { key: 'fixed_ai', label: '照片初审·待实测', glyph: '✓', color: '#0f766e' },
+  { key: 'fixed_verified', label: '实测可通行', glyph: '✓✓', color: '#047857' },
 ];
 
 export function MapLegendAndLocate({
@@ -225,11 +234,11 @@ export function MapLegendAndLocate({
           aria-label="地图状态图例"
         >
           <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[12px] font-medium text-slate-700">
-            {LEGEND_ITEMS.map(({ key, label, glyph }) => (
+            {LEGEND_ITEMS.map(({ key, label, glyph, color }) => (
               <span key={key} className="inline-flex items-center gap-1.5 whitespace-nowrap">
                 <span
-                  className="grid h-4 w-4 place-items-center rounded-full text-[10px] font-bold text-white"
-                  style={{ background: STATUS_COLOR[key] }}
+                  className="grid h-4 w-4 place-items-center rounded-full text-[9px] font-bold text-white"
+                  style={{ background: color }}
                   aria-hidden
                 >
                   {glyph}
@@ -311,26 +320,32 @@ export function ClusterSheet({ items, onClose }: { items: Issue[]; onClose: () =
         </button>
       </div>
       <ul className="max-h-[42vh] divide-y divide-slate-100 overflow-y-auto px-3.5">
-        {items.map((item) => (
-          <li key={item.id}>
-            <Link to={`/issue/${item.id}`} className="flex items-center gap-3 py-3 active:bg-slate-50">
-              <img src={assetUrl(item.photo)} alt={item.title} width={48} height={48} className="h-12 w-12 shrink-0 rounded-lg bg-slate-100 object-cover" loading="lazy" />
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <StatusBadge status={item.status} />
-                  {shouldShowPassPill(item) ? (
-                    <PassabilityPill passStatus={item.passStatus} passAt={item.passAt} passNearby={item.passNearby} compact />
-                  ) : item.aiVerifiedFixed && item.status === 'fixed' ? (
-                    <AiVerifiedBadge compact />
-                  ) : null}
-                  <span className="truncate text-[12px] text-slate-600">{item.category}</span>
+        {items.map((item) => {
+          const freshness = formatFreshnessLine(item);
+          return (
+            <li key={item.id}>
+              <Link to={`/issue/${item.id}`} className="flex items-center gap-3 py-3 active:bg-slate-50">
+                <img src={assetUrl(item.photo)} alt={item.title} width={48} height={48} className="h-12 w-12 shrink-0 rounded-lg bg-slate-100 object-cover" loading="lazy" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <StatusBadge status={item.status} />
+                    {shouldShowPassPill(item) ? (
+                      <PassabilityPill passStatus={item.passStatus} passAt={item.passAt} passNearby={item.passNearby} compact />
+                    ) : item.status === 'fixed' && item.userVerifiedAt ? (
+                      <UserVerifiedBadge profile={item.userVerifiedProfile} compact />
+                    ) : item.aiVerifiedFixed && item.status === 'fixed' ? (
+                      <AiVerifiedBadge compact />
+                    ) : null}
+                    <span className="truncate text-[12px] text-slate-600">{item.category}</span>
+                  </div>
+                  <p className="mt-1 truncate text-[14px] font-semibold text-ink">{item.title}</p>
+                  <p className="mt-0.5 truncate text-[12px] tabular-nums text-slate-600">{freshness.text}</p>
                 </div>
-                <p className="mt-1 truncate text-[14px] font-semibold text-ink">{item.title}</p>
-              </div>
-              <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-            </Link>
-          </li>
-        ))}
+                <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+              </Link>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -347,6 +362,7 @@ export function IssuePreviewCard({
 }) {
   const [busyStatus, setBusyStatus] = useState<'passable' | 'blocked' | null>(null);
   const showPassPill = shouldShowPassPill(issue);
+  const freshness = formatFreshnessLine(issue);
 
   async function trigger(status: 'passable' | 'blocked') {
     if (!onQuickPassability || busyStatus) return;
@@ -375,6 +391,8 @@ export function IssuePreviewCard({
             <StatusBadge status={issue.status} />
             {showPassPill ? (
               <PassabilityPill passStatus={issue.passStatus} passAt={issue.passAt} passNearby={issue.passNearby} compact />
+            ) : issue.status === 'fixed' && issue.userVerifiedAt ? (
+              <UserVerifiedBadge profile={issue.userVerifiedProfile} compact />
             ) : issue.aiVerifiedFixed && issue.status === 'fixed' ? (
               <AiVerifiedBadge compact />
             ) : null}
@@ -383,6 +401,9 @@ export function IssuePreviewCard({
           <p className="mt-0.5 flex items-center gap-1 truncate text-[12px] text-slate-600">
             <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-500" />
             <span className="truncate">{issue.category} · {issue.address || `${issue.lat.toFixed(5)}, ${issue.lng.toFixed(5)}`}</span>
+          </p>
+          <p className={`mt-0.5 truncate text-[12px] font-medium tabular-nums ${freshness.tone === 'stale' ? 'text-amber-800' : freshness.tone === 'verified' ? 'text-emerald-800' : freshness.tone === 'danger' ? 'text-rose-700' : 'text-slate-600'}`}>
+            {freshness.text}
           </p>
         </div>
       </Link>

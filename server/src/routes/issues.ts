@@ -1,12 +1,22 @@
 import { Hono } from 'hono';
 import fs from 'node:fs';
 import path from 'node:path';
+import { getPilotZone, normalizePilotZone, PILOT_ZONES } from '../../../shared/pilot.js';
 import { CATEGORIES, generateReport, type Analysis } from '../ai.js';
 import { db, type IssueRow } from '../db.js';
 import { reverseGeocode } from '../geo.js';
 import { parseManualRegions, pixelate, readImageSize, saveImage, UPLOAD_DIR } from '../image.js';
 import { clientIp, GUEST_DAILY_ISSUES, isValidLatLng, now, parseCoordinate, rateLimit, uid } from '../lib/http.js';
-import { browseIssues, findNearbyDuplicates, ISSUE_SELECT, latestReopenTs, publicIssue, queryActionableIssues } from '../lib/issues.js';
+import {
+  browseIssues,
+  detectPilotZoneForCoord,
+  findNearbyDuplicates,
+  ISSUE_SELECT,
+  latestReopenTs,
+  publicIssue,
+  queryActionableIssues,
+  queryPilotZoneOverview,
+} from '../lib/issues.js';
 import { removeUploadQuietly, runTxWithPhotoCleanup } from '../lib/media.js';
 import { getUser, isAdmin } from '../lib/session.js';
 
@@ -39,8 +49,17 @@ issueRoutes.get('/api/issues/actionable', (c) => {
   const lng = parseCoordinate(c.req.query('lng'));
   const validPos = isValidLatLng(lat, lng);
   const city = c.req.query('city') || undefined;
+  const pilotZone = c.req.query('pilotZone') || undefined;
   const status = c.req.query('status') || '';
-  if (status !== '' && status !== 'pending' && status !== 'reported' && status !== 'processing' && status !== 'fixed' && status !== 'need_confirm') {
+  if (
+    status !== '' &&
+    status !== 'pending' &&
+    status !== 'reported' &&
+    status !== 'processing' &&
+    status !== 'fixed' &&
+    status !== 'need_confirm' &&
+    status !== 'awaiting_verify'
+  ) {
     return c.json({ error: '处理状态无效' }, 400);
   }
   const offset = Number(c.req.query('offset') ?? 0);
@@ -50,11 +69,27 @@ issueRoutes.get('/api/issues/actionable', (c) => {
     lat: validPos ? lat : null,
     lng: validPos ? lng : null,
     city,
+    pilotZone,
     status,
     limit,
     offset,
   });
   return c.json(result);
+});
+
+// ---------- 校园/社区单点闭环试点看板 ----------
+issueRoutes.get('/api/pilots', (c) => {
+  const list = PILOT_ZONES.map((z) => {
+    const ov = queryPilotZoneOverview(z);
+    return { zone: ov.zone, scopeNote: ov.scopeNote, funnel: ov.funnel };
+  });
+  return c.json(list);
+});
+
+issueRoutes.get('/api/pilots/:id', (c) => {
+  const zone = getPilotZone(c.req.param('id'));
+  if (!zone) return c.json({ error: '试点专区不存在' }, 404);
+  return c.json(queryPilotZoneOverview(zone));
 });
 
 // ---------- 问题点 CRUD ----------
@@ -131,6 +166,7 @@ issueRoutes.post('/api/issues', async (c) => {
     return c.json({ error: '草稿照片已失效或已提交，请重新拍照' }, 400);
   }
 
+  const pilotZone = normalizePilotZone(body.pilotZone) || detectPilotZoneForCoord(lat, lng);
   const commitIssue = db.transaction(() => {
     if (user.is_guest) {
       const todayCount = (
@@ -152,9 +188,9 @@ issueRoutes.post('/api/issues', async (c) => {
     }
     db.prepare(
       `INSERT INTO issues (id, user_id, lat, lng, address, city, district, category, severity, title, description,
-        department, channel, report_text, photo, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
-    ).run(id, user.id, lat, lng, geo.address, geo.city, geo.district, category, severity, title, description, a.department, a.channel, reportText, stagedPhoto, t, t);
+        department, channel, report_text, photo, status, pilot_zone, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+    ).run(id, user.id, lat, lng, geo.address, geo.city, geo.district, category, severity, title, description, a.department, a.channel, reportText, stagedPhoto, pilotZone, t, t);
     db.prepare('DELETE FROM report_cache').run();
     return { ok: true as const };
   });
@@ -197,8 +233,14 @@ issueRoutes.get('/api/issues', (c) => {
     origin = { lat, lng };
   }
   const result = browseIssues({
-    city: c.req.query('city'), category: c.req.query('category'), status: c.req.query('status'),
-    keyword: c.req.query('q')?.trim() || '', origin, limit, offset,
+    city: c.req.query('city'),
+    category: c.req.query('category'),
+    status: c.req.query('status'),
+    pilotZone: c.req.query('pilotZone'),
+    keyword: c.req.query('q')?.trim() || '',
+    origin,
+    limit,
+    offset,
   });
   return c.json(paged ? result : result.items);
 });
@@ -211,11 +253,25 @@ issueRoutes.get('/api/issues/:id', (c) => {
     .prepare(
       `SELECT up.id, up.type, up.note, up.photo, up.ai_verdict AS aiVerdict, up.ai_confidence AS aiConfidence,
               up.ai_reason AS aiReason, up.role_label AS roleLabel, up.nearby, up.distance_meters AS distanceMeters,
+              up.verifier_profile AS verifierProfile, up.verify_checks AS verifyChecks,
+              up.ticket_no AS ticketNo, up.channel_used AS channelUsed,
+              up.handler_org AS handlerOrg, up.expected_fix_at AS expectedFixAt,
               up.created_at AS createdAt, COALESCE(NULLIF(up.actor_name, ''), u.nickname) AS nickname
        FROM updates up JOIN users u ON u.id = up.user_id WHERE up.issue_id = ? ORDER BY up.created_at ASC`,
     )
     .all(row.id)
-    .map((u: any) => ({ ...u, nearby: !!u.nearby, photo: u.photo ? `/uploads/${u.photo}` : null }));
+    .map((u: any) => {
+      let checks: string[] = [];
+      if (u.verifyChecks) {
+        try {
+          const arr = JSON.parse(u.verifyChecks);
+          if (Array.isArray(arr)) checks = arr.map((x: unknown) => String(x)).filter(Boolean);
+        } catch {
+          checks = [];
+        }
+      }
+      return { ...u, verifyChecks: checks, nearby: !!u.nearby, photo: u.photo ? `/uploads/${u.photo}` : null };
+    });
   const lastReopenTs = latestReopenTs(row.id);
   const confirmed = user
     ? !!db.prepare('SELECT 1 FROM confirmations WHERE issue_id = ? AND user_id = ?').get(row.id, user.id)

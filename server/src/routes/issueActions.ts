@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { isStructuralHazard, REPORT_CHANNELS } from '../../../shared/passability.js';
 import { db, type IssueRow } from '../db.js';
 import {
   clientIp,
@@ -15,9 +16,31 @@ import {
 } from '../lib/http.js';
 import { hasPriorRecheckReward, latestReopenTs, queryPriorFormalResolution } from '../lib/issues.js';
 import { moderateAndBlurUpdatePhoto, prepareCompareUpdatePhoto, runTxWithPhotoCleanup } from '../lib/media.js';
-import { decideHandleAction, decideRecheckOutcome, normalizeHandlerRole, type AiCompareResult } from '../lib/recheck.js';
+import {
+  decideHandleAction,
+  decideRecheckOutcome,
+  decideWalkthroughVerification,
+  normalizeHandlerRole,
+  type AiCompareResult,
+} from '../lib/recheck.js';
 import { getUser, isAdmin } from '../lib/session.js';
 import { distanceMeters } from '../lib/spatial.js';
+
+function normalizeReportChannel(raw: unknown): string {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if ((REPORT_CHANNELS as readonly string[]).includes(s)) return s;
+  return s.slice(0, 24);
+}
+
+function parseExpectedFixAt(raw: unknown, nowMs: number): number | null {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  if (Number.isFinite(n) && n > nowMs - 86400_000 && n < nowMs + 365 * 86400_000) return Math.round(n);
+  const parsed = Date.parse(String(raw));
+  if (Number.isFinite(parsed) && parsed > nowMs - 86400_000 && parsed < nowMs + 365 * 86400_000) return parsed;
+  return null;
+}
 
 export const issueActionRoutes = new Hono();
 
@@ -39,7 +62,10 @@ issueActionRoutes.post('/api/issues/:id/updates', async (c) => {
   if (!user) return c.json({ error: '请先登录' }, 401);
   const issue = db.prepare('SELECT * FROM issues WHERE id = ? AND hidden = 0').get(c.req.param('id')) as IssueRow | undefined;
   if (!issue) return c.json({ error: '问题点不存在' }, 404);
-  const body = await c.req.parseBody();
+  const ctHeader = c.req.header('content-type') || '';
+  const body: Record<string, any> = ctHeader.includes('application/json')
+    ? await c.req.json().catch(() => ({}))
+    : await c.req.parseBody();
   const type = String(body.type) as 'reported' | 'fixed' | 'recheck';
   if (!['reported', 'fixed', 'recheck'].includes(type)) return c.json({ error: '类型无效' }, 400);
 
@@ -60,12 +86,31 @@ issueActionRoutes.post('/api/issues/:id/updates', async (c) => {
     if (issue.status === 'fixed') {
       return c.json({ error: '该问题点已标为「已整改」，无需再标记已反映' }, 400);
     }
-    if (
-      db
-        .prepare("SELECT 1 FROM updates WHERE issue_id = ? AND user_id = ? AND type = 'reported' AND created_at > ?")
-        .get(issue.id, user.id, reopenTs)
-    ) {
+    const channelUsed = normalizeReportChannel(body.channelUsed);
+    const ticketNo = String(body.ticketNo || '').trim().slice(0, 48);
+    const reportNote = String(body.note || '').trim().slice(0, 200);
+    let receiptRaw: Buffer | null = null;
+    if (body.photo) {
+      try {
+        receiptRaw = await readImage(body.photo);
+      } catch (e) {
+        return c.json({ error: (e as Error).message || '回执图片读取失败' }, 400);
+      }
+    }
+
+    // 同一用户本轮次已标记过反映时，仅允许在补充工单编号/回执截图时更新记录，禁止空点重复刷
+    const alreadyReported = !!db
+      .prepare("SELECT 1 FROM updates WHERE issue_id = ? AND user_id = ? AND type = 'reported' AND created_at > ?")
+      .get(issue.id, user.id, reopenTs);
+    if (alreadyReported && !ticketNo && !channelUsed && !receiptRaw) {
       return c.json({ error: '你已经标记过“已反映”' }, 400);
+    }
+
+    let savedReceipt: string | null = null;
+    if (receiptRaw) {
+      const saved = await moderateAndBlurUpdatePhoto(receiptRaw, { enforceAccept: false });
+      if (!saved.ok) return c.json({ error: saved.error }, saved.status);
+      savedReceipt = saved.photo;
     }
 
     const commitReported = db.transaction(() => {
@@ -73,11 +118,10 @@ issueActionRoutes.post('/api/issues/:id/updates', async (c) => {
       if (!fresh) return { ok: false as const, status: 404 as const, error: '问题点不存在' };
       if (fresh.status === 'fixed') return { ok: false as const, status: 400 as const, error: '该问题点已标为「已整改」，无需再标记已反映' };
       const freshReopenTs = latestReopenTs(fresh.id);
-      if (
-        db
-          .prepare("SELECT 1 FROM updates WHERE issue_id = ? AND user_id = ? AND type = 'reported' AND created_at > ?")
-          .get(fresh.id, user.id, freshReopenTs)
-      ) {
+      const dupReported = !!db
+        .prepare("SELECT 1 FROM updates WHERE issue_id = ? AND user_id = ? AND type = 'reported' AND created_at > ?")
+        .get(fresh.id, user.id, freshReopenTs);
+      if (dupReported && !ticketNo && !channelUsed && !savedReceipt) {
         return { ok: false as const, status: 400 as const, error: '你已经标记过“已反映”' };
       }
       const hasPriorReported = !!db
@@ -94,27 +138,43 @@ issueActionRoutes.post('/api/issues/:id/updates', async (c) => {
       if (!decision.accepted) return { ok: false as const, status: decision.httpStatus, error: decision.error };
 
       const ts = now();
-      db.prepare('INSERT INTO updates (id, issue_id, user_id, type, note, photo, created_at) VALUES (?, ?, ?, ?, ?, NULL, ?)').run(
-        uid(),
-        fresh.id,
-        user.id,
-        decision.storedType,
-        String(body.note || '').slice(0, 200),
+      db.prepare(
+        `INSERT INTO updates (id, issue_id, user_id, type, note, photo, ticket_no, channel_used, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(uid(), fresh.id, user.id, decision.storedType, reportNote, savedReceipt, ticketNo, channelUsed, ts);
+
+      db.prepare(
+        `UPDATE issues
+         SET status = ?,
+             reported_at = COALESCE(reported_at, ?),
+             report_channel_used = CASE WHEN ? <> '' THEN ? ELSE report_channel_used END,
+             report_ticket_no = CASE WHEN ? <> '' THEN ? ELSE report_ticket_no END,
+             report_receipt_photo = CASE WHEN ? <> '' THEN ? ELSE report_receipt_photo END,
+             report_submitted_by = COALESCE(NULLIF(report_submitted_by, ''), ?),
+             updated_at = ?
+         WHERE id = ?`,
+      ).run(
+        decision.nextStatus,
         ts,
+        channelUsed,
+        channelUsed,
+        ticketNo,
+        ticketNo,
+        savedReceipt || '',
+        savedReceipt || '',
+        user.nickname,
+        ts,
+        fresh.id,
       );
-      if (decision.nextStatus !== fresh.status || !fresh.reported_at) {
-        db.prepare('UPDATE issues SET status = ?, reported_at = COALESCE(reported_at, ?), updated_at = ? WHERE id = ?').run(
-          decision.nextStatus,
-          ts,
-          ts,
-          fresh.id,
-        );
-        db.prepare('DELETE FROM report_cache').run();
-      }
-      return { ok: true as const, status: decision.nextStatus, message: decision.message };
+      db.prepare('DELETE FROM report_cache').run();
+      return {
+        ok: true as const,
+        status: decision.nextStatus,
+        message: ticketNo ? `已记录提交回执（单号 ${ticketNo}）` : decision.message,
+      };
     });
 
-    const reportedOutcome = commitReported();
+    const reportedOutcome = await runTxWithPhotoCleanup(savedReceipt, commitReported);
     if (!reportedOutcome.ok) return c.json({ error: reportedOutcome.error }, reportedOutcome.status);
     return c.json({ ok: true, status: reportedOutcome.status, message: reportedOutcome.message });
   }
@@ -232,6 +292,7 @@ issueActionRoutes.post('/api/issues/:id/updates', async (c) => {
     );
 
     if (decision.nextStatus === 'fixed') {
+      const structuralOnlyPhoto = isStructuralHazard(fresh.category) && !fresh.user_verified_at;
       db.prepare(
         `UPDATE issues
          SET status = 'fixed',
@@ -239,13 +300,13 @@ issueActionRoutes.post('/api/issues/:id/updates', async (c) => {
              ai_verify_note = CASE WHEN ? = 1 THEN ? ELSE ai_verify_note END,
              ai_verified_at = CASE WHEN ? = 1 THEN ? ELSE ai_verified_at END,
              resolved_at = ?,
-             pass_status = 'passable',
+             pass_status = ?,
              pass_at = ?,
              pass_user_id = ?,
              pass_by = ?,
              pass_nearby = 0,
              pass_distance = NULL,
-             pass_note = '复查确认已整改可通行',
+             pass_note = ?,
              updated_at = ?
          WHERE id = ?`,
       ).run(
@@ -255,9 +316,11 @@ issueActionRoutes.post('/api/issues/:id/updates', async (c) => {
         decision.markAiVerified ? 1 : 0,
         ts,
         ts,
-        ts,
-        user.id,
-        user.nickname,
+        structuralOnlyPhoto ? '' : 'passable',
+        structuralOnlyPhoto ? null : ts,
+        structuralOnlyPhoto ? '' : user.id,
+        structuralOnlyPhoto ? '' : user.nickname,
+        structuralOnlyPhoto ? 'AI 照片初审障碍已移除，待轮椅/视障使用者实测确认' : '照片初审障碍已清理，欢迎实际使用者实测确认',
         ts,
         fresh.id,
       );
@@ -455,6 +518,8 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
   const ct = c.req.header('content-type') || '';
   let action = '';
   let roleLabelRaw = '';
+  let handlerOrg = '';
+  let expectedFixAtRaw: unknown = null;
   let note = '';
   let rawPhoto: Buffer | null = null;
 
@@ -462,6 +527,8 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
     const body = await c.req.parseBody();
     action = String(body.action || '');
     roleLabelRaw = String(body.roleLabel || '');
+    handlerOrg = String(body.handlerOrg || '').trim().slice(0, 48);
+    expectedFixAtRaw = body.expectedFixAt;
     note = String(body.note || '').trim().slice(0, 200);
     try {
       rawPhoto = await readImage(body.photo);
@@ -472,8 +539,11 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
     const body = await c.req.json().catch(() => ({}));
     action = String(body.action || '');
     roleLabelRaw = String(body.roleLabel || '');
+    handlerOrg = String(body.handlerOrg || '').trim().slice(0, 48);
+    expectedFixAtRaw = body.expectedFixAt;
     note = String(body.note || '').trim().slice(0, 200);
   }
+  const expectedFixAt = parseExpectedFixAt(expectedFixAtRaw, now());
 
   if (!['claim', 'progress', 'resolve', 'reopen'].includes(action)) {
     return c.json({ error: '处理动作无效' }, 400);
@@ -580,31 +650,36 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
       );
 
       if (decision.nextStatus === 'fixed') {
+        // 结构性隐患（坡道/台阶/电梯/盲道破损）不能仅靠照片初审自动宣称「现在可以走了」，需保留给轮椅/视障用户实测验收
+        const structuralOnlyPhoto = isStructuralHazard(fresh.category) && !fresh.user_verified_at;
         db.prepare(
           `UPDATE issues
            SET status = 'fixed',
                handler_user_id = ?,
                handler_name = ?,
                handler_role = ?,
+               handler_org = CASE WHEN ? <> '' THEN ? ELSE handler_org END,
                handler_note = ?,
                handled_at = ?,
                resolved_at = ?,
                ai_verified_fixed = CASE WHEN ? = 1 THEN 1 ELSE ai_verified_fixed END,
                ai_verify_note = CASE WHEN ? = 1 THEN ? ELSE ai_verify_note END,
                ai_verified_at = CASE WHEN ? = 1 THEN ? ELSE ai_verified_at END,
-               pass_status = 'passable',
+               pass_status = ?,
                pass_at = ?,
                pass_user_id = ?,
                pass_by = ?,
                pass_nearby = 0,
                pass_distance = NULL,
-               pass_note = '现场处理完成，现在可以走了',
+               pass_note = ?,
                updated_at = ?
            WHERE id = ?`,
         ).run(
           user.id,
           user.nickname,
           normalizedRole,
+          handlerOrg,
+          handlerOrg,
           finalNote,
           ts,
           ts,
@@ -613,9 +688,11 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
           decision.aiVerifyNote,
           decision.markAiVerified ? 1 : 0,
           ts,
-          ts,
-          user.id,
-          user.nickname,
+          structuralOnlyPhoto ? '' : 'passable',
+          structuralOnlyPhoto ? null : ts,
+          structuralOnlyPhoto ? '' : user.id,
+          structuralOnlyPhoto ? '' : user.nickname,
+          structuralOnlyPhoto ? 'AI 照片初审障碍已移除，待轮椅/视障使用者实测确认' : '照片初审障碍已清理，欢迎实际使用者实测确认',
           ts,
           fresh.id,
         );
@@ -751,9 +828,9 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
     }
 
     db.prepare(
-      `INSERT INTO updates (id, issue_id, user_id, type, note, photo, role_label, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(uid(), fresh.id, user.id, decision.storedType, decision.note, savedPhoto, decision.roleLabel, ts);
+      `INSERT INTO updates (id, issue_id, user_id, type, note, photo, role_label, handler_org, expected_fix_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(uid(), fresh.id, user.id, decision.storedType, decision.note, savedPhoto, decision.roleLabel, handlerOrg, expectedFixAt, ts);
 
     if (action === 'reopen') {
       db.prepare(
@@ -762,13 +839,25 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
              ai_verified_fixed = 0,
              ai_verify_note = '',
              ai_verified_at = NULL,
+             user_verified_at = NULL,
+             user_verified_by = '',
+             user_verified_profile = '',
+             user_verified_checks = '',
+             user_verified_note = '',
+             user_verified_nearby = 0,
              reported_at = NULL,
+             report_channel_used = '',
+             report_ticket_no = '',
+             report_receipt_photo = '',
+             report_submitted_by = '',
              resolved_at = NULL,
              handler_user_id = '',
              handler_name = '',
              handler_role = '',
+             handler_org = '',
              handler_note = '',
              handled_at = NULL,
+             expected_fix_at = NULL,
              pass_status = 'blocked',
              pass_at = ?,
              pass_user_id = ?,
@@ -786,11 +875,13 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
              handler_user_id = ?,
              handler_name = ?,
              handler_role = ?,
+             handler_org = CASE WHEN ? <> '' THEN ? ELSE handler_org END,
+             expected_fix_at = COALESCE(?, expected_fix_at),
              handler_note = ?,
              handled_at = ?,
              updated_at = ?
          WHERE id = ?`,
-      ).run(decision.nextStatus, user.id, user.nickname, decision.roleLabel, decision.note, ts, ts, fresh.id);
+      ).run(decision.nextStatus, user.id, user.nickname, decision.roleLabel, handlerOrg, handlerOrg, expectedFixAt, decision.note, ts, ts, fresh.id);
     } else {
       db.prepare('UPDATE issues SET status = ?, updated_at = ? WHERE id = ?').run(decision.nextStatus, ts, fresh.id);
     }
@@ -801,6 +892,7 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
       message: decision.message,
       handlerName: action === 'reopen' ? '' : decision.updateHandler ? user.nickname : fresh.handler_name || '',
       handlerRole: action === 'reopen' ? '' : decision.updateHandler ? decision.roleLabel : fresh.handler_role || '',
+      handlerOrg: action === 'reopen' ? '' : handlerOrg || fresh.handler_org || '',
     };
   });
 
@@ -814,6 +906,200 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
     status: actionRes.nextStatus,
     handlerName: actionRes.handlerName,
     handlerRole: actionRes.handlerRole,
+    handlerOrg: actionRes.handlerOrg,
     message: actionRes.message,
   });
+});
+
+// ---------- 实际使用者实地走通验收（轮椅 / 视障 / 婴儿车 / 助行器） ----------
+issueActionRoutes.post('/api/issues/:id/verify-walkthrough', async (c) => {
+  const user = getUser(c);
+  if (!user) return c.json({ error: '请先登录' }, 401);
+  if (user.is_guest && !isAdmin(c)) {
+    return c.json({ error: '实测可通行验收涉及出行安全，请先升级为正式账号后再提交' }, 403);
+  }
+  if (!rateLimit(`walkthrough:${user.id}`, 20, 3600_000)) {
+    return c.json({ error: '操作过于频繁，请稍后再试' }, 429);
+  }
+  const issue = db.prepare('SELECT * FROM issues WHERE id = ? AND hidden = 0').get(c.req.param('id')) as IssueRow | undefined;
+  if (!issue) return c.json({ error: '问题点不存在' }, 404);
+
+  const ct = c.req.header('content-type') || '';
+  let profileRaw: unknown = '';
+  let passed = true;
+  let checksRaw: unknown = [];
+  let note = '';
+  let rawLat: number | null = null;
+  let rawLng: number | null = null;
+  let rawPhoto: Buffer | null = null;
+
+  if (ct.includes('multipart/form-data')) {
+    const body = await c.req.parseBody();
+    profileRaw = body.profile;
+    passed = String(body.passed) !== 'false' && String(body.passed) !== '0';
+    if (typeof body.checks === 'string' && body.checks.trim()) {
+      try {
+        checksRaw = JSON.parse(body.checks);
+      } catch {
+        checksRaw = body.checks.split(',').map((s) => s.trim());
+      }
+    }
+    note = String(body.note || '').trim().slice(0, 200);
+    rawLat = parseCoordinate(body.lat);
+    rawLng = parseCoordinate(body.lng);
+    try {
+      rawPhoto = await readImage(body.photo);
+    } catch (e) {
+      return c.json({ error: (e as Error).message || '图片读取失败' }, 400);
+    }
+  } else {
+    const body = await c.req.json().catch(() => ({}));
+    profileRaw = body.profile;
+    passed = body.passed !== false;
+    checksRaw = body.checks;
+    note = String(body.note || '').trim().slice(0, 200);
+    rawLat = parseCoordinate(body.lat);
+    rawLng = parseCoordinate(body.lng);
+  }
+
+  const adminActor = user.role === 'admin' || isAdmin(c);
+  const preDecision = decideWalkthroughVerification({
+    profile: profileRaw,
+    passed,
+    checks: checksRaw,
+    note,
+    isGuest: !!user.is_guest,
+    isAdmin: adminActor,
+    hasHandler: !!issue.handler_name || !!issue.handler_org,
+    isFirstWalkthroughByUser: true,
+  });
+  if (!preDecision.accepted) return c.json({ error: preDecision.error }, preDecision.httpStatus);
+
+  let savedPhoto: string | null = null;
+  if (rawPhoto) {
+    const saved = await moderateAndBlurUpdatePhoto(rawPhoto);
+    if (!saved.ok) return c.json({ error: saved.error }, saved.status);
+    savedPhoto = saved.photo;
+  }
+
+  const commitWalkthrough = db.transaction(() => {
+    const fresh = db.prepare('SELECT * FROM issues WHERE id = ? AND hidden = 0').get(issue.id) as IssueRow | undefined;
+    if (!fresh) return { ok: false as const, status: 404 as const, error: '问题点不存在' };
+    const ts = now();
+    const alreadyVerifiedByMe = !!db
+      .prepare("SELECT 1 FROM updates WHERE issue_id = ? AND user_id = ? AND type = 'user_verified'")
+      .get(fresh.id, user.id);
+
+    const decision = decideWalkthroughVerification({
+      profile: profileRaw,
+      passed,
+      checks: checksRaw,
+      note,
+      isGuest: !!user.is_guest,
+      isAdmin: adminActor,
+      hasHandler: !!fresh.handler_name || !!fresh.handler_org,
+      isFirstWalkthroughByUser: !alreadyVerifiedByMe,
+    });
+    if (!decision.accepted) return { ok: false as const, status: decision.httpStatus, error: decision.error };
+
+    let nearby = 0;
+    let distRounded: number | null = null;
+    if (isValidLatLng(rawLat, rawLng)) {
+      const d = distanceMeters({ lat: rawLat, lng: rawLng }, { lat: fresh.lat, lng: fresh.lng });
+      if (d <= 500) {
+        nearby = 1;
+        distRounded = Math.max(10, Math.round(d / 10) * 10);
+      }
+    }
+
+    const checksJson = JSON.stringify(decision.checks);
+    db.prepare(
+      `INSERT INTO updates (id, issue_id, user_id, type, note, photo, nearby, distance_meters, verifier_profile, verify_checks, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(uid(), fresh.id, user.id, decision.storedType, decision.note, savedPhoto, nearby, distRounded, decision.profile, checksJson, ts);
+
+    if (decision.applyVerifiedStamp) {
+      db.prepare(
+        `UPDATE issues
+         SET status = 'fixed',
+             resolved_at = COALESCE(resolved_at, ?),
+             user_verified_at = ?,
+             user_verified_by = ?,
+             user_verified_profile = ?,
+             user_verified_checks = ?,
+             user_verified_note = ?,
+             user_verified_nearby = ?,
+             pass_status = 'passable',
+             pass_at = ?,
+             pass_user_id = ?,
+             pass_by = ?,
+             pass_nearby = ?,
+             pass_distance = ?,
+             pass_note = ?,
+             updated_at = ?
+         WHERE id = ?`,
+      ).run(
+        ts,
+        ts,
+        user.nickname,
+        decision.profile,
+        checksJson,
+        decision.note,
+        nearby,
+        ts,
+        user.id,
+        user.nickname,
+        nearby,
+        distRounded,
+        decision.note.slice(0, 100),
+        ts,
+        fresh.id,
+      );
+    } else {
+      db.prepare(
+        `UPDATE issues
+         SET status = ?,
+             ai_verified_fixed = 0,
+             ai_verify_note = '',
+             ai_verified_at = NULL,
+             resolved_at = NULL,
+             user_verified_at = NULL,
+             user_verified_by = '',
+             user_verified_profile = '',
+             user_verified_checks = '',
+             user_verified_note = '',
+             user_verified_nearby = 0,
+             pass_status = 'blocked',
+             pass_at = ?,
+             pass_user_id = ?,
+             pass_by = ?,
+             pass_nearby = ?,
+             pass_distance = ?,
+             pass_note = ?,
+             updated_at = ?
+         WHERE id = ?`,
+      ).run(
+        decision.nextStatus,
+        ts,
+        user.id,
+        user.nickname,
+        nearby,
+        distRounded,
+        decision.note.slice(0, 100),
+        ts,
+        fresh.id,
+      );
+    }
+    db.prepare('DELETE FROM report_cache').run();
+    return {
+      ok: true as const,
+      status: decision.nextStatus,
+      passed: decision.passed,
+      message: decision.message,
+    };
+  });
+
+  const outcome = await runTxWithPhotoCleanup(savedPhoto, commitWalkthrough);
+  if (!outcome.ok) return c.json({ error: outcome.error }, outcome.status);
+  return c.json({ ok: true, status: outcome.status, passed: outcome.passed, message: outcome.message });
 });

@@ -1,24 +1,29 @@
 import {
   AlertCircle,
+  BadgeCheck,
+  Building2,
   Camera,
   CheckCircle2,
   ChevronRight,
   ClipboardCheck,
+  Footprints,
   Loader2,
-  ShieldCheck,
+  ReceiptText,
   UserCheck,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   assetUrl,
+  formatFreshnessLine,
   HANDLER_ROLES,
   shouldShowPassPill,
   timeAgo,
+  verifierProfileLabel,
   type ActionableIssue,
   type HandlerRole,
 } from '../../lib/api';
 import { formatDistance } from '../../lib/geo';
-import { AiVerifiedBadge, PassabilityPill, StatusBadge } from '../IssueCard';
+import { AiVerifiedBadge, PassabilityPill, StatusBadge, UserVerifiedBadge } from '../IssueCard';
 
 const QUICK_CLAIM_NOTES = [
   '已顺手将占道单车挪至停车区',
@@ -57,12 +62,16 @@ export default function TaskCard({
   const showPassPill = shouldShowPassPill(item);
   const isProgress = item.status === 'processing';
   const isStructuralHazard = item.severity >= 3 || /坡道|台阶|电梯|塌陷|破损|坑洼/.test(`${item.category}${item.title}`);
+  const freshness = formatFreshnessLine(item);
+  const awaitingWalkthrough = item.status === 'fixed' && !item.userVerifiedAt;
 
   const metaParts: string[] = [];
   if (item.distanceMeters !== null) metaParts.push(formatDistance(item.distanceMeters));
+  if ((item.recurrenceCount ?? 0) >= 2) metaParts.push(`反复受阻 ${item.recurrenceCount} 次`);
   if (item.status !== 'fixed' && item.daysSinceReported !== null) {
     metaParts.push(item.daysSinceReported >= 1 ? `已反映 ${item.daysSinceReported} 天` : '今日已反映');
-    if (!showPassPill) metaParts.push('待回看');
+    if (item.slaStatus === 'overdue_accept') metaParts.push('超期未受理');
+    else if (!showPassPill) metaParts.push('待回看');
   } else {
     if (item.status !== 'fixed' && !showPassPill) metaParts.push('待路人确认');
     metaParts.push(timeAgo(item.createdAt));
@@ -87,6 +96,8 @@ export default function TaskCard({
             <StatusBadge status={item.status} />
             {showPassPill ? (
               <PassabilityPill passStatus={item.passStatus} passAt={item.passAt} passNearby={item.passNearby} compact />
+            ) : item.status === 'fixed' && item.userVerifiedAt ? (
+              <UserVerifiedBadge profile={item.userVerifiedProfile} compact />
             ) : item.aiVerifiedFixed && item.status === 'fixed' ? (
               <AiVerifiedBadge compact />
             ) : null}
@@ -97,19 +108,33 @@ export default function TaskCard({
           </Link>
 
           <p className="mt-1 truncate text-[12px] text-slate-600">{item.address || item.city || '查看位置详情'}</p>
+          <p className="mt-0.5 truncate text-[12px] tabular-nums text-slate-600">{freshness.text}</p>
           <p className="mt-0.5 truncate text-[12px] tabular-nums text-slate-600">{metaParts.join(' · ')}</p>
         </div>
       </div>
 
-      {/* 若已有人认领处理，展示处理人摘要 */}
-      {item.handlerName && (
-        <div className="mt-2.5 flex items-start gap-2 border-t border-slate-100 pt-2.5 text-[12.5px] text-slate-700">
-          <UserCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
-          <div className="min-w-0 flex-1">
-            <span className="font-semibold text-ink">{item.handlerName}</span>
-            {item.handlerRole && <span className="ml-1 text-brand">（{item.handlerRole}）</span>}
-            {item.handlerNote && <span className="ml-1 text-slate-600">· {item.handlerNote}</span>}
-          </div>
+      {/* 若已登记工单或有人认领处理，展示责任摘要 */}
+      {(item.handlerName || item.handlerOrg || item.reportTicketNo) && (
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-2.5 text-[12.5px] text-slate-700">
+          {item.reportTicketNo && (
+            <span className="inline-flex items-center gap-1 tabular-nums">
+              <ReceiptText className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+              工单 {item.reportTicketNo}
+            </span>
+          )}
+          {item.handlerOrg && (
+            <span className="inline-flex items-center gap-1 font-medium text-ink">
+              <Building2 className="h-3.5 w-3.5 shrink-0 text-brand" />
+              {item.handlerOrg}
+            </span>
+          )}
+          {item.handlerName && (
+            <span className="inline-flex min-w-0 items-center gap-1">
+              <UserCheck className="h-3.5 w-3.5 shrink-0 text-brand" />
+              <span className="font-semibold text-ink">{item.handlerName}</span>
+              {item.handlerRole && <span className="text-brand">（{item.handlerRole}）</span>}
+            </span>
+          )}
         </div>
       )}
 
@@ -172,7 +197,7 @@ export default function TaskCard({
               className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
             >
               <Camera className="h-3.5 w-3.5 text-slate-500" />
-              拍照验真办结
+              上传整改照初审
               <ChevronRight className="h-4 w-4 text-slate-400" />
             </Link>
           </div>
@@ -232,14 +257,27 @@ export default function TaskCard({
             </div>
           )}
         </>
+      ) : awaitingWalkthrough ? (
+        <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[12.5px]">
+          <span className="min-w-0 flex-1 truncate font-medium text-teal-800">
+            仅照片初审通过 · 缺轮椅/视障实测
+          </span>
+          <Link
+            to={`/issue/${item.id}?action=walkthrough#walkthrough`}
+            className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl bg-teal-700 px-3 text-[12.5px] font-semibold text-white active:bg-teal-800"
+          >
+            <Footprints className="h-3.5 w-3.5" />
+            去实测验收 (+25)
+          </Link>
+        </div>
       ) : (
         <div className="mt-2.5 flex items-center justify-between border-t border-slate-100 pt-2.5 text-[12.5px]">
-          <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
-            <ShieldCheck className="h-4 w-4" />
-            {item.resolvedAt ? `${timeAgo(item.resolvedAt)}完成整改` : '已整改恢复通行'}
+          <span className="inline-flex items-center gap-1 font-medium text-emerald-800">
+            <BadgeCheck className="h-4 w-4 text-emerald-700" />
+            {verifierProfileLabel(item.userVerifiedProfile)}实测确认可通行
           </span>
           <Link to={`/issue/${item.id}`} className="inline-flex min-h-10 items-center gap-0.5 font-semibold text-brand">
-            查看对比与时间线
+            查看证据链
             <ChevronRight className="h-4 w-4" />
           </Link>
         </div>

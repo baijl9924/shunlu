@@ -1,5 +1,7 @@
 import type { IssueStatus } from '../../lib/api';
 
+export type PinStyleKey = IssueStatus | 'stale' | 'fixed_verified' | 'fixed_ai_only';
+
 // 模块级 SVG Data-URI 缓存，避免地图平移/缩放触发聚合更新时重复编码 SVG
 const svgCache = new Map<string, string>();
 
@@ -12,11 +14,15 @@ function cached(key: string, build: () => string): string {
   return hit;
 }
 
-/** 颜色 + 图形双编码图钉：色觉障碍用户也能仅凭内部符号区分状态 */
-function statusGlyph(status?: IssueStatus): string {
+/** 颜色 + 图形双编码图钉：色觉障碍用户也能仅凭内部符号区分状态与时效 */
+function statusGlyph(status?: PinStyleKey): string {
   if (status === 'pending') {
     // 感叹号：待反映 / 仍受阻
     return '<rect x="16.5" y="10.5" width="3" height="8.5" rx="1.5" fill="#fff"/><circle cx="18" cy="22.5" r="1.8" fill="#fff"/>';
+  }
+  if (status === 'stale') {
+    // 问号：动态临时占道超过 48 小时未复核，可能已变化
+    return '<path d="M14.8 14.2a3.3 3.3 0 0 1 6.4 1c0 1.9-2.2 2.4-2.8 3.6-.2.4-.3.8-.3 1.2" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="18" cy="23.2" r="1.5" fill="#fff"/>';
   }
   if (status === 'reported') {
     // 钟表指针：已反映等待处理
@@ -26,14 +32,22 @@ function statusGlyph(status?: IssueStatus): string {
     // 三圆点：处理中
     return '<circle cx="12.8" cy="17.5" r="1.9" fill="#fff"/><circle cx="18" cy="17.5" r="1.9" fill="#fff"/><circle cx="23.2" cy="17.5" r="1.9" fill="#fff"/>';
   }
+  if (status === 'fixed_verified') {
+    // 双勾：已由实际使用者实地走通确认可通行
+    return '<path d="M11 18l2.8 2.8L19.5 14.8" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M16.5 18l2.8 2.8L25 14.8" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>';
+  }
+  if (status === 'fixed_ai_only') {
+    // 虚线圆 + 单勾：仅 AI 照片初审，待实测验收
+    return '<circle cx="18" cy="17.5" r="7" fill="none" stroke="#fff" stroke-width="1.4" stroke-dasharray="2.6 2.2"/><path d="M14.2 17.8l2.6 2.6L22 15.2" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>';
+  }
   if (status === 'fixed') {
-    // 对勾：已整改
+    // 单勾：已整改
     return '<path d="M13 17.8l3.4 3.4L23.5 14" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
   }
   return '<circle cx="18" cy="17.5" r="5.5" fill="#fff"/>';
 }
 
-export function pinSvg(color: string, status?: IssueStatus): string {
+export function pinSvg(color: string, status?: PinStyleKey): string {
   return cached(`pin:${color}:${status || 'plain'}`, () =>
     `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="46" viewBox="0 0 36 46"><path d="M18 45s15-15.6 15-27A15 15 0 0 0 3 18c0 11.4 15 27 15 27z" fill="${color}" stroke="#fff" stroke-width="3"/>${statusGlyph(status)}</svg>`,
   );

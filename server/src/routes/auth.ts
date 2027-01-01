@@ -175,6 +175,7 @@ authRoutes.get('/api/me', (c) => {
         (SELECT COUNT(*) FROM confirmations c JOIN issues i ON i.id = c.issue_id WHERE i.user_id = u.id AND i.hidden = 0) AS confirmed,
         (SELECT COUNT(*) FROM confirmations c JOIN issues i ON i.id = c.issue_id WHERE c.user_id = u.id AND i.hidden = 0) AS helped,
         (SELECT COUNT(*) FROM updates up JOIN issues i ON i.id = up.issue_id WHERE up.user_id = u.id AND up.type IN ('fixed','recheck','fixed_claim') AND i.hidden = 0) AS rechecks,
+        (SELECT COUNT(DISTINCT up.issue_id) FROM updates up JOIN issues i ON i.id = up.issue_id WHERE up.user_id = u.id AND up.type = 'user_verified' AND i.hidden = 0) AS walkthroughs,
         (SELECT COUNT(*) FROM issues i WHERE i.hidden = 0 AND (
           i.handler_user_id = u.id OR EXISTS (
             SELECT 1 FROM updates up

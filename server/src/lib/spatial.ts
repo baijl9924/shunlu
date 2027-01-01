@@ -1,5 +1,6 @@
 import {
   buildRouteSummary, classifyObstacleForProfile, compareAlongRoute, isFreshRoutePass, isTrustedPassableForRoute,
+  shouldIncludeFixedOnRoute,
   type LatLng, type MobilityProfile, type RouteAccessibilityReport, type RouteCandidateIssue,
   type RouteObstacle, type WalkingRoute,
 } from '../../../shared/route.js';
@@ -269,7 +270,7 @@ export function analyzeRouteAccessibility(
 ): RouteAccessibilityReport {
   const rawObstacles: RouteObstacle[] = [];
   for (const item of candidates) {
-    if (item.status === 'fixed' && !(item.passStatus === 'blocked' && isFreshRoutePass(item, nowMs))) continue;
+    if (!shouldIncludeFixedOnRoute(item, nowMs)) continue;
     const { offsetMeters, alongMeters } = projectPointToRoute(item, route.polyline);
     if (offsetMeters <= bufferMeters) {
       const { priority, focusReason } = classifyObstacleForProfile(item, profile);

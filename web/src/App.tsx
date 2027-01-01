@@ -17,6 +17,7 @@ const Me = lazy(() => import('./pages/Me'));
 const Rank = lazy(() => import('./pages/Rank'));
 const Report = lazy(() => import('./pages/Report'));
 const Tasks = lazy(() => import('./pages/Tasks'));
+const Pilot = lazy(() => import('./pages/Pilot'));
 const Admin = lazy(() => import('./pages/Admin'));
 const Landing = lazy(() => import('./pages/Landing'));
 
@@ -39,7 +40,12 @@ export default function App() {
     loc.pathname.startsWith('/download') ||
     (!appHost && (loc.pathname === '/' || loc.pathname === '/index.html'));
   const isFullPage = isAdmin || isSite;
-  const showNav = !isFullPage && !loc.pathname.startsWith('/capture') && !loc.pathname.startsWith('/issue') && !loc.pathname.startsWith('/rank');
+  const showNav =
+    !isFullPage &&
+    !loc.pathname.startsWith('/capture') &&
+    !loc.pathname.startsWith('/issue') &&
+    !loc.pathname.startsWith('/rank') &&
+    !loc.pathname.startsWith('/pilot');
 
   const ref = useRef({ path: loc.pathname, nav, toast, lastBack: 0 });
   ref.current.path = loc.pathname;
@@ -116,6 +122,7 @@ export default function App() {
               <Route path="/rank" element={<Rank />} />
               <Route path="/report" element={<Report />} />
               <Route path="/tasks" element={<Tasks />} />
+              <Route path="/pilot" element={<Pilot />} />
               <Route path="/admin" element={<Admin />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

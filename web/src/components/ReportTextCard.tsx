@@ -1,12 +1,64 @@
-import { Check, Copy, ExternalLink, FileText, Phone, UserPen } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  Camera,
+  Check,
+  Copy,
+  ExternalLink,
+  FileText,
+  Phone,
+  ReceiptText,
+  UserPen,
+  X,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { assetUrl, REPORT_CHANNELS, timeAgo, type IssueDetail } from '../lib/api';
+import { compressImage } from '../lib/image';
 import { useApp } from '../lib/store';
 
-/** 反映文本卡片：用本机「举报资料卡」替换占位符，个人信息不上传；默认折叠资料表单降低首屏干扰 */
+export type ReportReceiptPayload = {
+  channelUsed: string;
+  ticketNo: string;
+  note: string;
+  photo?: Blob;
+};
+
+type IssueTrackInfo = Pick<
+  IssueDetail,
+  | 'title'
+  | 'address'
+  | 'category'
+  | 'createdAt'
+  | 'reportedAt'
+  | 'reportChannelUsed'
+  | 'reportTicketNo'
+  | 'reportReceiptPhoto'
+  | 'reportSubmittedBy'
+  | 'handlerOrg'
+  | 'slaStatus'
+  | 'overdueDays'
+  | 'status'
+>;
+
+function buildFollowupText(issue: IssueTrackInfo, channel: string, name: string, phone: string): string {
+  const submitDate = issue.reportedAt
+    ? new Date(issue.reportedAt).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })
+    : '近期';
+  const elapsedDays = issue.reportedAt ? Math.max(1, Math.floor((Date.now() - issue.reportedAt) / 86400_000)) : 1;
+  const ch = issue.reportChannelUsed || `${channel} 热线`;
+  const ticketPart = issue.reportTicketNo ? `（工单编号：${issue.reportTicketNo}）` : '';
+  const contactName = name || '【姓名】';
+  const contactPhone = phone || '【电话】';
+  return `您好，我于${submitDate}通过${ch}${ticketPart}反映「${issue.address || '该处'}」存在的无障碍隐患（${issue.category}：${issue.title}）。截至目前已过去约 ${elapsedDays} 天，问题仍影响轮椅和视障人士安全通行，恳请核查当前具体受理责任单位、整改方案及预计办结时间，并及时回复进展。反映人：${contactName}，联系电话：${contactPhone}。`;
+}
+
+/** 反映文本与受理追踪台账卡片：写好文书 -> 登记渠道/工单回执 -> 超期一键催办 */
 export default function ReportTextCard({
   text,
   channel,
+  issue,
   onReported,
+  onSubmitReceipt,
+  onPreviewPhoto,
   reported,
   fixed = false,
   busy = false,
@@ -14,7 +66,10 @@ export default function ReportTextCard({
 }: {
   text: string;
   channel: string;
+  issue?: IssueTrackInfo;
   onReported?: () => void;
+  onSubmitReceipt?: (payload: ReportReceiptPayload) => Promise<boolean>;
+  onPreviewPhoto?: (src: string, caption?: string) => void;
   reported?: boolean;
   fixed?: boolean;
   busy?: boolean;
@@ -22,22 +77,47 @@ export default function ReportTextCard({
 }) {
   const { profile, saveProfile, toast } = useApp();
   const [editing, setEditing] = useState(false);
+  const [scriptMode, setScriptMode] = useState<'initial' | 'followup'>('initial');
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  const [channelUsed, setChannelUsed] = useState<string>(
+    issue?.reportChannelUsed || (channel === '12315' ? '12315 平台' : '12345 热线/小程序'),
+  );
+  const [ticketNo, setTicketNo] = useState(issue?.reportTicketNo || '');
+  const [receiptNote, setReceiptNote] = useState('');
+  const [receiptPhoto, setReceiptPhoto] = useState<Blob | null>(null);
+  const [receiptPreview, setReceiptPreview] = useState('');
   const [name, setName] = useState(profile.name);
   const [phone, setPhone] = useState(profile.phone);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setName(profile.name);
     setPhone(profile.phone);
   }, [profile.name, profile.phone]);
 
-  const filled = text.replaceAll('【姓名】', profile.name || '【姓名】').replaceAll('【电话】', profile.phone || '【电话】');
+  useEffect(() => {
+    if (issue?.reportChannelUsed) setChannelUsed(issue.reportChannelUsed);
+    if (issue?.reportTicketNo) setTicketNo(issue.reportTicketNo);
+  }, [issue?.reportChannelUsed, issue?.reportTicketNo]);
+
+  const initialFilled = text
+    .replaceAll('【姓名】', profile.name || '【姓名】')
+    .replaceAll('【电话】', profile.phone || '【电话】');
+  const canFollowup = !!issue?.reportedAt && !fixed;
+  const displayScript =
+    scriptMode === 'followup' && issue && canFollowup
+      ? buildFollowupText(issue, channel, profile.name, profile.phone)
+      : initialFilled;
+
+  const hasLedger = !!(issue?.reportedAt || issue?.reportTicketNo || issue?.reportChannelUsed);
+  const overdueAccept = issue?.slaStatus === 'overdue_accept';
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(filled);
+      await navigator.clipboard.writeText(displayScript);
     } catch {
       const ta = document.createElement('textarea');
-      ta.value = filled;
+      ta.value = displayScript;
       document.body.appendChild(ta);
       ta.select();
       const copied = document.execCommand('copy');
@@ -47,7 +127,32 @@ export default function ReportTextCard({
         return;
       }
     }
-    toast(`已复制，可粘贴到 ${channel} 平台或念给接线员`);
+    toast(
+      scriptMode === 'followup'
+        ? '已复制二次催办文本，可发给 12345 / 责任单位跟进'
+        : `已复制，可粘贴到 ${channel} 平台或念给接线员`,
+    );
+  }
+
+  async function handleReceiptSubmit() {
+    if (onSubmitReceipt) {
+      const ok = await onSubmitReceipt({
+        channelUsed: channelUsed.trim(),
+        ticketNo: ticketNo.trim(),
+        note: receiptNote.trim(),
+        photo: receiptPhoto || undefined,
+      });
+      if (ok) {
+        setReceiptOpen(false);
+        setReceiptNote('');
+        if (receiptPreview) URL.revokeObjectURL(receiptPreview);
+        setReceiptPhoto(null);
+        setReceiptPreview('');
+      }
+    } else {
+      onReported?.();
+      setReceiptOpen(false);
+    }
   }
 
   return (
@@ -55,7 +160,7 @@ export default function ReportTextCard({
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-1.5 text-[15px] font-bold text-ink">
           <FileText className="h-4 w-4 text-brand" />
-          {channel} 反映文本
+          {channel} 反映与工单追踪
         </h2>
         <button
           type="button"
@@ -67,6 +172,47 @@ export default function ReportTextCard({
           {editing ? '收起资料' : profile.name ? '修改联系人' : '填入姓名电话'}
         </button>
       </div>
+
+      {/* 反映受理台账：回答「是否真提交了、谁受理、有没有超期」 */}
+      {!previewMode && hasLedger && issue && (
+        <div
+          className={`mt-3 rounded-xl border p-3 text-[12.5px] ${
+            overdueAccept
+              ? 'border-amber-300 bg-amber-50/80 text-amber-950'
+              : 'border-slate-200 bg-surface text-slate-700'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+              <ReceiptText className="h-4 w-4 text-amber-700" />
+              反映受理台账
+            </span>
+            {overdueAccept ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white px-2 py-0.5 text-[12px] font-semibold text-amber-900">
+                <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
+                已超 {issue.overdueDays || 3} 天未受理
+              </span>
+            ) : issue.reportedAt ? (
+              <span className="tabular-nums text-[12px] text-slate-600">{timeAgo(issue.reportedAt)}提交</span>
+            ) : null}
+          </div>
+          <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[12.5px] tabular-nums">
+            <span>渠道：{issue.reportChannelUsed || `${channel} 平台`}</span>
+            <span>工单号：{issue.reportTicketNo || '暂未填写'}</span>
+            {issue.reportSubmittedBy && <span>提交人：{issue.reportSubmittedBy}</span>}
+          </div>
+          {issue.reportReceiptPhoto && (
+            <button
+              type="button"
+              onClick={() => onPreviewPhoto?.(assetUrl(issue.reportReceiptPhoto!), '工单受理回执截图')}
+              className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[12px] font-semibold text-brand"
+            >
+              <Camera className="h-3.5 w-3.5" />
+              查看工单回执截图
+            </button>
+          )}
+        </div>
+      )}
 
       {editing && (
         <div className="mt-3 space-y-2.5 border-y border-slate-100 py-3">
@@ -102,8 +248,31 @@ export default function ReportTextCard({
         </div>
       )}
 
+      {canFollowup && (
+        <div className="mt-3 grid grid-cols-2 rounded-xl bg-slate-100 p-0.5 text-[12.5px] font-semibold" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scriptMode === 'initial'}
+            onClick={() => setScriptMode('initial')}
+            className={`min-h-9 rounded-lg transition ${scriptMode === 'initial' ? 'bg-white text-brand shadow-xs' : 'text-slate-600'}`}
+          >
+            首次反映文本
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scriptMode === 'followup'}
+            onClick={() => setScriptMode('followup')}
+            className={`min-h-9 rounded-lg transition ${scriptMode === 'followup' ? 'bg-white text-amber-800 shadow-xs' : 'text-slate-600'}`}
+          >
+            二次催办文本
+          </button>
+        </div>
+      )}
+
       <p className="mt-3 whitespace-pre-wrap rounded-xl border border-slate-200/80 bg-surface p-3.5 text-[14px] leading-relaxed text-ink">
-        {filled}
+        {displayScript}
       </p>
 
       <div className="mt-3 grid grid-cols-2 gap-2.5 text-[14px]">
@@ -113,7 +282,7 @@ export default function ReportTextCard({
           className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-brand font-semibold text-white active:bg-brand-dark"
         >
           <Copy className="h-4 w-4" />
-          复制文本
+          {scriptMode === 'followup' ? '复制催办文本' : '复制文本'}
         </button>
         {channel === '12315' ? (
           <a
@@ -137,27 +306,131 @@ export default function ReportTextCard({
       </div>
 
       <p className="mt-2.5 text-[12.5px] leading-relaxed text-slate-600">
-        也可在微信搜索「{channel === '12315' ? '全国12315平台' : '12345'}」小程序提交，或通过最高检「益心为公」小程序提交公益诉讼线索。
+        也可在微信搜索「{channel === '12315' ? '全国12315平台' : '12345'}」小程序提交，或联系校园后勤/社区网格并在此登记回执工单。
       </p>
 
       {previewMode ? (
         <p className="mt-3 rounded-xl border border-brand/20 bg-brand-soft px-3 py-2 text-center text-[12.5px] font-medium text-brand">
           示例图试玩预览：已完整走通 AI 识别、打码与文书生成，不会写入公共地图
         </p>
-      ) : (
+      ) : fixed ? (
+        <div className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-slate-100 text-[13.5px] font-semibold text-slate-600">
+          <Check className="h-4 w-4" />
+          该问题已整改完成，无需再反映
+        </div>
+      ) : reported && !receiptOpen ? (
+        <div className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-slate-100 text-[13.5px] font-semibold text-slate-600">
+          <Check className="h-4 w-4" />
+          你已登记反映回执（可切换上方「二次催办文本」跟进）
+        </div>
+      ) : !receiptOpen ? (
         <button
           type="button"
-          onClick={onReported}
-          disabled={busy || reported || fixed}
+          disabled={busy}
+          onClick={() => setReceiptOpen(true)}
           className={`mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl text-[14px] font-semibold transition ${
-            busy || reported || fixed
-              ? 'bg-slate-100 text-slate-600'
-              : 'bg-amber-700 text-white active:bg-amber-800'
+            busy ? 'bg-slate-200 text-slate-500' : 'bg-amber-700 text-white active:bg-amber-800'
           }`}
         >
-          {(reported || fixed) && <Check className="h-4 w-4" />}
-          {fixed ? '该问题已整改完成，无需再反映' : reported ? '已标记为「已反映」' : '我已向相关部门反映（积分 +5）'}
+          <ReceiptText className="h-4 w-4" />
+          我已提交反映 · 登记渠道与工单号（+5 分）
         </button>
+      ) : (
+        <div className="mt-3 space-y-2.5 border-t border-slate-100 pt-3">
+          <p className="text-[12.5px] font-semibold text-ink">登记实际提交渠道与工单回执（工单号与截图可选）</p>
+          <div className="flex flex-wrap gap-1.5">
+            {REPORT_CHANNELS.map((ch) => (
+              <button
+                key={ch}
+                type="button"
+                aria-pressed={channelUsed === ch}
+                onClick={() => setChannelUsed(ch)}
+                className={`min-h-9 rounded-full border px-3 text-[12px] font-semibold transition ${
+                  channelUsed === ch
+                    ? 'border-amber-700 bg-amber-700 text-white'
+                    : 'border-slate-200 bg-white text-slate-700'
+                }`}
+              >
+                {ch}
+              </button>
+            ))}
+          </div>
+          <input
+            value={ticketNo}
+            onChange={(e) => setTicketNo(e.target.value)}
+            maxLength={48}
+            placeholder="可选：工单编号或对接人，如 202604120089 / 后勤李老师"
+            className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-[13.5px] text-ink outline-none focus:border-amber-700 focus:bg-white"
+          />
+          <input
+            value={receiptNote}
+            onChange={(e) => setReceiptNote(e.target.value)}
+            maxLength={120}
+            placeholder="可选：补充受理说明，如：已转派朝阳区市政养护队"
+            className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-[13.5px] text-ink outline-none focus:border-amber-700 focus:bg-white"
+          />
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f) {
+                const blob = await compressImage(f);
+                if (receiptPreview) URL.revokeObjectURL(receiptPreview);
+                setReceiptPhoto(blob);
+                setReceiptPreview(URL.createObjectURL(blob));
+              }
+            }}
+          />
+          {receiptPreview && (
+            <div className="relative inline-block">
+              <img src={receiptPreview} alt="待上传回执截图" className="h-20 rounded-xl border border-slate-200 object-cover" />
+              <button
+                type="button"
+                onClick={() => {
+                  URL.revokeObjectURL(receiptPreview);
+                  setReceiptPhoto(null);
+                  setReceiptPreview('');
+                }}
+                className="absolute -right-2 -top-2 grid h-7 w-7 place-items-center rounded-full bg-ink text-white"
+                aria-label="移除回执截图"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleReceiptSubmit}
+              className={`min-h-11 flex-1 rounded-xl text-[13.5px] font-semibold transition ${
+                busy ? 'bg-slate-200 text-slate-500' : 'bg-amber-700 text-white active:bg-amber-800'
+              }`}
+            >
+              确认登记已反映（+5 分）
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => fileRef.current?.click()}
+              className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-[13px] font-semibold text-slate-700"
+            >
+              <Camera className="h-4 w-4" />
+              回执图
+            </button>
+            <button
+              type="button"
+              onClick={() => setReceiptOpen(false)}
+              className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700"
+            >
+              取消
+            </button>
+          </div>
+        </div>
       )}
     </section>
   );

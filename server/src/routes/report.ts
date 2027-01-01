@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { REPORT_OVERDUE_ACCEPT_MS } from '../../../shared/passability.js';
 import { AI_MOCK, CATEGORIES, summarizeCity } from '../ai.js';
 import { db, HANDLED_UPDATE_TYPES_SQL, type IssueRow } from '../db.js';
 import { now } from '../lib/http.js';
@@ -42,6 +43,7 @@ reportRoutes.get('/api/stats', (c) => {
         (SELECT COUNT(*) FROM issues WHERE hidden = 0) AS issues,
         (SELECT COUNT(*) FROM issues WHERE hidden = 0 AND status = 'processing') AS processing,
         (SELECT COUNT(*) FROM issues WHERE hidden = 0 AND status = 'fixed') AS fixed,
+        (SELECT COUNT(*) FROM issues WHERE hidden = 0 AND user_verified_at IS NOT NULL) AS userVerified,
         (SELECT COUNT(*) FROM confirmations c JOIN issues i ON i.id = c.issue_id WHERE i.hidden = 0) AS confirmations,
         (SELECT COUNT(*) FROM updates up JOIN issues i ON i.id = up.issue_id WHERE up.type IN ('passable','still_blocked') AND i.hidden = 0) AS passChecks,
         (SELECT COUNT(DISTINCT city) FROM issues WHERE hidden = 0 AND city <> '') AS cities,
@@ -87,6 +89,11 @@ reportRoutes.get('/api/leaderboard', (c) => {
           FROM updates up JOIN issues i ON i.id = up.issue_id
           WHERE up.type IN ('fixed','recheck','fixed_claim') AND i.hidden = 0 GROUP BY up.user_id
         ),
+        walkthrough_pts AS (
+          SELECT up.user_id, COUNT(DISTINCT up.issue_id) AS cnt
+          FROM updates up JOIN issues i ON i.id = up.issue_id
+          WHERE up.type = 'user_verified' AND i.hidden = 0 GROUP BY up.user_id
+        ),
         handled_city AS (
           SELECT up.user_id, COUNT(DISTINCT up.issue_id) AS cnt
           FROM updates up JOIN issues i ON i.id = up.issue_id
@@ -101,7 +108,8 @@ reportRoutes.get('/api/leaderboard', (c) => {
                 + COALESCE(rp.cnt, 0) * 5
                 + COALESCE(pp.cnt, 0) * 3
                 + COALESCE(hp.cnt, 0) * 10
-                + COALESCE(rc.cnt, 0) * 20 AS points,
+                + COALESCE(rc.cnt, 0) * 20
+                + COALESCE(wt.cnt, 0) * 25 AS points,
               COALESCE(ip.city_cnt, 0) AS issues,
               COALESCE(hc.cnt, 0) AS handled
        FROM users u
@@ -111,10 +119,11 @@ reportRoutes.get('/api/leaderboard', (c) => {
        LEFT JOIN pass_pts pp ON pp.user_id = u.id
        LEFT JOIN handle_pts hp ON hp.user_id = u.id
        LEFT JOIN recheck_pts rc ON rc.user_id = u.id
+       LEFT JOIN walkthrough_pts wt ON wt.user_id = u.id
        LEFT JOIN handled_city hc ON hc.user_id = u.id
        WHERE u.is_guest = 0 AND u.id <> 'system_admin'
          AND (@city = '' OR COALESCE(ip.city_cnt, 0) > 0 OR COALESCE(hc.cnt, 0) > 0)
-         AND (COALESCE(ip.all_cnt, 0) * 10 + COALESCE(cp.cnt, 0) * 2 + COALESCE(rp.cnt, 0) * 5 + COALESCE(pp.cnt, 0) * 3 + COALESCE(hp.cnt, 0) * 10 + COALESCE(rc.cnt, 0) * 20) > 0
+         AND (COALESCE(ip.all_cnt, 0) * 10 + COALESCE(cp.cnt, 0) * 2 + COALESCE(rp.cnt, 0) * 5 + COALESCE(pp.cnt, 0) * 3 + COALESCE(hp.cnt, 0) * 10 + COALESCE(rc.cnt, 0) * 20 + COALESCE(wt.cnt, 0) * 25) > 0
        ORDER BY points DESC
        LIMIT 50`,
     )
@@ -180,6 +189,17 @@ reportRoutes.get('/api/report', async (c) => {
   ).map(publicIssue);
   const scope = city ? city + district : district ? `全国同名区县（${district}）` : '全国';
 
+  const closedLoop = db
+    .prepare(
+      `SELECT
+         COALESCE(SUM(CASE WHEN user_verified_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS userVerified,
+         COALESCE(SUM(CASE WHEN status = 'fixed' AND user_verified_at IS NULL THEN 1 ELSE 0 END), 0) AS awaitingVerify,
+         COALESCE(SUM(CASE WHEN report_ticket_no <> '' OR report_receipt_photo <> '' THEN 1 ELSE 0 END), 0) AS withTicket,
+         COALESCE(SUM(CASE WHEN status = 'reported' AND reported_at IS NOT NULL AND reported_at <= ? THEN 1 ELSE 0 END), 0) AS overdue
+       FROM issues WHERE ${w}`,
+    )
+    .get(now() - REPORT_OVERDUE_ACCEPT_MS, ...params) as Record<string, number>;
+
   let summary = '';
   if (total.n > 0) {
     summary = await reportSummary(city, district, scope, {
@@ -187,5 +207,5 @@ reportRoutes.get('/api/report', async (c) => {
       top: top.map(t => ({ title: t.title, address: t.address, confirm: t.confirmCount, severity: t.severity })),
     });
   }
-  return c.json({ scope, total, byCategory, byDistrict, districtOptions, top, summary, generatedAt: now() });
+  return c.json({ scope, total, closedLoop, byCategory, byDistrict, districtOptions, top, summary, generatedAt: now() });
 });

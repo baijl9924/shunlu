@@ -32,6 +32,10 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
   // 默认使用当前管理员身份，不预填前市民处理人姓名/旧备注，避免直接保存时误冒用市民名义
   const [role, setRole] = useState<string>('平台管理员');
   const [name, setName] = useState(defaultActorName);
+  const [handlerOrg, setHandlerOrg] = useState(issue.handlerOrg || '');
+  const [expectedFixDate, setExpectedFixDate] = useState(
+    issue.expectedFixAt ? new Date(issue.expectedFixAt).toISOString().slice(0, 10) : '',
+  );
   const [note, setNote] = useState('');
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [photoPreview, setPhotoPreview] = useState('');
@@ -63,6 +67,8 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
       fd.append('status', status);
       fd.append('handlerRole', role);
       fd.append('handlerName', name.trim());
+      if (handlerOrg.trim()) fd.append('handlerOrg', handlerOrg.trim());
+      if (expectedFixDate) fd.append('expectedFixAt', expectedFixDate);
       fd.append('note', note.trim());
       if (photo) fd.append('photo', photo, 'handle.jpg');
       await api(`/api/admin/issues/${issue.id}/handle`, { method: 'POST', body: fd });
@@ -155,6 +161,28 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
             className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[13.5px] outline-none focus:border-brand"
           />
         </label>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="mb-1 block text-[12px] font-semibold text-slate-700">具体责任单位（可选）</span>
+            <input
+              value={handlerOrg}
+              onChange={(e) => setHandlerOrg(e.target.value)}
+              maxLength={40}
+              placeholder="如：吉大后勤保障处"
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[13.5px] outline-none focus:border-brand"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[12px] font-semibold text-slate-700">预计完成日期（可选）</span>
+            <input
+              type="date"
+              value={expectedFixDate}
+              onChange={(e) => setExpectedFixDate(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[13.5px] outline-none focus:border-brand"
+            />
+          </label>
+        </div>
 
         <div>
           <span className="mb-1 block text-[12px] font-semibold text-slate-700">处理措施说明（将公开展示在时间线中）</span>

@@ -1,10 +1,12 @@
 import {
   Award,
+  BadgeCheck,
   Camera,
   ChevronRight,
   ClipboardCheck,
   Compass,
   Eye,
+  Flag,
   Handshake,
   KeyRound,
   Lock,
@@ -52,6 +54,7 @@ const BADGE_ICON: Record<string, React.ComponentType<{ className?: string }>> = 
   fixer: Wrench,
   recheck: RefreshCw,
   handler: ClipboardCheck,
+  walkthrough: BadgeCheck,
   traveler: Compass,
 };
 
@@ -157,6 +160,19 @@ export default function Me() {
         </section>
 
         <div className="mt-3.5 space-y-2.5">
+          <Link
+            to="/pilot"
+            className="flex min-h-14 items-center gap-3 rounded-2xl border border-emerald-200 bg-white px-4 py-3 active:bg-slate-50"
+          >
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
+              <Flag className="h-4 w-4" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-semibold text-ink">校园无障碍闭环试点</span>
+              <span className="block text-[12px] text-slate-600">吉林大学前卫南区五步真实闭环样板</span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+          </Link>
           <Link
             to="/rank"
             className="flex min-h-14 items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 active:bg-slate-50"
@@ -362,6 +378,16 @@ export default function Me() {
         </section>
 
         <section className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <Link to="/pilot" className="flex min-h-14 items-center gap-3 px-4 py-3 active:bg-slate-50">
+            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
+              <Flag className="h-4 w-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[14px] font-semibold text-ink">校园无障碍闭环试点</p>
+              <p className="text-[12px] text-slate-600">查看吉林大学前卫南区发现、工单受理到实测走通全过程</p>
+            </div>
+            <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+          </Link>
           <Link to="/rank" className="flex min-h-14 items-center gap-3 px-4 py-3 active:bg-slate-50">
             <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
               <Trophy className="h-4 w-4" />

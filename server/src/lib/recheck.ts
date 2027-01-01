@@ -1,4 +1,11 @@
-import { isPassabilityFresh, isTrustedPassableForSafety, PASSABILITY_ROUTE_MS } from '../../../shared/passability.js';
+import {
+  isPassabilityFresh,
+  isTrustedPassableForSafety,
+  normalizeVerifierProfile,
+  PASSABILITY_ROUTE_MS,
+  VERIFIER_PROFILES,
+  type VerifierProfile,
+} from '../../../shared/passability.js';
 export { isPassabilityFresh, PASSABILITY_FRESH_MS, PASSABILITY_ROUTE_MS } from '../../../shared/passability.js';
 import type { IssueStatus, PassStatus } from '../db.js';
 import type { PrivacyBox } from '../image.js';
@@ -155,10 +162,10 @@ export function decideRecheckOutcome(input: RecheckDecisionInput): RecheckDecisi
       storedType: 'fixed',
       nextStatus: 'fixed',
       markAiVerified: true,
-      aiVerifyNote: aiCompare.summary || 'AI 对比原图与复查照，确认原障碍已清理恢复通行',
+      aiVerifyNote: aiCompare.summary || 'AI 照片初审确认画面障碍已移除，待轮椅/视障使用者实地走通验收',
       message: isFirstRewardForIssue
-        ? 'AI 前后对比验真通过！已打上「AI 核验已整改」标记，积分 +20'
-        : 'AI 前后对比验真通过！已打上「AI 核验已整改」标记',
+        ? 'AI 照片初审通过！已标记待实际使用者实测验收，积分 +20'
+        : 'AI 照片初审通过！已标记待实际使用者实测验收',
     };
   }
 
@@ -382,4 +389,94 @@ export function scoreActionableIssue(
 
   const needsRecheck = !hasFreshPass || (issue.status === 'reported' && hoursSinceActivity >= 12);
   return { score, hoursSinceActivity, daysSinceReported, needsRecheck };
+}
+
+export type WalkthroughInput = {
+  profile: unknown;
+  passed: boolean;
+  checks: unknown;
+  note: string;
+  isGuest: boolean;
+  isAdmin: boolean;
+  hasHandler: boolean;
+  isFirstWalkthroughByUser: boolean;
+};
+
+export type WalkthroughDecision =
+  | { accepted: false; httpStatus: 400 | 403; error: string }
+  | {
+      accepted: true;
+      profile: VerifierProfile;
+      passed: boolean;
+      checks: string[];
+      note: string;
+      storedType: 'user_verified' | 'walkthrough_failed';
+      nextStatus: IssueStatus;
+      applyVerifiedStamp: boolean;
+      message: string;
+    };
+
+/**
+ * 实际使用者实地走通验收策略（纯函数）：
+ * - 强制声明实测视角（轮椅 / 视障 / 婴儿车 / 助行器），拒绝笼统「看起来行」；
+ * - 实测通过需至少勾选 1 项对应视角的通行核查项（如坡度平缓、净宽足够、盲道连贯），正式账号/管理员可正式加盖「实测可通行」闭环印章；
+ * - 实测不通过（例如东西清了但坡道仍过陡或通道仍太窄）需填写至少 4 字原因，并自动退回未结案状态，明确提醒后续出行者绕行。
+ */
+export function decideWalkthroughVerification(input: WalkthroughInput): WalkthroughDecision {
+  const profile = normalizeVerifierProfile(input.profile);
+  if (!profile) {
+    return { accepted: false, httpStatus: 400, error: '请选择本次实测视角（轮椅 / 视障 / 婴儿车 / 助行器）' };
+  }
+  const spec = VERIFIER_PROFILES.find((p) => p.id === profile)!;
+  const allowedChecks = new Set(spec.checks);
+  const rawChecks = Array.isArray(input.checks) ? input.checks : [];
+  const checks = [...new Set(rawChecks.map((x) => String(x || '').trim()).filter((x) => allowedChecks.has(x)))];
+  const note = String(input.note || '').trim().slice(0, 200);
+
+  if (input.passed) {
+    if (checks.length === 0) {
+      return { accepted: false, httpStatus: 400, error: '请至少勾选 1 项实地通行核查项，再确认实测通过' };
+    }
+    if (input.isGuest && !input.isAdmin) {
+      return {
+        accepted: false,
+        httpStatus: 403,
+        error: '实测可通行验收涉及出行安全，请先升级为正式账号后再提交实测验收（可先使用上方「现在可以走了」顺手反馈）',
+      };
+    }
+    const pts = input.isFirstWalkthroughByUser ? '，积分 +25' : '';
+    return {
+      accepted: true,
+      profile,
+      passed: true,
+      checks,
+      note: note || `${spec.shortLabel}通过：${checks.join('、')}`,
+      storedType: 'user_verified',
+      nextStatus: 'fixed',
+      applyVerifiedStamp: true,
+      message: `已完成「${spec.shortLabel}」闭环验收！该点位现已标注实测可通行${pts}`,
+    };
+  }
+
+  if (note.length < 4 && checks.length === 0) {
+    return { accepted: false, httpStatus: 400, error: '请简要说明实地通行仍遇到的困难（至少 4 个字，如坡道太陡或宽度不够）' };
+  }
+  if (input.isGuest && !input.isAdmin) {
+    return {
+      accepted: false,
+      httpStatus: 403,
+      error: '退回整改需要正式账号记录责任留痕，请先升级正式账号（或先点上方「目前仍挡道」立即提醒绕行）',
+    };
+  }
+  return {
+    accepted: true,
+    profile,
+    passed: false,
+    checks,
+    note: note || `${spec.shortLabel}发现现场仍不便通过，需进一步整改`,
+    storedType: 'walkthrough_failed',
+    nextStatus: input.hasHandler ? 'processing' : 'pending',
+    applyVerifiedStamp: false,
+    message: `已记录「${spec.shortLabel}未通过」，该点位已退回待继续整改并同步提醒绕行`,
+  };
 }

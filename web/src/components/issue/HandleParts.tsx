@@ -1,39 +1,50 @@
-import { Camera, RotateCcw, ShieldCheck, UserCheck } from 'lucide-react';
+import { Building2, CalendarClock, Camera, RotateCcw, UserCheck } from 'lucide-react';
 import { assetUrl, timeAgo, type IssueDetail } from '../../lib/api';
 
-const STEPS: { key: IssueDetail['status']; label: string }[] = [
-  { key: 'pending', label: '待反映' },
+const CLOSED_LOOP_STEPS = [
+  { key: 'discovered', label: '发现' },
   { key: 'reported', label: '已反映' },
-  { key: 'processing', label: '处理中' },
-  { key: 'fixed', label: '已整改' },
-];
+  { key: 'processing', label: '受理中' },
+  { key: 'photo_fixed', label: '照片初审' },
+  { key: 'walkthrough', label: '实测走通' },
+] as const;
 
-/** 四阶段可视处理进度条（含无障碍读屏语义） */
-export function HandleProgressStepper({ status }: { status: IssueDetail['status'] }) {
-  const stepIndex = STEPS.findIndex((s) => s.key === status);
+function currentClosedLoopStage(issue: Pick<IssueDetail, 'status' | 'userVerifiedAt' | 'reportedAt' | 'handlerName' | 'handlerOrg'>): number {
+  if (issue.status === 'fixed' && issue.userVerifiedAt) return 4;
+  if (issue.status === 'fixed') return 3;
+  if (issue.status === 'processing' || issue.handlerName || issue.handlerOrg) return 2;
+  if (issue.status === 'reported' || issue.reportedAt) return 1;
+  return 0;
+}
+
+/** 五阶段闭环进度条：明确区分「照片初审」与「实测走通」 */
+export function HandleProgressStepper({
+  issue,
+}: {
+  issue: Pick<IssueDetail, 'status' | 'userVerifiedAt' | 'reportedAt' | 'handlerName' | 'handlerOrg'>;
+}) {
+  const stepIndex = currentClosedLoopStage(issue);
   return (
-    <ol className="mt-3.5 grid grid-cols-4 gap-1.5" aria-label="问题处理阶段">
-      {STEPS.map((st, idx) => {
+    <ol className="mt-3.5 grid grid-cols-5 gap-1" aria-label="问题闭环处理五阶段">
+      {CLOSED_LOOP_STEPS.map((st, idx) => {
         const active = idx <= stepIndex;
         const current = idx === stepIndex;
+        const barColor = !active
+          ? 'bg-slate-200'
+          : st.key === 'walkthrough'
+            ? 'bg-emerald-700'
+            : st.key === 'photo_fixed'
+              ? 'bg-teal-700'
+              : st.key === 'processing'
+                ? 'bg-brand'
+                : st.key === 'reported'
+                  ? 'bg-amber-700'
+                  : 'bg-red-600';
         return (
           <li key={st.key} aria-current={current ? 'step' : undefined} className="text-center">
-            <div
-              aria-hidden
-              className={`h-1.5 rounded-full transition-colors ${
-                active
-                  ? st.key === 'fixed'
-                    ? 'bg-emerald-700'
-                    : st.key === 'processing'
-                      ? 'bg-brand'
-                      : st.key === 'reported'
-                        ? 'bg-amber-700'
-                        : 'bg-red-600'
-                  : 'bg-slate-200'
-              }`}
-            />
+            <div aria-hidden className={`h-1.5 rounded-full transition-colors ${barColor}`} />
             <span
-              className={`mt-1.5 block text-[12px] ${
+              className={`mt-1.5 block truncate text-[12px] ${
                 current ? 'font-bold text-ink' : active ? 'font-medium text-slate-700' : 'text-slate-500'
               }`}
             >
@@ -47,14 +58,20 @@ export function HandleProgressStepper({ status }: { status: IssueDetail['status'
   );
 }
 
-/** 当前处理人 / 处置说明摘要 */
+function formatDateYmd(ts: number): string {
+  const d = new Date(ts);
+  return `${d.getMonth() + 1}月${d.getDate()}日`;
+}
+
+/** 当前处理人 / 责任单位与预计整改时限摘要 */
 export function HandlerSummaryCard({ issue }: { issue: IssueDetail }) {
-  if (!issue.handlerName) return null;
+  if (!issue.handlerName && !issue.handlerOrg) return null;
+  const isOverdueFix = issue.slaStatus === 'overdue_fix';
   return (
     <div className="mt-3.5 border-t border-slate-100 pt-3 text-[13px] text-slate-700">
       <div className="flex flex-wrap items-center gap-1.5">
         <UserCheck className="h-4 w-4 shrink-0 text-brand" />
-        <span className="font-semibold text-ink">{issue.handlerName}</span>
+        <span className="font-semibold text-ink">{issue.handlerName || '已受理'}</span>
         {issue.handlerRole && (
           <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[12px] font-medium text-brand">
             {issue.handlerRole}
@@ -62,21 +79,44 @@ export function HandlerSummaryCard({ issue }: { issue: IssueDetail }) {
         )}
         {issue.handledAt && <span className="ml-auto text-[12px] tabular-nums text-slate-600">{timeAgo(issue.handledAt)}更新</span>}
       </div>
+      {(issue.handlerOrg || issue.expectedFixAt || isOverdueFix) && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] tabular-nums text-slate-700">
+          {issue.handlerOrg && (
+            <span className="inline-flex items-center gap-1 font-medium text-ink">
+              <Building2 className="h-3.5 w-3.5 text-slate-500" />
+              责任单位：{issue.handlerOrg}
+            </span>
+          )}
+          {issue.expectedFixAt && (
+            <span className="inline-flex items-center gap-1 text-slate-700">
+              <CalendarClock className="h-3.5 w-3.5 text-slate-500" />
+              预计 {formatDateYmd(issue.expectedFixAt)} 前完成
+            </span>
+          )}
+          {isOverdueFix && (
+            <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[12px] font-semibold text-rose-800">
+              处理超期（已超 {issue.overdueDays || 1} 天）
+            </span>
+          )}
+        </div>
+      )}
       {issue.handlerNote && <p className="mt-1.5 leading-relaxed text-slate-700">{issue.handlerNote}</p>}
     </div>
   );
 }
 
-/** 整改前后对比验真展示卡片（支持点击放大查看大图） */
+/** 整改前后照片初审对比卡片（诚实标明照片初审边界，支持放大查看大图） */
 export function BeforeAfterCompareCard({
   beforePhoto,
   afterPhoto,
   aiVerifyNote,
+  userVerified,
   onPreviewPhoto,
 }: {
   beforePhoto: string;
   afterPhoto: string;
   aiVerifyNote?: string;
+  userVerified?: boolean;
   onPreviewPhoto?: (src: string, caption?: string) => void;
 }) {
   return (
@@ -104,7 +144,7 @@ export function BeforeAfterCompareCard({
           className="text-left"
           aria-label="放大查看处理后现场照"
         >
-          <span className="mb-1.5 inline-block rounded-md bg-emerald-700 px-2 py-0.5 text-[12px] font-semibold text-white">
+          <span className="mb-1.5 inline-block rounded-md bg-teal-700 px-2 py-0.5 text-[12px] font-semibold text-white">
             处理后现场照
           </span>
           <img
@@ -116,9 +156,12 @@ export function BeforeAfterCompareCard({
         </button>
       </div>
       {aiVerifyNote && (
-        <p className="mt-2.5 flex items-start gap-1.5 text-[13px] leading-relaxed text-emerald-900">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
-          <span>{aiVerifyNote}</span>
+        <p className="mt-2.5 flex items-start gap-1.5 text-[13px] leading-relaxed text-teal-900">
+          <Camera className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
+          <span>
+            AI 照片初审：{aiVerifyNote}
+            {!userVerified ? '（仅代表画面障碍物移除，请以实际使用者走通验收为准）' : ''}
+          </span>
         </p>
       )}
     </div>
