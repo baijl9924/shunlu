@@ -292,7 +292,7 @@ export default function Me() {
                 }
               }}
               maxLength={16}
-              className="min-h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+              className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
               aria-label="昵称"
               autoFocus
             />
@@ -626,7 +626,7 @@ export default function Me() {
               value={p.name}
               onChange={(e) => setP({ ...p, name: e.target.value })}
               placeholder="姓名"
-              className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+              className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
               aria-label="姓名"
             />
             <input
@@ -634,7 +634,7 @@ export default function Me() {
               onChange={(e) => setP({ ...p, phone: e.target.value })}
               placeholder="联系电话"
               inputMode="tel"
-              className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+              className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
               aria-label="联系电话"
             />
           </div>
@@ -697,7 +697,7 @@ export default function Me() {
                   onChange={(e) => setOldPwd(e.target.value)}
                   aria-label="当前密码"
                   placeholder="当前密码"
-                  className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+                  className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
                 />
               )}
               <input
@@ -706,7 +706,7 @@ export default function Me() {
                 onChange={(e) => setNewPwd(e.target.value)}
                 aria-label="新密码（至少 6 位）"
                 placeholder="新密码（至少 6 位）"
-                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+                className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
               />
               <button
                 type="submit"

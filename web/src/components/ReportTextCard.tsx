@@ -229,7 +229,7 @@ export default function ReportTextCard({
           className={`mt-3 rounded-xl border p-3 text-sm ${
             overdueAccept || overdueFix
               ? 'border-amber-300 bg-amber-50/80 text-amber-950'
-              : 'border-slate-200 bg-field text-slate-700'
+              : 'border-slate-200 bg-surface text-slate-700'
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -277,7 +277,7 @@ export default function ReportTextCard({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="姓名"
-              className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-ink outline-none focus:border-brand focus:bg-white sm:col-span-1"
+              className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white sm:col-span-1"
               aria-label="姓名"
             />
             <input
@@ -285,7 +285,7 @@ export default function ReportTextCard({
               onChange={(e) => setPhone(e.target.value)}
               placeholder="联系电话"
               inputMode="tel"
-              className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-ink outline-none focus:border-brand focus:bg-white sm:col-span-2"
+              className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white sm:col-span-2"
               aria-label="联系电话"
             />
           </div>
@@ -326,7 +326,7 @@ export default function ReportTextCard({
         </div>
       )}
 
-      <p className="mt-3 whitespace-pre-wrap rounded-xl border border-slate-200/80 bg-field p-3.5 text-base leading-relaxed text-ink">
+      <p className="mt-3 whitespace-pre-wrap rounded-xl border border-slate-200/80 bg-surface p-3.5 text-base leading-relaxed text-ink">
         {displayScript}
       </p>
 
@@ -431,11 +431,11 @@ export default function ReportTextCard({
                 maxLength={48}
                 aria-label="工单编号或对接人"
                 placeholder="可选：工单编号或对接人，如 202604120089 / 后勤李老师"
-                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-ink outline-none focus:border-amber-700 focus:bg-white"
+                className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-sm text-ink outline-none focus:border-amber-700 focus:bg-white"
               />
             </>
           ) : (
-            <p className="rounded-xl border border-slate-200 bg-field px-3 py-2 text-sm leading-relaxed text-slate-700">
+            <p className="rounded-xl border border-slate-200 bg-surface px-3 py-2 text-sm leading-relaxed text-slate-700">
               该点位已由原提交人登记工单回执，你仍可留下补充说明并登记「我也已反映」，原工单号不会被覆盖。
             </p>
           )}
@@ -445,7 +445,7 @@ export default function ReportTextCard({
             maxLength={120}
             aria-label="补充受理说明"
             placeholder="可选：补充受理说明，如：已转派朝阳区市政养护队"
-            className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-ink outline-none focus:border-amber-700 focus:bg-white"
+            className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-sm text-ink outline-none focus:border-amber-700 focus:bg-white"
           />
           <input
             ref={fileRef}
@@ -472,7 +472,7 @@ export default function ReportTextCard({
               提示：若上传工单回执截图，请先遮挡个人完整手机号与姓名（服务端也会自动识别隐私并打码）。
             </p>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-field px-3 py-2 text-sm leading-relaxed text-slate-600">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-surface px-3 py-2 text-sm leading-relaxed text-slate-600">
               <span>可直接登记渠道与工单号；上传工单回执截图需登录正式账号。</span>
               {loggedIn && isGuest && onUpgrade ? (
                 <button type="button" onClick={onUpgrade} className="font-semibold text-brand underline">

@@ -4,9 +4,9 @@ import { assetUrl, formatMonthDayCST, isWalkthroughCurrentlyValid, timeAgo, type
 const CLOSED_LOOP_STEPS = [
   { key: 'discovered', label: '发现' },
   { key: 'reported', label: '已反映' },
-  { key: 'processing', label: '处理中' },
-  { key: 'photo_fixed', label: '照片清理' },
-  { key: 'walkthrough', label: '有人走通' },
+  { key: 'processing', label: '受理中' },
+  { key: 'photo_fixed', label: '照片初审' },
+  { key: 'walkthrough', label: '实测走通' },
 ] as const;
 
 function currentClosedLoopStage(

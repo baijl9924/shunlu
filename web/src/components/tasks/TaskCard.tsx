@@ -83,7 +83,7 @@ export default function TaskCard({ item, busyKey, onQuickPassability }: Props) {
           {awaitingWalkthrough ? (
             <Link
               to={`/issue/${item.id}?action=walkthrough#walkthrough`}
-              className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-brand/30 bg-white px-3 text-sm font-semibold text-brand active:bg-brand-soft"
+              className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand px-3 text-sm font-semibold text-white active:bg-brand-dark"
             >
               <Footprints className="h-4 w-4 shrink-0" />
               去走一遍确认
@@ -91,7 +91,7 @@ export default function TaskCard({ item, busyKey, onQuickPassability }: Props) {
           ) : item.status === 'fixed' ? (
             <Link
               to={`/issue/${item.id}`}
-              className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-ink"
+              className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-surface px-3 text-sm font-medium text-ink"
             >
               <BadgeCheck className="h-4 w-4 shrink-0 text-emerald-700" />
               查看处理记录
@@ -103,7 +103,7 @@ export default function TaskCard({ item, busyKey, onQuickPassability }: Props) {
                 disabled={!!busyKey}
                 onClick={() => onQuickPassability('blocked')}
                 aria-label={`标记「${item.title}」还挡着`}
-                className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-red-700 active:bg-red-100 disabled:opacity-50"
+                className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1 rounded-xl border border-red-200 bg-red-50 px-3 text-sm font-medium text-red-800 active:bg-red-100 disabled:opacity-50"
               >
                 {busyKey === `pass:${item.id}:blocked` ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -114,7 +114,7 @@ export default function TaskCard({ item, busyKey, onQuickPassability }: Props) {
               </button>
               <Link
                 to={`/issue/${item.id}`}
-                className="inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-xl border border-brand/30 bg-white px-3 text-sm font-semibold text-brand active:bg-brand-soft"
+                className="inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-xl bg-brand px-3 text-sm font-semibold text-white active:bg-brand-dark"
               >
                 查看与跟进
                 <ChevronRight className="h-4 w-4 shrink-0" />

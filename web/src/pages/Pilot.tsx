@@ -123,6 +123,10 @@ export default function Pilot() {
 
       {/* 试点示范区纸面抬头 */}
       <section className="border-b border-slate-200 bg-white px-4 pb-4 pt-5">
+        <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-sm font-semibold text-slate-700">
+          <Flag className="h-3.5 w-3.5" />
+          单点做通 · 真实闭环试点区
+        </div>
         <h2 className="mt-2 text-xl font-bold leading-snug tracking-tight text-ink">
           {/* 按「·」分段换行，避免把「校园」拆成两行 */}
           {zone.name.split(' · ').map((part) => (
@@ -132,9 +136,17 @@ export default function Pilot() {
         <p className="mt-1.5 text-base leading-relaxed text-ink">{zone.goal}</p>
         <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{zone.description}</p>
 
-        <p className="mt-2 text-sm leading-relaxed text-slate-600">
-          计划联系：{zone.partners.map((p) => p.replace(/^拟[^：]*：/, '')).join('、')}
-        </p>
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {zone.partners.map((partner) => (
+            <span
+              key={partner}
+              className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-surface px-2.5 py-0.5 text-sm font-medium text-slate-700"
+            >
+              <Building2 className="h-3 w-3 text-slate-500" />
+              {partner}
+            </span>
+          ))}
+        </div>
       </section>
 
       <div className="space-y-3.5 p-4">
@@ -266,7 +278,7 @@ export default function Pilot() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0">
+              <div className="space-y-3">
                 {filteredItems.map((item) => {
                   const stage = closedLoopStage(item);
                   const freshness = formatFreshnessLine(item);
@@ -375,7 +387,7 @@ export default function Pilot() {
                             to={`/issue/${item.id}`}
                             className="inline-flex min-h-10 items-center gap-0.5 text-sm font-semibold text-brand"
                           >
-                            查看全部记录
+                            查看完整证据链
                             <ChevronRight className="h-4 w-4" />
                           </Link>
                         )}

@@ -317,7 +317,6 @@ export default function Tasks() {
           </div>
         )}
 
-        <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
         {data?.items.map((item) => (
           <TaskCard
             key={item.id}
@@ -341,7 +340,6 @@ export default function Tasks() {
             onSubmitClaim={() => submitQuickClaim(item)}
           />
         ))}
-        </div>
         {loadError && <p role="alert" className="text-center text-sm text-rose-700">{loadError}</p>}
         {(data?.nextOffset != null || loadError) && (
           <button

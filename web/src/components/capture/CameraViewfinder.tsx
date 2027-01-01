@@ -39,7 +39,7 @@ export default function CameraViewfinder({
         </p>
 
         {/* 当前位置状态条 */}
-        <div className="mt-4 flex items-center gap-2 rounded-xl border border-slate-200/80 bg-field px-3 py-2">
+        <div className="mt-4 flex items-center gap-2 rounded-xl border border-slate-200/80 bg-surface px-3 py-2">
           <MapPin className={`h-4 w-4 shrink-0 ${hasPos && !locError ? 'text-brand' : 'text-slate-500'}`} />
           <span className="min-w-0 flex-1 truncate text-sm text-slate-700">
             {address || (hasPos ? '已获取当前位置' : locError || '正在获取当前位置…')}

@@ -142,7 +142,7 @@ export default function HandleSection({
   }
 
   return (
-    <section className="rounded-2xl bg-white p-4" aria-label="问题处理与照片核对">
+    <section className="rounded-2xl bg-white p-4" aria-label="问题处理与照片初审">
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex min-w-0 items-center gap-1.5 text-lg font-semibold text-ink">
           <Wrench className="h-4 w-4 shrink-0 text-brand" />
@@ -311,12 +311,12 @@ export default function HandleSection({
                 if (!(await onEnsureSession())) return;
                 setMode((m) => (m === 'resolve' ? 'none' : 'resolve'));
               }}
-              className={`inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50 ${
+              className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 text-base font-semibold transition active:scale-[0.98] disabled:opacity-50 ${
                 mode === 'resolve' ? 'border border-brand bg-brand-soft text-brand' : 'border border-brand bg-white text-brand active:bg-brand-soft'
               }`}
             >
               {verifyingFixed ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4 shrink-0" />}
-              {verifyingFixed ? '照片比对中…' : '清好了，拍照'}
+              {verifyingFixed ? '照片比对中…' : '已清理·拍照上传'}
             </button>
           </div>
 
@@ -370,7 +370,7 @@ export default function HandleSection({
                       onChange={(e) => setHandlerOrg(e.target.value)}
                       maxLength={40}
                       placeholder="已认证单位名称"
-                      className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:bg-white"
+                      className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:bg-white"
                     />
                   </div>
                   <div>
@@ -383,7 +383,7 @@ export default function HandleSection({
                       min={formatDateInputCST(Date.now())}
                       value={expectedFixDate}
                       onChange={(e) => setExpectedFixDate(e.target.value)}
-                      className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:bg-white"
+                      className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:bg-white"
                     />
                   </div>
                 </div>
@@ -401,7 +401,7 @@ export default function HandleSection({
                       ? '填写最新处理进展说明（至少 4 字，或直接配图）'
                       : '写明你准备如何处理，或已对接了哪方（如物业/校园后勤/城管）'
                   }
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:bg-white"
+                  className="w-full rounded-xl border border-slate-200 bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:bg-white"
                 />
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {CLAIM_PRESETS.map((preset) => (
@@ -469,7 +469,7 @@ export default function HandleSection({
                   maxLength={48}
                   aria-label="完成整改的责任单位"
                   placeholder="已认证单位名称"
-                  className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-ink outline-none focus:border-slate-800 focus:bg-white"
+                  className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-sm text-ink outline-none focus:border-slate-800 focus:bg-white"
                 />
               )}
               <input
@@ -478,7 +478,7 @@ export default function HandleSection({
                 maxLength={200}
                 aria-label="简述处理结果"
                 placeholder="简述处理结果（可选），如：已将单车移至划定停车框"
-                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-ink outline-none focus:border-emerald-700 focus:bg-white"
+                className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-sm text-ink outline-none focus:border-emerald-700 focus:bg-white"
               />
               <div className="flex flex-wrap gap-1.5">
                 {RESOLVE_PRESETS.map((preset) => (

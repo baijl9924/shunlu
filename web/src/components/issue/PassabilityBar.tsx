@@ -93,7 +93,7 @@ export default function PassabilityBar({ issue, busy, onSubmitPassability }: Pro
             maxLength={100}
             aria-label="补充现场通行情况备注"
             placeholder="可选：补充一句现场情况，如「单车已挪到框内」"
-            className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+            className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
           />
           <div className="space-y-1.5">
             {!passableDisabledOnFixed && isOnsite && (
@@ -171,7 +171,7 @@ export default function PassabilityBar({ issue, busy, onSubmitPassability }: Pro
                 type="button"
                 disabled={busy || submitting !== null || locating}
                 onClick={() => submit('passable')}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-field px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
+                className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-surface px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
               >
                 {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4 text-slate-500" />}
                 {distM !== null

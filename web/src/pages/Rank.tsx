@@ -72,7 +72,7 @@ export default function Rank() {
             <button
               type="button"
               onClick={() => setPickerOpen(true)}
-              className="ml-auto inline-flex min-h-10 items-center gap-1 rounded-xl border border-slate-200 bg-field px-3 text-sm font-semibold text-ink active:bg-slate-100"
+              className="ml-auto inline-flex min-h-10 items-center gap-1 rounded-xl border border-slate-200 bg-surface px-3 text-sm font-semibold text-ink active:bg-slate-100"
             >
               {city ? <MapPin className="h-3.5 w-3.5 text-brand" /> : <Globe className="h-3.5 w-3.5 text-brand" />}
               <span className="max-w-[96px] truncate">{city || '全国排行'}</span>
@@ -179,7 +179,7 @@ export default function Rank() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-base font-semibold text-ink">{c.city}</p>
                     <p className="mt-0.5 text-sm text-slate-600">
-                      {c.issues} 处问题 · {c.fixed} 处修好 · {c.users} 人参与
+                      {c.issues} 处问题 · {c.fixed} 处已整改 · {c.users} 人参与
                     </p>
                   </div>
                   <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />

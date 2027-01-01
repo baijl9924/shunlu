@@ -11,7 +11,6 @@ import { DEFAULT_CENTER } from '../lib/geo';
 import { recomputeRouteForProfile, type MobilityProfile, type RouteCheckResult, type RoutePoint } from '../lib/route';
 import { useApp } from '../lib/store';
 import { useIssueFeed } from '../lib/useIssueFeed';
-import { useMediaQuery } from '../lib/useMediaQuery';
 import { useQuickPassability } from '../lib/useQuickPassability';
 
 type RouteSession = {
@@ -93,9 +92,7 @@ export default function Home() {
   });
 
   const hasMap = !!config?.tmapKey;
-  // 电脑端同时显示列表和地图；手机端仍是二选一
-  const split = useMediaQuery('(min-width: 1024px)') && hasMap;
-  const effectiveView = hasMap ? (split ? 'map' : view) : 'list';
+  const effectiveView = hasMap ? view : 'list';
   const origin = effectiveView === 'map'
     ? center
     : sortBy === 'nearest' ? userGeo : null;
@@ -463,60 +460,11 @@ export default function Home() {
   const cityTag = focusLabel || userGeo?.city || '';
   const categories = config?.categories || [];
 
-  const listView = (
-    <IssueListView
-      city={userGeo?.city}
-      stats={stats}
-      hasMap={hasMap}
-      split={split}
-      view={view}
-      query={query}
-      kw={kw}
-      category={category}
-      categories={categories}
-      sortBy={sortBy}
-      shown={issues}
-      total={total}
-      loading={loading}
-      error={error}
-      hasMore={hasMore}
-      onLoadMore={loadMore}
-      routeSession={
-        !split && routeSession && activeRouteReport
-          ? { id: routeSession.id, origin: routeSession.origin, destination: routeSession.destination, report: activeRouteReport }
-          : null
-      }
-      profile={profile}
-      onViewChange={setView}
-      onQueryChange={setQuery}
-      onCategoryChange={setCategory}
-      onSortLatest={() => setSortBy('latest')}
-      onSortNearest={async () => {
-        if (userGeo) {
-          setSortBy('nearest');
-          return;
-        }
-        const g = await refreshGeo(false);
-        if (g) {
-          setCenter({ lat: g.lat, lng: g.lng });
-          setZoom(15);
-          setFocusLabel('');
-          setSortBy('nearest');
-        }
-      }}
-      onOpenRoutePlanner={() => setSearchMode('route')}
-      onProfileChange={setProfile}
-      onClearRoute={clearRoute}
-      needConfirmCount={actionable?.counts.needConfirm ?? 0}
-      processingCount={actionable?.counts.processing ?? stats?.processing ?? 0}
-    />
-  );
-
   if (effectiveView === 'map' && config) {
-    const mapPane = (
+    return (
       <div className="relative h-full w-full overflow-hidden">
         {/* 顶栏搜索与查顺路在 DOM 上先于地图画布，读屏用户打开首页即可直达「查顺路」与筛选 */}
-        {!searchMode && !split && (
+        {!searchMode && (
           <div className="safe-top pointer-events-none absolute inset-x-0 top-0 z-20 px-3.5 [--st-pad:0.5rem]">
             <MapTopBar
               cityTag={cityTag}
@@ -551,7 +499,7 @@ export default function Home() {
           cameraSeq={cameraSeq}
           issues={issues}
           onViewportChange={setCenter}
-          onFallbackToList={split ? undefined : () => setView('list')}
+          onFallbackToList={() => setView('list')}
           route={mapRouteOverlay}
           me={me}
           onSelect={handleSelectIssue}
@@ -655,17 +603,10 @@ export default function Home() {
         )}
       </div>
     );
-    if (!split) return mapPane;
-    return (
-      <div className="flex h-full">
-        <aside className="h-full w-[420px] shrink-0 overflow-y-auto border-r border-slate-200" aria-label="附近路障列表">{listView}</aside>
-        <div className="relative min-w-0 flex-1">{mapPane}</div>
-      </div>
-    );
   }
 
   return (
-    <div className="relative min-h-full lg:mx-auto lg:max-w-5xl">
+    <div className="relative min-h-full">
       {searchMode && (
         <div className="fixed inset-0 z-40 overflow-y-auto bg-slate-950/35 p-3.5 pt-12 backdrop-blur-[1px]" onClick={closeSearch}>
           <div className="mx-auto max-w-md" onClick={(e) => e.stopPropagation()}>
@@ -696,7 +637,51 @@ export default function Home() {
           </div>
         </div>
       )}
-      {listView}
+      <IssueListView
+        city={userGeo?.city}
+        stats={stats}
+        hasMap={hasMap}
+        view={view}
+        query={query}
+        kw={kw}
+        category={category}
+        categories={categories}
+        sortBy={sortBy}
+        shown={issues}
+        total={total}
+        loading={loading}
+        error={error}
+        hasMore={hasMore}
+        onLoadMore={loadMore}
+        routeSession={
+          routeSession && activeRouteReport
+            ? { id: routeSession.id, origin: routeSession.origin, destination: routeSession.destination, report: activeRouteReport }
+            : null
+        }
+        profile={profile}
+        onViewChange={setView}
+        onQueryChange={setQuery}
+        onCategoryChange={setCategory}
+        onSortLatest={() => setSortBy('latest')}
+        onSortNearest={async () => {
+          if (userGeo) {
+            setSortBy('nearest');
+            return;
+          }
+          const g = await refreshGeo(false);
+          if (g) {
+            setCenter({ lat: g.lat, lng: g.lng });
+            setZoom(15);
+            setFocusLabel('');
+            setSortBy('nearest');
+          }
+        }}
+        onOpenRoutePlanner={() => setSearchMode('route')}
+        onProfileChange={setProfile}
+        onClearRoute={clearRoute}
+        needConfirmCount={actionable?.counts.needConfirm ?? 0}
+        processingCount={actionable?.counts.processing ?? stats?.processing ?? 0}
+      />
     </div>
   );
 }

@@ -662,17 +662,10 @@ export default function IssuePage() {
               <VerdictIcon className="mt-0.5 h-8 w-8 shrink-0" strokeWidth={2.4} />
               <div className="min-w-0 flex-1">
                 <p className="verdict-title text-2xl font-bold leading-tight">{passVerdict.headline}</p>
-                <div className="mt-2 flex items-center justify-between gap-3">
-                  <p className="min-w-0 text-base leading-snug">
-                    {/* 放不下时按「·」整段换行，不把词拆开 */}
-                    {passVerdict.detail.split(' · ').map((part) => (
-                      <span key={part} className="mr-2 inline-block">{part}</span>
-                    ))}
-                  </p>
-                  <SpeakButton label="念给我听" className="shrink-0 whitespace-nowrap border-transparent! bg-white! text-ink!" text={speechSummary} />
-                </div>
+                <p className="mt-1.5 text-base">{passVerdict.detail}</p>
               </div>
             </div>
+            <SpeakButton className="mt-3 border-transparent! bg-white! text-ink!" text={speechSummary} />
           </div>
           <div className={passVerdict.go ? 'tile-go' : 'tile-stop'} aria-hidden />
         </section>
@@ -738,7 +731,7 @@ export default function IssuePage() {
               type="button"
               onClick={confirm}
               disabled={busy || issue.confirmed || issue.mine}
-              className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-brand bg-brand-soft/60 text-base font-semibold tabular-nums text-brand transition active:bg-brand-soft disabled:border-slate-200 disabled:bg-field disabled:text-slate-600"
+              className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-brand bg-brand-soft/60 text-base font-semibold tabular-nums text-brand transition active:bg-brand-soft disabled:border-slate-200 disabled:bg-surface disabled:text-slate-600"
             >
               {issue.confirmed ? <Check className="h-4 w-4" /> : <ThumbsUp className="h-4 w-4" />}
               {issue.mine ? `我发布的标记 · ${issue.confirmCount} 人也遇到` : issue.confirmed ? `已确认 · ${issue.confirmCount} 人也遇到` : `我也遇到（${issue.confirmCount}）`}
@@ -894,7 +887,7 @@ export default function IssuePage() {
                 onChange={(e) => setFlagReason(e.target.value)}
                 maxLength={120}
                 placeholder="如：使用网络截图冒充实拍 / 包含广告引流"
-                className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:bg-white"
+                className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:bg-white"
               />
               <div className="mt-2.5 flex gap-2">
                 <button

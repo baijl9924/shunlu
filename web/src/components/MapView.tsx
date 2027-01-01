@@ -548,8 +548,7 @@ function MapViewInner({
 
   return (
     <div className={`relative isolate z-0 overflow-hidden bg-surface ${className || ''}`}>
-      {/* isolate：地图 SDK 自带的高层级元素不会盖到外面的错误提示和按钮上 */}
-      <div ref={el} className={`absolute inset-0 isolate z-0 ${error ? 'pointer-events-none' : ''}`} aria-label="无障碍问题交互地图" role="region" />
+      <div ref={el} className="absolute inset-0" aria-label="无障碍问题交互地图" role="region" />
       {onCenterChange && !error && (
         <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-full" aria-hidden>
           <img src={pinSvg('#0e5fd8')} width={36} height={46} alt="" />

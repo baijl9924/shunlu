@@ -1,11 +1,11 @@
 import { Capacitor } from '@capacitor/core';
-import { BarChart3, Camera, ChevronDown, ChevronRight, ClipboardList, Copy, FileText, Flag, Globe, ImageDown, Lightbulb, MapPin, Printer, Trophy } from 'lucide-react';
+import { BadgeCheck, BarChart3, Camera, ChevronDown, ChevronRight, Copy, FileText, Flag, Globe, ImageDown, Lightbulb, MapPin, Printer, Trophy } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import CategoryIcon from '../components/CategoryIcon';
 import { StatusBadge } from '../components/IssueCard';
 import CityPickerModal from '../components/report/CityPickerModal';
-import HealthCard, { parseSummary, ratePercent, type ReportTotals } from '../components/report/HealthCard';
+import HealthCard, { calcHealth, parseSummary, ratePercent, type ReportTotals } from '../components/report/HealthCard';
 import SpeakButton from '../components/SpeakButton';
 import { api, assetUrl, isWalkthroughCurrentlyValid, type Issue } from '../lib/api';
 import { useApp } from '../lib/store';
@@ -80,8 +80,9 @@ export default function Report() {
   }
 
   const max = Math.max(1, ...(data?.byCategory.map((c) => c.n) || [1]));
+  const health = data && data.total.n > 0 ? calcHealth(data.total) : null;
   const parsed = useMemo(() => (data?.summary ? parseSummary(data.summary) : { overview: '', suggestions: [] }), [data?.summary]);
-  const titleText = `${data?.scope || activeCity + district || '全国'}无障碍记录报告`;
+  const titleText = `${data?.scope || activeCity + district || '全国'}无障碍体检报告`;
   const shareParams = new URLSearchParams();
   if (activeCity) shareParams.set('city', activeCity);
   else shareParams.set('scope', 'all');
@@ -113,7 +114,7 @@ export default function Report() {
         <button
           type="button"
           onClick={() => setPickerOpen(true)}
-          className="inline-flex min-h-10 min-w-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-field px-3 text-sm font-semibold text-ink transition active:bg-slate-100"
+          className="inline-flex min-h-10 min-w-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-surface px-3 text-sm font-semibold text-ink transition active:bg-slate-100"
         >
           {activeCity ? <MapPin className="h-4 w-4 shrink-0 text-brand" /> : <Globe className="h-4 w-4 shrink-0 text-brand" />}
           <span className="truncate">{activeCity || '全国汇总'}</span>
@@ -153,7 +154,7 @@ export default function Report() {
 
       {/* 克制纸面报告抬头的文档感视觉，取代大面积高饱和蓝渐变横幅 */}
       <div className="border-b border-slate-200 bg-white px-4 pb-4 pt-5">
-        <p className="text-sm font-semibold tracking-wide text-brand">城市无障碍记录报告</p>
+        <p className="text-sm font-semibold tracking-wide text-brand">城市无障碍体检报告</p>
         <h1 className="mt-1 text-2xl font-bold leading-snug tracking-tight text-ink [text-wrap:balance]">{titleText}</h1>
         <p className="mt-1 text-sm tabular-nums text-slate-600">
           统计更新：{data ? formatReportTime(data.generatedAt) : '正在汇总…'}
@@ -228,17 +229,17 @@ export default function Report() {
         </div>
       )}
 
-      {data && data.total.n > 0 && (
+      {data && data.total.n > 0 && health && (
         <div className="space-y-3.5 p-4">
           <HealthCard total={data.total} userVerified={data.closedLoop?.userVerified} />
 
-          {/* 走通人数已在上一张卡里，这里只看反映之后的回应 */}
+          {/* 透明进度条：明确区分「看照片已清理」与「有人走过」 */}
           {data.closedLoop && (
-            <section className="rounded-2xl bg-white p-4" aria-label="反映以后，有没有回应">
+            <section className="rounded-2xl bg-white p-4" aria-label="修好的地方，有没有人走过">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="flex items-center gap-1.5 text-lg font-semibold text-ink">
-                  <ClipboardList className="h-4 w-4 text-brand" />
-                  反映以后，有没有回应
+                  <BadgeCheck className="h-4 w-4 text-emerald-700" />
+                  修好的地方，有没有人走过
                 </h2>
                 <Link to="/pilot" className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-sm font-medium text-brand hover:underline">
                   <Flag className="h-3.5 w-3.5" />
@@ -246,14 +247,22 @@ export default function Report() {
                   <ChevronRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
-              <div className="mt-3 grid grid-cols-2 divide-x divide-slate-100 border-t border-slate-100 pt-3 text-center tabular-nums">
+              <div className="mt-3 grid grid-cols-4 divide-x divide-slate-100 border-t border-slate-100 pt-3 text-center tabular-nums">
                 <div>
-                  <p className="text-xl font-bold text-ink">{data.closedLoop.withTicket}</p>
-                  <p className="mt-0.5 text-sm text-slate-600">登记了工单号</p>
+                  <p className="text-xl font-bold text-emerald-700">{data.closedLoop.userVerified}</p>
+                  <p className="mt-0.5 text-xs text-slate-600">有人走过</p>
                 </div>
                 <div>
-                  <p className={`text-xl font-bold ${data.closedLoop.overdue > 0 ? 'text-red-700' : 'text-ink'}`}>{data.closedLoop.overdue}</p>
-                  <p className="mt-0.5 text-sm text-slate-600">超时没回应</p>
+                  <p className="text-xl font-bold text-slate-700">{data.closedLoop.awaitingVerify}</p>
+                  <p className="mt-0.5 text-xs text-slate-600">还没人走过</p>
+                </div>
+                <div>
+                  <p className="text-xl font-bold text-amber-800">{data.closedLoop.withTicket}</p>
+                  <p className="mt-0.5 text-xs text-slate-600">登记工单</p>
+                </div>
+                <div>
+                  <p className="text-xl font-bold text-red-700">{data.closedLoop.overdue}</p>
+                  <p className="mt-0.5 text-xs text-slate-600">超时没回应</p>
                 </div>
               </div>
             </section>
@@ -267,7 +276,7 @@ export default function Report() {
               </h2>
               <SpeakButton
                 label="听报告"
-                text={`${titleText}。共记录 ${data.total.n} 处问题，修好 ${data.total.fixed || 0} 处，其中有人走通 ${data.closedLoop?.userVerified || 0} 处。${data.summary}`}
+                text={`${titleText}。共记录 ${data.total.n} 处问题，已整改 ${data.total.fixed || 0} 处，其中有人走通 ${data.closedLoop?.userVerified || 0} 处。${data.summary}`}
               />
             </div>
             <p className="border-t border-slate-100 pt-3 text-base leading-relaxed text-slate-700">
@@ -325,7 +334,7 @@ export default function Report() {
                   <tr className="border-b border-slate-200 text-left text-sm text-slate-600">
                     <th className="py-2 font-semibold">区县</th>
                     <th className="py-2 font-semibold">问题数</th>
-                    <th className="py-2 font-semibold">修好</th>
+                    <th className="py-2 font-semibold">已整改</th>
                     <th className="py-2 text-right font-semibold">整改率</th>
                   </tr>
                 </thead>
@@ -425,12 +434,14 @@ export default function Report() {
         />
       )}
 
-      {posterOpen && data && data.total.n > 0 && (
+      {posterOpen && data && health && (
         <Suspense fallback={null}>
           <ReportPoster
             title={titleText}
             reportUrl={reportUrl}
-            walked={data.closedLoop?.userVerified || 0}
+            score={health.score}
+            grade={health.grade}
+            gradeColor={health.color}
             total={data.total}
             byCategory={data.byCategory}
             overview={parsed.overview || data.summary}

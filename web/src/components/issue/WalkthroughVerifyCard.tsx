@@ -173,7 +173,7 @@ export default function WalkthroughVerifyCard({
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex min-w-0 items-center gap-1.5 text-lg font-semibold text-ink">
           <BadgeCheck className={`h-4 w-4 shrink-0 ${walkthroughValid ? 'text-emerald-700' : 'text-slate-600'}`} />
-          <span className="truncate">修好了，好走吗？</span>
+          <span className="truncate">修好了，到底好不好走？</span>
         </h2>
         {walkthroughValid ? (
           <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
@@ -250,7 +250,7 @@ export default function WalkthroughVerifyCard({
 
       {/* 处置办结人不能自测通过自己的整改，给出清晰引导邀请他人实测 */}
       {selfResolverLocked && !walkthroughValid && (
-        <p className="mt-2.5 rounded-xl border border-slate-200 bg-field px-3 py-2 text-sm leading-relaxed text-slate-700">
+        <p className="mt-2.5 rounded-xl border border-slate-200 bg-surface px-3 py-2 text-sm leading-relaxed text-slate-700">
           你是该点位的整改处置人，为保证验收客观，不能自测通过自己办结的点位。欢迎点击右上角「分享」邀请轮椅或视障实际使用者现场走通验收！
         </p>
       )}
@@ -270,7 +270,7 @@ export default function WalkthroughVerifyCard({
           {selfResolverLocked
             ? '现场发现仍不便？退回继续整改'
             : walkthroughValid
-              ? '我也走过，补充一条'
+              ? '我也是实际使用者 · 补充其他视角实测或反馈退化'
               : expiredWalkthrough
                 ? '去重新走一遍确认'
                 : '我来实地走一遍并提交验收'}
@@ -389,7 +389,7 @@ export default function WalkthroughVerifyCard({
                           className={`flex min-h-11 w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-sm font-medium transition ${
                             active
                               ? 'border-emerald-600 bg-emerald-50 text-emerald-950'
-                              : 'border-slate-200 bg-field text-slate-700'
+                              : 'border-slate-200 bg-surface text-slate-700'
                           }`}
                         >
                           <span
@@ -438,7 +438,7 @@ export default function WalkthroughVerifyCard({
                       ? '可选：补充实测体验，如「轮椅独自上坡无卡顿，盲道已畅通」'
                       : '请描述实际阻碍细节（至少 4 字），如「杂物清了但坡口落差仍有 5 厘米」'
                   }
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:bg-white"
+                  className="w-full rounded-xl border border-slate-200 bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:bg-white"
                 />
               </div>
 
@@ -473,7 +473,7 @@ export default function WalkthroughVerifyCard({
                   type="button"
                   disabled={busy || submitting}
                   onClick={() => fileRef.current?.click()}
-                  className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-field px-3 text-sm font-medium text-slate-700 active:bg-slate-100"
+                  className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-surface px-3 text-sm font-medium text-slate-700 active:bg-slate-100"
                 >
                   <Camera className="h-4 w-4 text-slate-500" />
                   附带一张现场实测照片（可选，自动打码）
