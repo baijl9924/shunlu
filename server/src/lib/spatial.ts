@@ -1,5 +1,6 @@
 import {
   buildRouteSummary, classifyObstacleForProfile, compareAlongRoute, isFreshRoutePass, isTrustedPassableForRoute,
+  shouldIncludeFixedOnRoute,
   type LatLng, type MobilityProfile, type RouteAccessibilityReport, type RouteCandidateIssue,
   type RouteObstacle, type WalkingRoute,
 } from '../../../shared/route.js';
@@ -243,12 +244,14 @@ export function mergeDuplicateRouteObstacles(raw: RouteObstacle[], nowMs = Date.
         ? g.reduce((a, b) => (a.passAt || 0) <= (b.passAt || 0) ? a : b)
         : undefined;
       const pickedPass = freshBlocked || earliestPassable;
+      const latestHandledAt = g.reduce((max, x) => Math.max(max, x.handledAt || 0), 0) || null;
 
       return {
         ...best,
         alongMeters: earliestAlong,
         confirmCount: totalConfirm,
         reportCount: g.length,
+        handledAt: latestHandledAt,
         passStatus: pickedPass?.passStatus ?? '',
         passAt: pickedPass?.passAt ?? null,
         passBy: pickedPass?.passBy ?? '',
@@ -269,10 +272,10 @@ export function analyzeRouteAccessibility(
 ): RouteAccessibilityReport {
   const rawObstacles: RouteObstacle[] = [];
   for (const item of candidates) {
-    if (item.status === 'fixed' && !(item.passStatus === 'blocked' && isFreshRoutePass(item, nowMs))) continue;
+    if (!shouldIncludeFixedOnRoute(item, nowMs)) continue;
     const { offsetMeters, alongMeters } = projectPointToRoute(item, route.polyline);
     if (offsetMeters <= bufferMeters) {
-      const { priority, focusReason } = classifyObstacleForProfile(item, profile);
+      const { priority, focusReason } = classifyObstacleForProfile(item, profile, nowMs);
       rawObstacles.push({
         ...item,
         alongMeters: Math.round(alongMeters),

@@ -4,26 +4,31 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import { appHomePath } from '../App';
 import CategoryIcon from '../components/CategoryIcon';
 import ConfirmDialog from '../components/ConfirmDialog';
-import { AiVerifiedBadge, PassabilityPill, StatusBadge } from '../components/IssueCard';
+import { AiVerifiedBadge, PassabilityPill, StatusBadge, UserVerifiedBadge } from '../components/IssueCard';
 import HandleSection from '../components/issue/HandleSection';
 import IssueEditModal, { type EditFormState } from '../components/issue/IssueEditModal';
 import IssueTimeline from '../components/issue/IssueTimeline';
 import PassabilityBar from '../components/issue/PassabilityBar';
+import WalkthroughVerifyCard, { type WalkthroughPayload } from '../components/issue/WalkthroughVerifyCard';
 import PhotoLightbox from '../components/PhotoLightbox';
-import ReportTextCard from '../components/ReportTextCard';
+import ReportTextCard, { type ReportReceiptPayload } from '../components/ReportTextCard';
 import SpeakButton from '../components/SpeakButton';
 import {
   api,
   assetUrl,
+  formatFreshnessLine,
   isPassFresh,
+  isStaleDynamicIssue,
   isTrustedPassableForSafety,
   SEVERITY_TEXT,
   shouldShowPassPill,
   STATUS_TEXT,
   timeAgo,
+  verifierProfileLabel,
   type HandlerRole,
   type IssueDetail,
 } from '../lib/api';
+import { locate } from '../lib/geo';
 import { useApp } from '../lib/store';
 import { useQuickPassability } from '../lib/useQuickPassability';
 
@@ -32,7 +37,7 @@ export default function IssuePage() {
   const [searchParams] = useSearchParams();
   const loc = useLocation();
   const nav = useNavigate();
-  const { config, loggedIn, isGuest, ensureSession, openAuth, toast } = useApp();
+  const { config, loggedIn, isGuest, userGeo, ensureSession, openAuth, toast } = useApp();
   const submitQuickPass = useQuickPassability();
   const [issue, setIssue] = useState<IssueDetail | null>(null);
   const [error, setError] = useState('');
@@ -44,11 +49,14 @@ export default function IssuePage() {
   const [lightbox, setLightbox] = useState<{ src: string; caption?: string } | null>(null);
   const [editForm, setEditForm] = useState<EditFormState>({ title: '', description: '', category: '', severity: 2 });
   const handleAnchorRef = useRef<HTMLDivElement>(null);
+  const walkthroughAnchorRef = useRef<HTMLDivElement>(null);
   const scrolledRef = useRef(false);
+  const busyRef = useRef(false);
   const loadCtrlRef = useRef<AbortController | null>(null);
 
   const actionParam = searchParams.get('action');
   const initialHandleMode = actionParam === 'resolve' ? 'resolve' : actionParam === 'claim' ? 'claim' : 'none';
+  const initialWalkthroughOpen = loc.hash === '#walkthrough' || actionParam === 'walkthrough';
 
   const load = useCallback(() => {
     loadCtrlRef.current?.abort();
@@ -68,6 +76,10 @@ export default function IssuePage() {
     scrolledRef.current = false;
     setIssue(null);
     setError('');
+    setVerifyError('');
+    setEditing(false);
+    setDeleteDialogOpen(false);
+    setLightbox(null);
   }, [id]);
 
   useEffect(() => {
@@ -77,7 +89,12 @@ export default function IssuePage() {
 
   useEffect(() => {
     if (!issue || scrolledRef.current) return;
-    if (loc.hash === '#handle' || actionParam === 'resolve' || actionParam === 'claim') {
+    if (loc.hash === '#walkthrough' || actionParam === 'walkthrough') {
+      scrolledRef.current = true;
+      window.setTimeout(() => {
+        walkthroughAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
+    } else if (loc.hash === '#handle' || actionParam === 'resolve' || actionParam === 'claim') {
       scrolledRef.current = true;
       window.setTimeout(() => {
         handleAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -86,21 +103,25 @@ export default function IssuePage() {
   }, [issue, loc.hash, actionParam]);
 
   async function confirm() {
-    if (busy || !(await ensureSession())) return;
+    if (busyRef.current || busy) return;
+    busyRef.current = true;
     setBusy(true);
     try {
+      if (!(await ensureSession())) return;
       await api(`/api/issues/${id}/confirm`, { method: 'POST' });
       toast('感谢确认，这会让问题更受重视');
       load();
     } catch (e) {
       toast((e as Error).message);
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
   async function submitPassability(status: 'passable' | 'blocked', note?: string): Promise<boolean> {
-    if (!id) return false;
+    if (!id || busyRef.current) return false;
+    busyRef.current = true;
     setBusy(true);
     try {
       const r = await submitQuickPass(id, status, note);
@@ -108,24 +129,44 @@ export default function IssuePage() {
       load();
       return true;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
-  async function submitClaimOrProgress(action: 'claim' | 'progress', roleLabel: HandlerRole, note: string, photo?: Blob): Promise<boolean> {
-    if (!(await ensureSession())) return false;
+  async function submitClaimOrProgress(
+    action: 'claim' | 'progress',
+    roleLabel: HandlerRole,
+    note: string,
+    photo?: Blob,
+    extra?: { handlerOrg?: string; expectedFixAt?: string },
+  ): Promise<boolean> {
+    if (busyRef.current) return false;
+    busyRef.current = true;
     setBusy(true);
     try {
+      if (!(await ensureSession())) return false;
       let r: { message?: string };
       if (photo) {
         const fd = new FormData();
         fd.append('action', action);
         fd.append('roleLabel', roleLabel);
         fd.append('note', note);
+        if (extra?.handlerOrg) fd.append('handlerOrg', extra.handlerOrg);
+        if (extra?.expectedFixAt) fd.append('expectedFixAt', extra.expectedFixAt);
         fd.append('photo', photo, 'progress.jpg');
         r = await api(`/api/issues/${id}/handle`, { method: 'POST', body: fd });
       } else {
-        r = await api(`/api/issues/${id}/handle`, { method: 'POST', json: { action, roleLabel, note } });
+        r = await api(`/api/issues/${id}/handle`, {
+          method: 'POST',
+          json: {
+            action,
+            roleLabel,
+            note,
+            handlerOrg: extra?.handlerOrg || '',
+            expectedFixAt: extra?.expectedFixAt || '',
+          },
+        });
       }
       toast(r.message || '已更新处理进展');
       load();
@@ -134,23 +175,27 @@ export default function IssuePage() {
       toast((e as Error).message);
       return false;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
-  async function submitResolve(roleLabel: HandlerRole, note: string, photo: Blob): Promise<boolean> {
-    if (!(await ensureSession())) return false;
+  async function submitResolve(roleLabel: HandlerRole, note: string, photo: Blob, handlerOrg?: string): Promise<boolean> {
+    if (busyRef.current) return false;
+    busyRef.current = true;
     setBusy(true);
     setVerifyingFixed(true);
     setVerifyError('');
     try {
+      if (!(await ensureSession())) return false;
       const fd = new FormData();
       fd.append('action', 'resolve');
       fd.append('roleLabel', roleLabel);
       fd.append('note', note);
+      if (handlerOrg) fd.append('handlerOrg', handlerOrg);
       fd.append('photo', photo, 'resolved.jpg');
       const r = await api<{ message?: string }>(`/api/issues/${id}/handle`, { method: 'POST', body: fd });
-      toast(r.message || '已提交处理结果');
+      toast(r.message || '已提交整改后照片');
       load();
       return true;
     } catch (e) {
@@ -159,15 +204,100 @@ export default function IssuePage() {
       toast(msg);
       return false;
     } finally {
+      busyRef.current = false;
       setBusy(false);
       setVerifyingFixed(false);
     }
   }
 
-  async function submitReopen(note: string, photo?: Blob): Promise<boolean> {
-    if (!(await ensureSession())) return false;
+  async function submitWalkthrough(payload: WalkthroughPayload): Promise<boolean> {
+    if (busyRef.current || !loggedIn || isGuest) return false;
+    busyRef.current = true;
     setBusy(true);
     try {
+      const geo = await locate(3500).catch(() => userGeo || null);
+      let r: { message?: string };
+      if (payload.photo) {
+        const fd = new FormData();
+        fd.append('profile', payload.profile);
+        fd.append('passed', payload.passed ? 'true' : 'false');
+        fd.append('checks', JSON.stringify(payload.checks));
+        fd.append('note', payload.note);
+        if (geo) {
+          fd.append('lat', String(geo.lat));
+          fd.append('lng', String(geo.lng));
+        }
+        fd.append('photo', payload.photo, 'walkthrough.jpg');
+        r = await api(`/api/issues/${id}/verify-walkthrough`, { method: 'POST', body: fd });
+      } else {
+        r = await api(`/api/issues/${id}/verify-walkthrough`, {
+          method: 'POST',
+          json: {
+            profile: payload.profile,
+            passed: payload.passed,
+            checks: payload.checks,
+            note: payload.note,
+            lat: geo?.lat,
+            lng: geo?.lng,
+          },
+        });
+      }
+      toast(r.message || (payload.passed ? '实测通过，感谢验收' : '已退回继续整改'));
+      load();
+      return true;
+    } catch (e) {
+      toast((e as Error).message);
+      return false;
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function submitReportReceipt(payload: ReportReceiptPayload): Promise<boolean> {
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      if (!(await ensureSession())) return false;
+      let r: { message?: string };
+      if (payload.photo) {
+        const fd = new FormData();
+        fd.append('type', 'reported');
+        fd.append('channelUsed', payload.channelUsed);
+        fd.append('ticketNo', payload.ticketNo);
+        fd.append('note', payload.note);
+        fd.append('photo', payload.photo, 'receipt.jpg');
+        r = await api(`/api/issues/${id}/updates`, { method: 'POST', body: fd });
+      } else {
+        r = await api(`/api/issues/${id}/updates`, {
+          method: 'POST',
+          json: {
+            type: 'reported',
+            channelUsed: payload.channelUsed,
+            ticketNo: payload.ticketNo,
+            note: payload.note,
+          },
+        });
+      }
+      toast(r.message || '已登记反映回执，积分 +5');
+      load();
+      return true;
+    } catch (e) {
+      toast((e as Error).message);
+      return false;
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function submitReopen(note: string, photo?: Blob): Promise<boolean> {
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      if (!(await ensureSession())) return false;
       let r: { message?: string };
       if (photo) {
         const fd = new FormData();
@@ -185,14 +315,17 @@ export default function IssuePage() {
       toast((e as Error).message);
       return false;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
   async function addUpdate(type: 'reported' | 'recheck', photo?: Blob): Promise<boolean> {
-    if (!(await ensureSession())) return false;
+    if (busyRef.current) return false;
+    busyRef.current = true;
     setBusy(true);
     try {
+      if (!(await ensureSession())) return false;
       const fd = new FormData();
       fd.append('type', type);
       if (photo) fd.append('photo', photo, 'photo.jpg');
@@ -204,6 +337,7 @@ export default function IssuePage() {
       toast((e as Error).message);
       return false;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
@@ -321,11 +455,23 @@ export default function IssuePage() {
       : issue.status !== 'fixed'
         ? '近期暂无人确认实时通行状况，出行请谨慎留意。'
         : '';
+  const freshness = formatFreshnessLine(issue);
+  const staleDynamic = isStaleDynamicIssue(issue);
+  const statusSpeech =
+    issue.status === 'fixed'
+      ? issue.userVerifiedAt
+        ? `已由${verifierProfileLabel(issue.userVerifiedProfile)}实测确认可通行`
+        : issue.aiVerifiedFixed
+          ? 'AI 照片初审通过，尚未经轮椅或视障使用者实测验收'
+          : '已标记整改，待实际使用者实测验收'
+      : staleDynamic
+        ? `${STATUS_TEXT[issue.status]}，但已超过 48 小时未复核，现场可能已变化`
+        : STATUS_TEXT[issue.status];
   const handleSpeech =
-    issue.status === 'processing' && issue.handlerName
-      ? `当前由${issue.handlerRole || ''}${issue.handlerName}处理中${issue.handlerNote ? `：${issue.handlerNote}` : ''}。`
+    issue.status === 'processing' && (issue.handlerOrg || issue.handlerName)
+      ? `当前由${issue.handlerOrg || `${issue.handlerRole || ''}${issue.handlerName}`}处理中${issue.handlerNote ? `：${issue.handlerNote}` : ''}。`
       : '';
-  const speechSummary = `无障碍路障提示：${issue.title}。状态：${issue.aiVerifiedFixed && issue.status === 'fixed' ? 'AI 核验已整改' : STATUS_TEXT[issue.status]}，程度：${SEVERITY_TEXT[issue.severity]}。${freshPassSpeech}${handleSpeech}位置在${issue.address || '当前点位'}。现场说明：${issue.description}`;
+  const speechSummary = `无障碍路障提示：${issue.title}。${timeAgo(issue.createdAt)}发现，状态：${statusSpeech}，程度：${SEVERITY_TEXT[issue.severity]}。${freshPassSpeech}${handleSpeech}位置在${issue.address || '当前点位'}。现场说明：${issue.description}`;
 
   return (
     <div className="safe-bottom min-h-full bg-surface [--sb-pad:2.5rem]">
@@ -397,6 +543,8 @@ export default function IssuePage() {
             <StatusBadge status={issue.status} />
             {showHeaderPassPill ? (
               <PassabilityPill passStatus={issue.passStatus} passAt={issue.passAt} passNearby={issue.passNearby} />
+            ) : issue.status === 'fixed' && issue.userVerifiedAt ? (
+              <UserVerifiedBadge profile={issue.userVerifiedProfile} />
             ) : issue.aiVerifiedFixed && issue.status === 'fixed' ? (
               <AiVerifiedBadge />
             ) : null}
@@ -420,6 +568,24 @@ export default function IssuePage() {
             </span>
             <SpeakButton className="shrink-0" text={speechSummary} />
           </div>
+
+          {/* 明确告知「什么时候发现、最近有没有人确认」 */}
+          <p
+            className={`mt-2 text-[12.5px] font-medium tabular-nums ${
+              freshness.tone === 'verified'
+                ? 'text-emerald-800'
+                : freshness.tone === 'danger'
+                  ? 'text-rose-700'
+                  : freshness.tone === 'stale'
+                    ? 'text-amber-800'
+                    : freshness.tone === 'ai_only'
+                      ? 'text-teal-800'
+                      : 'text-slate-600'
+            }`}
+          >
+            {freshness.text}
+            {(issue.recurrenceCount ?? 0) >= 1 ? ` · 曾复发重开 ${issue.recurrenceCount} 次` : ''}
+          </p>
 
           <p className="mt-3 text-[14.5px] leading-relaxed text-slate-700">{issue.description}</p>
 
@@ -448,7 +614,26 @@ export default function IssuePage() {
         {/* 1. 附近路人 1 秒顺手确认通行 */}
         <PassabilityBar issue={issue} busy={busy} onSubmitPassability={submitPassability} />
 
-        {/* 2. 问题处理与 AI 验真闭环 */}
+        {/* 2. 仅对已整改点位开放「实际使用者实测验收」，防止未整改高危隐患被无图直接关单 */}
+        {issue.status === 'fixed' && (
+          <div id="walkthrough" ref={walkthroughAnchorRef} className="scroll-mt-16">
+            <WalkthroughVerifyCard
+              key={`${issue.id}:${issue.status}:${issue.userVerifiedAt || 0}`}
+              issue={issue}
+              loggedIn={loggedIn}
+              isGuest={isGuest}
+              busy={busy}
+              initialOpen={initialWalkthroughOpen}
+              onLogin={() => openAuth('login')}
+              onRegister={() => openAuth('register')}
+              onUpgrade={() => openAuth('upgrade')}
+              onSubmitWalkthrough={submitWalkthrough}
+              onPreviewPhoto={(src, caption) => setLightbox({ src, caption })}
+            />
+          </div>
+        )}
+
+        {/* 3. 问题处理与照片初审闭环 */}
         <div id="handle" ref={handleAnchorRef} className="scroll-mt-16">
           <HandleSection
             issue={issue}
@@ -468,17 +653,20 @@ export default function IssuePage() {
           />
         </div>
 
-        {/* 3. 12345 / 12315 规范反映文书 */}
+        {/* 4. 12345 / 12315 规范反映文书、工单回执台账与超期催办 */}
         <ReportTextCard
           text={issue.reportText}
           channel={issue.channel}
+          issue={issue}
+          isGuest={isGuest}
           reported={issue.reportedByMe}
           fixed={issue.status === 'fixed'}
           busy={busy}
-          onReported={() => addUpdate('reported')}
+          onSubmitReceipt={submitReportReceipt}
+          onPreviewPhoto={(src, caption) => setLightbox({ src, caption })}
         />
 
-        {/* 4. 完整处理与复查时间线 */}
+        {/* 5. 完整处理与复查时间线 */}
         <IssueTimeline issue={issue} onPreviewPhoto={(src, caption) => setLightbox({ src, caption })} />
       </div>
 

@@ -1,4 +1,6 @@
 import { Hono, type Context } from 'hono';
+import { parseDateEndOfDayCST } from '../../../shared/passability.js';
+import { normalizePilotZone } from '../../../shared/pilot.js';
 import { hashPassword, hashToken, newToken, safeEqual } from '../auth.js';
 import { db, type IssueRow, type IssueStatus } from '../db.js';
 import { clientIp, now, rateLimit, readImage, uid } from '../lib/http.js';
@@ -22,10 +24,25 @@ function applyAdminDisposition(params: {
   nextStatus: IssueStatus;
   handlerName: string;
   handlerRole: string;
+  handlerOrg?: string;
+  expectedFixAt?: number | null;
+  reportTicketNo?: string;
+  reportChannelUsed?: string;
   note: string;
   savedPhoto: string | null;
 }): { ok: true } | { ok: false; status: 404; error: string } {
-  const { issueId, nextStatus, handlerName, handlerRole, note, savedPhoto } = params;
+  const {
+    issueId,
+    nextStatus,
+    handlerName,
+    handlerRole,
+    handlerOrg = '',
+    expectedFixAt = null,
+    reportTicketNo = '',
+    reportChannelUsed = '',
+    note,
+    savedPhoto,
+  } = params;
 
   const commit = db.transaction(() => {
     const fresh = db.prepare('SELECT * FROM issues WHERE id = ?').get(issueId) as IssueRow | undefined;
@@ -79,8 +96,8 @@ function applyAdminDisposition(params: {
                 ? '管理员已将问题状态重置为「待反映」'
                 : '管理员更新了问题处置记录';
       db.prepare(
-        `INSERT INTO updates (id, issue_id, user_id, type, note, photo, role_label, actor_name, created_at)
-         VALUES (@id, @issueId, @userId, @type, @note, @photo, @roleLabel, @actorName, @ts)`,
+        `INSERT INTO updates (id, issue_id, user_id, type, note, photo, role_label, actor_name, handler_org, expected_fix_at, ticket_no, channel_used, created_at)
+         VALUES (@id, @issueId, @userId, @type, @note, @photo, @roleLabel, @actorName, @handlerOrg, @expectedFixAt, @ticketNo, @channelUsed, @ts)`,
       ).run({
         id: uid(),
         issueId: fresh.id,
@@ -90,6 +107,10 @@ function applyAdminDisposition(params: {
         photo: savedPhoto,
         roleLabel: handlerRole,
         actorName: handlerName,
+        handlerOrg,
+        expectedFixAt,
+        ticketNo: reportTicketNo,
+        channelUsed: reportChannelUsed,
         ts: leavingFixed ? ts + 1 : ts,
       });
     }
@@ -99,6 +120,10 @@ function applyAdminDisposition(params: {
       sysId: SYSTEM_ADMIN_ID,
       handlerName,
       handlerRole,
+      handlerOrg,
+      expectedFixAt,
+      reportTicketNo,
+      reportChannelUsed,
       note,
       fallbackHandlerNote:
         nextStatus === 'fixed'
@@ -116,6 +141,9 @@ function applyAdminDisposition(params: {
              handler_user_id = @sysId,
              handler_name = @handlerName,
              handler_role = @handlerRole,
+             handler_org = CASE WHEN @handlerOrg <> '' THEN @handlerOrg ELSE handler_org END,
+             report_ticket_no = CASE WHEN @reportTicketNo <> '' THEN @reportTicketNo ELSE report_ticket_no END,
+             report_channel_used = CASE WHEN @reportChannelUsed <> '' THEN @reportChannelUsed ELSE report_channel_used END,
              handler_note = CASE WHEN @note <> '' THEN @note WHEN @replaceEmptyNote = 1 THEN @fallbackHandlerNote ELSE handler_note END,
              handled_at = @ts,
              resolved_at = COALESCE(resolved_at, @ts),
@@ -130,20 +158,34 @@ function applyAdminDisposition(params: {
          WHERE id = @id`,
       ).run(baseNamed);
     } else if (nextStatus === 'pending') {
-      // 回到「待反映」时无条件清空已反映/处理人/结案与 AI 核验状态，防止列表或详情展示互相矛盾的残留字段
+      // 回到「待反映」时无条件清空已反映/处理人/结案与 AI 核验/实测状态，防止列表或详情展示互相矛盾的残留字段
       db.prepare(
         `UPDATE issues
          SET status = 'pending',
              ai_verified_fixed = 0,
              ai_verify_note = '',
              ai_verified_at = NULL,
+             user_verified_at = NULL,
+             user_verified_user_id = '',
+             user_verified_by = '',
+             user_verified_profile = '',
+             user_verified_checks = '',
+             user_verified_note = '',
+             user_verified_nearby = 0,
              reported_at = NULL,
+             report_channel_used = '',
+             report_ticket_no = '',
+             report_receipt_photo = '',
+             report_submitted_user_id = '',
+             report_submitted_by = '',
              resolved_at = NULL,
              handler_user_id = '',
              handler_name = '',
              handler_role = '',
+             handler_org = '',
              handler_note = '',
              handled_at = NULL,
+             expected_fix_at = NULL,
              pass_status = CASE WHEN @leavingFixed = 1 THEN 'blocked' ELSE pass_status END,
              pass_at = CASE WHEN @leavingFixed = 1 THEN @ts ELSE pass_at END,
              pass_user_id = CASE WHEN @leavingFixed = 1 THEN @sysId ELSE pass_user_id END,
@@ -165,13 +207,27 @@ function applyAdminDisposition(params: {
              ai_verified_fixed = 0,
              ai_verify_note = '',
              ai_verified_at = NULL,
+             user_verified_at = NULL,
+             user_verified_user_id = '',
+             user_verified_by = '',
+             user_verified_profile = '',
+             user_verified_checks = '',
+             user_verified_note = '',
+             user_verified_nearby = 0,
              resolved_at = NULL,
              reported_at = CASE WHEN @leavingFixed = 1 THEN @ts ELSE COALESCE(reported_at, @ts) END,
+             report_ticket_no = CASE WHEN @reportTicketNo <> '' THEN @reportTicketNo WHEN @leavingFixed = 1 THEN '' ELSE report_ticket_no END,
+             report_channel_used = CASE WHEN @reportChannelUsed <> '' THEN @reportChannelUsed WHEN @leavingFixed = 1 THEN '' ELSE report_channel_used END,
+             report_receipt_photo = CASE WHEN @leavingFixed = 1 THEN '' ELSE report_receipt_photo END,
+             report_submitted_user_id = CASE WHEN @leavingFixed = 1 THEN '' ELSE report_submitted_user_id END,
+             report_submitted_by = CASE WHEN @leavingFixed = 1 THEN '' ELSE report_submitted_by END,
              handler_user_id = CASE WHEN @clearHandler = 1 THEN '' ELSE handler_user_id END,
              handler_name = CASE WHEN @clearHandler = 1 THEN '' ELSE handler_name END,
              handler_role = CASE WHEN @clearHandler = 1 THEN '' ELSE handler_role END,
+             handler_org = CASE WHEN @clearHandler = 1 THEN '' ELSE handler_org END,
              handler_note = CASE WHEN @clearHandler = 1 THEN '' ELSE CASE WHEN @note <> '' THEN @note ELSE handler_note END END,
              handled_at = CASE WHEN @clearHandler = 1 THEN NULL ELSE handled_at END,
+             expected_fix_at = CASE WHEN @clearHandler = 1 THEN NULL ELSE expected_fix_at END,
              pass_status = CASE WHEN @leavingFixed = 1 THEN '' ELSE pass_status END,
              pass_at = CASE WHEN @leavingFixed = 1 THEN NULL ELSE pass_at END,
              pass_user_id = CASE WHEN @leavingFixed = 1 THEN '' ELSE pass_user_id END,
@@ -183,18 +239,32 @@ function applyAdminDisposition(params: {
          WHERE id = @id`,
       ).run({ ...baseNamed, clearHandler });
     } else {
-      // processing（若由已整改重开并进入处理中，清空旧轮次的 reported_at 与 pass_*）
+      // processing（若由已整改重开并进入处理中，完整清空旧轮次的 reported_*、实测验收与 pass_*）
       db.prepare(
         `UPDATE issues
          SET status = 'processing',
              ai_verified_fixed = 0,
              ai_verify_note = '',
              ai_verified_at = NULL,
+             user_verified_at = NULL,
+             user_verified_user_id = '',
+             user_verified_by = '',
+             user_verified_profile = '',
+             user_verified_checks = '',
+             user_verified_note = '',
+             user_verified_nearby = 0,
              reported_at = CASE WHEN @leavingFixed = 1 THEN NULL ELSE reported_at END,
+             report_channel_used = CASE WHEN @reportChannelUsed <> '' THEN @reportChannelUsed WHEN @leavingFixed = 1 THEN '' ELSE report_channel_used END,
+             report_ticket_no = CASE WHEN @reportTicketNo <> '' THEN @reportTicketNo WHEN @leavingFixed = 1 THEN '' ELSE report_ticket_no END,
+             report_receipt_photo = CASE WHEN @leavingFixed = 1 THEN '' ELSE report_receipt_photo END,
+             report_submitted_user_id = CASE WHEN @leavingFixed = 1 THEN '' ELSE report_submitted_user_id END,
+             report_submitted_by = CASE WHEN @leavingFixed = 1 THEN '' ELSE report_submitted_by END,
              resolved_at = NULL,
              handler_user_id = @sysId,
              handler_name = @handlerName,
              handler_role = @handlerRole,
+             handler_org = CASE WHEN @handlerOrg <> '' THEN @handlerOrg ELSE handler_org END,
+             expected_fix_at = COALESCE(@expectedFixAt, expected_fix_at),
              handler_note = CASE WHEN @note <> '' THEN @note WHEN @replaceEmptyNote = 1 THEN @fallbackHandlerNote ELSE handler_note END,
              handled_at = @ts,
              pass_status = CASE WHEN @leavingFixed = 1 THEN '' ELSE pass_status END,
@@ -249,16 +319,27 @@ adminRoutes.patch('/api/admin/issues/:id', async (c) => {
     db.prepare('UPDATE issues SET hidden = ?, updated_at = ? WHERE id = ?').run(body.hidden ? 1 : 0, ts, issueId);
     db.prepare('DELETE FROM report_cache').run();
   }
+  if (typeof body.pilotZone === 'string') {
+    db.prepare('UPDATE issues SET pilot_zone = ?, updated_at = ? WHERE id = ?').run(normalizePilotZone(body.pilotZone), ts, issueId);
+  }
   if (VALID_STATUSES.includes(body.status)) {
     const actorName = resolveAdminDisplayName(c);
     const handlerName = String(body.handlerName || actorName).trim().slice(0, 24) || actorName;
     const handlerRole = String(body.handlerRole || '平台管理员').trim().slice(0, 24) || '平台管理员';
+    const handlerOrg = String(body.handlerOrg || '').trim().slice(0, 40);
+    const expectedFixAt = parseDateEndOfDayCST(body.expectedFixAt, ts);
+    const reportTicketNo = String(body.reportTicketNo || '').trim().slice(0, 48);
+    const reportChannelUsed = String(body.reportChannelUsed || '').trim().slice(0, 24);
     const note = String(body.note || '').trim().slice(0, 200);
     const res = applyAdminDisposition({
       issueId,
       nextStatus: body.status as IssueStatus,
       handlerName,
       handlerRole,
+      handlerOrg,
+      expectedFixAt,
+      reportTicketNo,
+      reportChannelUsed,
       note,
       savedPhoto: null,
     });
@@ -278,14 +359,24 @@ adminRoutes.post('/api/admin/issues/:id/handle', async (c) => {
   let nextStatusRaw = '';
   let handlerName = '';
   let handlerRole = '';
+  let handlerOrg = '';
+  let expectedFixAt: number | null = null;
+  let reportTicketNo = '';
+  let reportChannelUsed = '';
   let note = '';
   let rawPhoto: Buffer | null = null;
+
+  const parseExpectedTs = (v: unknown): number | null => parseDateEndOfDayCST(v, now());
 
   if (ct.includes('multipart/form-data')) {
     const body = await c.req.parseBody();
     nextStatusRaw = String(body.status || '');
     handlerName = String(body.handlerName || '').trim().slice(0, 24);
     handlerRole = String(body.handlerRole || '').trim().slice(0, 24);
+    handlerOrg = String(body.handlerOrg || '').trim().slice(0, 40);
+    expectedFixAt = parseExpectedTs(body.expectedFixAt);
+    reportTicketNo = String(body.reportTicketNo || '').trim().slice(0, 48);
+    reportChannelUsed = String(body.reportChannelUsed || '').trim().slice(0, 24);
     note = String(body.note || '').trim().slice(0, 200);
     try {
       rawPhoto = await readImage(body.photo);
@@ -297,6 +388,10 @@ adminRoutes.post('/api/admin/issues/:id/handle', async (c) => {
     nextStatusRaw = String(body.status || '');
     handlerName = String(body.handlerName || '').trim().slice(0, 24);
     handlerRole = String(body.handlerRole || '').trim().slice(0, 24);
+    handlerOrg = String(body.handlerOrg || '').trim().slice(0, 40);
+    expectedFixAt = parseExpectedTs(body.expectedFixAt);
+    reportTicketNo = String(body.reportTicketNo || '').trim().slice(0, 48);
+    reportChannelUsed = String(body.reportChannelUsed || '').trim().slice(0, 24);
     note = String(body.note || '').trim().slice(0, 200);
   }
 
@@ -321,6 +416,10 @@ adminRoutes.post('/api/admin/issues/:id/handle', async (c) => {
       nextStatus,
       handlerName: finalName,
       handlerRole: finalRole,
+      handlerOrg,
+      expectedFixAt,
+      reportTicketNo,
+      reportChannelUsed,
       note,
       savedPhoto,
     }),

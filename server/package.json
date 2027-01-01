@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "node --watch --import tsx src/index.ts",
     "start": "tsx src/index.ts",
-    "test": "tsx --test src/unit.test.ts src/issues.test.ts src/browse.test.ts src/hardening.test.ts",
+    "test": "tsx --test src/unit.test.ts src/issues.test.ts src/browse.test.ts src/hardening.test.ts src/closedloop.test.ts",
     "smoke": "tsx src/smoke.ts",
     "typecheck": "tsc --noEmit"
   },

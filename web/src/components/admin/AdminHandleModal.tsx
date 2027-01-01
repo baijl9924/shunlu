@@ -1,6 +1,6 @@
 import { Camera, CheckCircle2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { api, HANDLER_ROLES, STATUS_TEXT, type Issue, type IssueStatus } from '../../lib/api';
+import { api, formatDateInputCST, HANDLER_ROLES, STATUS_TEXT, type Issue, type IssueStatus } from '../../lib/api';
 import { compressImage } from '../../lib/image';
 import { useModalDismiss } from '../../lib/useModalDismiss';
 
@@ -32,6 +32,8 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
   // 默认使用当前管理员身份，不预填前市民处理人姓名/旧备注，避免直接保存时误冒用市民名义
   const [role, setRole] = useState<string>('平台管理员');
   const [name, setName] = useState(defaultActorName);
+  const [handlerOrg, setHandlerOrg] = useState(issue.handlerOrg || '');
+  const [expectedFixDate, setExpectedFixDate] = useState(formatDateInputCST(issue.expectedFixAt));
   const [note, setNote] = useState('');
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [photoPreview, setPhotoPreview] = useState('');
@@ -63,6 +65,8 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
       fd.append('status', status);
       fd.append('handlerRole', role);
       fd.append('handlerName', name.trim());
+      if (handlerOrg.trim()) fd.append('handlerOrg', handlerOrg.trim());
+      if (expectedFixDate) fd.append('expectedFixAt', expectedFixDate);
       fd.append('note', note.trim());
       if (photo) fd.append('photo', photo, 'handle.jpg');
       await api(`/api/admin/issues/${issue.id}/handle`, { method: 'POST', body: fd });
@@ -108,9 +112,9 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
             type="button"
             onClick={onClose}
             aria-label="关闭受理与处置弹窗"
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
@@ -156,6 +160,28 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
           />
         </label>
 
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="mb-1 block text-[12px] font-semibold text-slate-700">具体责任单位（可选）</span>
+            <input
+              value={handlerOrg}
+              onChange={(e) => setHandlerOrg(e.target.value)}
+              maxLength={40}
+              placeholder="如：吉大后勤保障处"
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[13.5px] outline-none focus:border-brand"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[12px] font-semibold text-slate-700">预计完成日期（可选）</span>
+            <input
+              type="date"
+              value={expectedFixDate}
+              onChange={(e) => setExpectedFixDate(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[13.5px] outline-none focus:border-brand"
+            />
+          </label>
+        </div>
+
         <div>
           <span className="mb-1 block text-[12px] font-semibold text-slate-700">处理措施说明（将公开展示在时间线中）</span>
           <textarea
@@ -191,11 +217,15 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
               const f = e.target.files?.[0];
               e.target.value = '';
               if (!f) return;
-              const compressed = await compressImage(f);
-              if (!mountedRef.current) return;
-              const nextUrl = URL.createObjectURL(compressed);
-              setPhoto(compressed);
-              setPhotoPreview(nextUrl);
+              try {
+                const compressed = await compressImage(f);
+                if (!mountedRef.current) return;
+                const nextUrl = URL.createObjectURL(compressed);
+                setPhoto(compressed);
+                setPhotoPreview(nextUrl);
+              } catch (err) {
+                alert((err as Error).message || '图片处理失败，请重新选择常见格式照片');
+              }
             }}
           />
           <div className="flex items-center gap-3">

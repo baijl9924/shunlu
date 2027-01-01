@@ -1,3 +1,5 @@
+import { computeSlaStatus, STRUCTURAL_HAZARDS } from '../../../shared/passability.js';
+import { getPilotZone, PILOT_ZONES, type PilotZoneConfig } from '../../../shared/pilot.js';
 import { db, type IssueRow, type IssueStatus } from '../db.js';
 import { PASSABILITY_ROUTE_MS, scoreActionableIssue } from './recheck.js';
 import { boundingBox, distanceMeters, polylineBounds, type LatLng, type RouteCandidateIssue } from './spatial.js';
@@ -5,7 +7,8 @@ import { boundingBox, distanceMeters, polylineBounds, type LatLng, type RouteCan
 export const ISSUE_SELECT = `
   SELECT i.*, u.nickname, u.is_guest AS is_guest_author,
     (SELECT COUNT(*) FROM confirmations c WHERE c.issue_id = i.id) AS confirm_count,
-    (SELECT pu.is_guest FROM users pu WHERE pu.id = i.pass_user_id) AS pass_is_guest
+    (SELECT pu.is_guest FROM users pu WHERE pu.id = i.pass_user_id) AS pass_is_guest,
+    (SELECT COUNT(*) FROM updates ru WHERE ru.issue_id = i.id AND ru.type IN ('reopened','walkthrough_failed')) AS recurrence_count
   FROM issues i JOIN users u ON u.id = i.user_id`;
 
 export type EnrichedIssueRow = IssueRow & {
@@ -13,9 +16,35 @@ export type EnrichedIssueRow = IssueRow & {
   nickname?: string;
   is_guest_author?: number;
   pass_is_guest?: number | null;
+  recurrence_count?: number;
 };
 
+function parseChecksJson(raw?: string): string[] {
+  if (!raw) return [];
+  try {
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.map((x) => String(x)).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function detectPilotZoneForCoord(lat: number, lng: number): string {
+  for (const z of PILOT_ZONES) {
+    if (distanceMeters({ lat, lng }, { lat: z.lat, lng: z.lng }) <= z.radiusMeters) {
+      return z.id;
+    }
+  }
+  return '';
+}
+
 export function publicIssue(i: EnrichedIssueRow) {
+  const sla = computeSlaStatus({
+    status: i.status,
+    reportedAt: i.reported_at,
+    handledAt: i.handled_at,
+    expectedFixAt: i.expected_fix_at,
+  });
   return {
     id: i.id,
     lat: i.lat,
@@ -34,15 +63,28 @@ export function publicIssue(i: EnrichedIssueRow) {
     status: i.status,
     hidden: !!i.hidden,
     confirmCount: i.confirm_count ?? 0,
+    recurrenceCount: i.recurrence_count ?? 0,
     nickname: i.nickname ?? '',
     isGuestAuthor: !!i.is_guest_author,
     aiVerifiedFixed: !!i.ai_verified_fixed,
     aiVerifyNote: i.ai_verify_note || '',
     aiVerifiedAt: i.ai_verified_at || null,
+    userVerifiedAt: i.user_verified_at || null,
+    userVerifiedBy: i.user_verified_by || '',
+    userVerifiedProfile: i.user_verified_profile || '',
+    userVerifiedChecks: parseChecksJson(i.user_verified_checks),
+    userVerifiedNote: i.user_verified_note || '',
+    userVerifiedNearby: !!i.user_verified_nearby,
+    reportChannelUsed: i.report_channel_used || '',
+    reportTicketNo: i.report_ticket_no || '',
+    reportReceiptPhoto: i.report_receipt_photo ? `/uploads/${i.report_receipt_photo}` : '',
+    reportSubmittedBy: i.report_submitted_by || '',
     handlerName: i.handler_name || '',
     handlerRole: i.handler_role || '',
+    handlerOrg: i.handler_org || '',
     handlerNote: i.handler_note || '',
     handledAt: i.handled_at || null,
+    expectedFixAt: i.expected_fix_at || null,
     isAdminResolved: i.handler_user_id === 'system_admin',
     reportedAt: i.reported_at || null,
     resolvedAt: i.resolved_at || null,
@@ -53,6 +95,9 @@ export function publicIssue(i: EnrichedIssueRow) {
     passIsGuest: !!i.pass_is_guest,
     passDistance: i.pass_distance ?? null,
     passNote: i.pass_note || '',
+    pilotZone: i.pilot_zone || '',
+    slaStatus: sla.slaStatus,
+    overdueDays: sla.overdueDays,
     createdAt: i.created_at,
   };
 }
@@ -79,6 +124,7 @@ export function computeBadges(stats: Record<string, number>) {
     { id: 'fixer', name: '见证改变', desc: '你标记的问题有 1 个已整改', got: stats.fixed >= 1 },
     { id: 'recheck', name: '回头看', desc: '提交 1 次整改复查', got: stats.rechecks >= 1 },
     { id: 'handler', name: '顺手解困', desc: '参与处理或顺手确认通行 1 次', got: (stats.handled ?? 0) >= 1 },
+    { id: 'walkthrough', name: '实测验收官', desc: '完成 1 次轮椅/视障/婴儿车实地走通验收', got: (stats.walkthroughs ?? 0) >= 1 },
     { id: 'traveler', name: '城市漫游者', desc: '在 2 个以上城市留下标记', got: stats.cities >= 2 },
   ];
 }
@@ -87,8 +133,8 @@ export function computeBadges(stats: Record<string, number>) {
 const detailStmt = db.prepare(`${ISSUE_SELECT} WHERE i.hidden = 0 AND i.id IN (SELECT value FROM json_each(?))`);
 
 function issueDetails(ids: string[]) {
-  const rows = ids.length ? detailStmt.all(JSON.stringify(ids)) as EnrichedIssueRow[] : [];
-  return new Map(rows.map(row => [row.id, publicIssue(row)]));
+  const rows = ids.length ? (detailStmt.all(JSON.stringify(ids)) as EnrichedIssueRow[]) : [];
+  return new Map(rows.map((row) => [row.id, publicIssue(row)]));
 }
 
 const nearbyBoxStmt = db.prepare(
@@ -100,12 +146,21 @@ const nearbyBoxStmt = db.prepare(
      AND i.lng BETWEEN ? AND ?`,
 );
 
-/** 返回某问题点最近一次「重新开启」时间戳，用于隔离不同处置轮次的复查与结案共识 */
+/** 返回某问题点最近一次完整「重新开启」时间戳（用于隔离不同工单周期的 reportedByMe 判断） */
 export function latestReopenTs(issueId: string): number {
   return (
-    db.prepare("SELECT COALESCE(MAX(created_at), 0) AS ts FROM updates WHERE issue_id = ? AND type = 'reopened'").get(issueId) as {
-      ts: number;
-    }
+    db
+      .prepare("SELECT COALESCE(MAX(created_at), 0) AS ts FROM updates WHERE issue_id = ? AND type = 'reopened'")
+      .get(issueId) as { ts: number }
+  ).ts;
+}
+
+/** 返回某问题点最近一次「重新开启」或「实测不通过退回」时间戳（用于隔离不同结案共识轮次） */
+export function latestResolutionCycleTs(issueId: string): number {
+  return (
+    db
+      .prepare("SELECT COALESCE(MAX(created_at), 0) AS ts FROM updates WHERE issue_id = ? AND type IN ('reopened','walkthrough_failed')")
+      .get(issueId) as { ts: number }
   ).ts;
 }
 
@@ -164,8 +219,10 @@ export function findNearbyDuplicates(params: {
 }) {
   const radius = Math.max(10, Math.min(200, Math.round(params.radiusMeters ?? 50)));
   const box = boundingBox(params.lat, params.lng, radius);
-  const rows = nearbyBoxStmt.all(box.minLat, box.maxLat, box.minLng, box.maxLng) as
-    Pick<EnrichedIssueRow, 'id' | 'lat' | 'lng' | 'category' | 'user_id' | 'created_at' | 'confirm_count'>[];
+  const rows = nearbyBoxStmt.all(box.minLat, box.maxLat, box.minLng, box.maxLng) as Pick<
+    EnrichedIssueRow,
+    'id' | 'lat' | 'lng' | 'category' | 'user_id' | 'created_at' | 'confirm_count'
+  >[];
 
   const matches = rows
     .map((row) => ({
@@ -176,13 +233,16 @@ export function findNearbyDuplicates(params: {
     .filter((item) => item.distance <= radius)
     .sort((a, b) => {
       if (a.sameCategory !== b.sameCategory) return a.sameCategory ? -1 : 1;
-      return Math.floor(a.distance / 5) - Math.floor(b.distance / 5)
-        || (b.row.confirm_count ?? 0) - (a.row.confirm_count ?? 0)
-        || a.distance - b.distance || b.row.created_at - a.row.created_at;
+      return (
+        Math.floor(a.distance / 5) - Math.floor(b.distance / 5) ||
+        (b.row.confirm_count ?? 0) - (a.row.confirm_count ?? 0) ||
+        a.distance - b.distance ||
+        b.row.created_at - a.row.created_at
+      );
     })
     .slice(0, params.limit ?? 5);
 
-  const ids = matches.map(m => m.row.id);
+  const ids = matches.map((m) => m.row.id);
   const details = issueDetails(ids);
   const confirmedSet = new Set<string>();
   if (params.userId && matches.length > 0) {
@@ -200,25 +260,33 @@ export function findNearbyDuplicates(params: {
   }));
 }
 
+const STRUCTURAL_SQL_LIST = [...STRUCTURAL_HAZARDS].map((c) => `'${c.replace(/'/g, "''")}'`).join(',');
+
 // 外包框还包括不沿路的点位，不能在投影到折线之前按任意顺序截断。
+// 结构性隐患已标为整改但尚未经轮椅/视障用户实测（无论是否过 AI 照片初审），均纳入沿途谨慎提醒。
 const routeBoxStmt = db.prepare(
   `SELECT i.id, i.lat, i.lng, i.address, i.city, i.district, i.category, i.severity, i.title,
           i.description, i.photo, i.status, i.pass_status, i.pass_at, i.pass_by, i.pass_nearby,
-          i.handler_name, i.created_at, pu.is_guest AS pass_is_guest,
-          (SELECT COUNT(*) FROM confirmations c WHERE c.issue_id = i.id) AS confirm_count
+          i.ai_verified_fixed, i.user_verified_at, i.user_verified_profile,
+          i.handler_name, i.handled_at, i.created_at, pu.is_guest AS pass_is_guest,
+          (SELECT COUNT(*) FROM confirmations c WHERE c.issue_id = i.id) AS confirm_count,
+          (SELECT COUNT(*) FROM updates ru WHERE ru.issue_id = i.id AND ru.type IN ('reopened','walkthrough_failed')) AS recurrence_count
    FROM issues i LEFT JOIN users pu ON pu.id = i.pass_user_id
-   WHERE i.hidden = 0 AND (i.status <> 'fixed' OR (i.pass_status = 'blocked' AND i.pass_at >= ?))
+   WHERE i.hidden = 0
+     AND (
+       i.status <> 'fixed'
+       OR (i.pass_status = 'blocked' AND i.pass_at >= ?)
+       OR (i.status = 'fixed' AND i.user_verified_at IS NULL AND i.category IN (${STRUCTURAL_SQL_LIST}))
+     )
      AND i.lat BETWEEN ? AND ?
      AND i.lng BETWEEN ? AND ?`,
 );
 
-/** 已整改工单若收到近期受阻反馈，仍需提醒出行者，但不改变工单状态。 */
+/** 已整改工单若收到近期受阻反馈，或结构性隐患尚未经实际使用者实测，仍需提醒出行者 */
 export function queryRouteCandidates(polyline: LatLng[], padMeters: number, nowMs = Date.now()): RouteCandidateIssue[] {
   if (polyline.length === 0) return [];
   const box = polylineBounds(polyline, padMeters);
-  const rows = routeBoxStmt.all(
-    nowMs - PASSABILITY_ROUTE_MS, box.minLat, box.maxLat, box.minLng, box.maxLng,
-  ) as EnrichedIssueRow[];
+  const rows = routeBoxStmt.all(nowMs - PASSABILITY_ROUTE_MS, box.minLat, box.maxLat, box.minLng, box.maxLng) as EnrichedIssueRow[];
   return rows.map((row) => ({
     id: row.id,
     lat: row.lat,
@@ -233,22 +301,28 @@ export function queryRouteCandidates(polyline: LatLng[], padMeters: number, nowM
     photo: `/uploads/${row.photo}`,
     status: row.status,
     confirmCount: row.confirm_count ?? 0,
+    recurrenceCount: row.recurrence_count ?? 0,
     passStatus: (row.pass_status || '') as '' | 'passable' | 'blocked',
     passAt: row.pass_at || null,
     passBy: row.pass_by || '',
     passNearby: !!row.pass_nearby,
     passIsGuest: !!row.pass_is_guest,
+    aiVerifiedFixed: !!row.ai_verified_fixed,
+    userVerifiedAt: row.user_verified_at || null,
+    userVerifiedProfile: row.user_verified_profile || '',
     handlerName: row.handler_name || '',
+    handledAt: row.handled_at || null,
     createdAt: row.created_at,
   }));
 }
 
-/** 聚合待处理与急需路人顺手回看的问题列表，支撑首页「顺手确认」抽屉与「问题处理台」 */
+/** 聚合待处理、急需顺手回看与待实际使用者实测验收清单 */
 export function queryActionableIssues(params: {
   lat?: number | null;
   lng?: number | null;
   city?: string;
-  status?: IssueStatus | 'need_confirm' | '';
+  pilotZone?: string;
+  status?: IssueStatus | 'need_confirm' | 'awaiting_verify' | '';
   limit?: number;
   offset?: number;
   nowMs?: number;
@@ -260,51 +334,105 @@ export function queryActionableIssues(params: {
     baseWhere.push('i.city = ?');
     baseArgs.push(params.city);
   }
+  if (params.pilotZone) {
+    // 历史与新建记录均已按精准球面半径回填/写入 pilot_zone，直接走索引精确筛选，避免外包框四角越界
+    baseWhere.push('i.pilot_zone = ?');
+    baseArgs.push(params.pilotZone);
+  }
   const baseSql = baseWhere.join(' AND ');
 
-  // 1. 全量精确统计四态数量（不被列表分页 LIMIT 截断，与 /api/stats 保持严格一致）
-  const counts = { pending: 0, reported: 0, processing: 0, fixed: 0, needConfirm: 0 };
+  // 1. 全量精确统计四态数量 + 待实测验收数量
+  const counts = { pending: 0, reported: 0, processing: 0, fixed: 0, needConfirm: 0, awaitingVerify: 0 };
   const groupedCounts = db
     .prepare(`SELECT status, COUNT(*) AS n FROM issues i WHERE ${baseSql} GROUP BY status`)
     .all(...baseArgs) as { status: IssueStatus; n: number }[];
   for (const row of groupedCounts) {
     if (row.status in counts) counts[row.status] = row.n;
   }
+  counts.awaitingVerify = (
+    db
+      .prepare(`SELECT COUNT(*) AS n FROM issues i WHERE ${baseSql} AND i.status = 'fixed' AND i.user_verified_at IS NULL`)
+      .get(...baseArgs) as { n: number }
+  ).n;
 
-  // 回看分数取决于用户位置和当前时间，必须先对全量可见候选评分，再分页读取详情。
   const limit = Math.max(1, Math.min(100, Math.round(params.limit ?? 30)));
-  const pos = typeof params.lat === 'number' && Number.isFinite(params.lat)
-    && typeof params.lng === 'number' && Number.isFinite(params.lng)
-    ? { lat: params.lat, lng: params.lng } : null;
-  type TaskRow = Pick<EnrichedIssueRow, 'id' | 'lat' | 'lng' | 'status' | 'created_at' | 'severity' | 'category'
-    | 'reported_at' | 'handled_at' | 'pass_status' | 'pass_at' | 'pass_nearby' | 'pass_is_guest'>;
+  const pos =
+    typeof params.lat === 'number' && Number.isFinite(params.lat) && typeof params.lng === 'number' && Number.isFinite(params.lng)
+      ? { lat: params.lat, lng: params.lng }
+      : null;
+  type TaskRow = Pick<
+    EnrichedIssueRow,
+    | 'id'
+    | 'lat'
+    | 'lng'
+    | 'status'
+    | 'created_at'
+    | 'severity'
+    | 'category'
+    | 'reported_at'
+    | 'handled_at'
+    | 'pass_status'
+    | 'pass_at'
+    | 'pass_nearby'
+    | 'pass_is_guest'
+  >;
   const score = (row: TaskRow) => {
     const dist = pos ? Math.round(distanceMeters(pos, row)) : null;
-    const meta = scoreActionableIssue({
-      status: row.status, severity: row.severity, createdAt: row.created_at,
-      category: row.category, passNearby: !!row.pass_nearby, passIsGuest: !!row.pass_is_guest,
-      reportedAt: row.reported_at, handledAt: row.handled_at, passAt: row.pass_at, passStatus: row.pass_status,
-    }, dist, nowMs);
+    const meta = scoreActionableIssue(
+      {
+        status: row.status,
+        severity: row.severity,
+        createdAt: row.created_at,
+        category: row.category,
+        passNearby: !!row.pass_nearby,
+        passIsGuest: !!row.pass_is_guest,
+        reportedAt: row.reported_at,
+        handledAt: row.handled_at,
+        passAt: row.pass_at,
+        passStatus: row.pass_status,
+      },
+      dist,
+      nowMs,
+    );
     return {
-      id: row.id, status: row.status, createdAt: row.created_at, distanceMeters: dist,
-      hoursSinceActivity: meta.hoursSinceActivity, daysSinceReported: meta.daysSinceReported,
-      needsRecheck: meta.needsRecheck, actionScore: meta.score,
+      id: row.id,
+      status: row.status,
+      createdAt: row.created_at,
+      distanceMeters: dist,
+      hoursSinceActivity: meta.hoursSinceActivity,
+      daysSinceReported: meta.daysSinceReported,
+      needsRecheck: meta.needsRecheck,
+      actionScore: meta.score,
     };
   };
   type Task = ReturnType<typeof score>;
   const fields = `id, lat, lng, status, created_at, severity, category, reported_at, handled_at, pass_status, pass_at, pass_nearby,
     CASE WHEN pass_status = 'passable' AND pass_nearby = 0
       THEN (SELECT is_guest FROM users WHERE id = i.pass_user_id) END AS pass_is_guest`;
-  const rows = db.prepare(`SELECT ${fields} FROM issues i WHERE ${baseSql} AND i.status <> 'fixed'`)
-    .all(...baseArgs) as TaskRow[];
+  const rows = db.prepare(`SELECT ${fields} FROM issues i WHERE ${baseSql} AND i.status <> 'fixed'`).all(...baseArgs) as TaskRow[];
   const active = rows.map(score);
   const byScore = (a: Task, b: Task) => b.actionScore - a.actionScore || b.createdAt - a.createdAt || a.id.localeCompare(b.id);
-  const overdue = active.filter(i => i.needsRecheck).sort(byScore);
+  const overdue = active.filter((i) => i.needsRecheck).sort(byScore);
   counts.needConfirm = overdue.length;
   const quick = overdue.slice(0, Math.min(15, limit));
 
-  // “全部任务”中已整改记录排在活动记录之后。跨页时只查询仍需补齐的已整改行。
   const offset = params.offset ?? 0;
+
+  // 专属分支：待实际使用者实测验收（已拍整改照/AI初审通过，尚未经轮椅/视障用户走通）
+  if (params.status === 'awaiting_verify') {
+    const awaitingRows = db
+      .prepare(
+        `SELECT ${fields} FROM issues i WHERE ${baseSql} AND i.status = 'fixed' AND i.user_verified_at IS NULL
+         ORDER BY i.ai_verified_fixed DESC, COALESCE(i.resolved_at, i.updated_at) DESC, i.id LIMIT ? OFFSET ?`,
+      )
+      .all(...baseArgs, limit, offset) as TaskRow[];
+    const selected = awaitingRows.map(score);
+    const nextOffset = offset + selected.length < counts.awaitingVerify ? offset + selected.length : null;
+    const details = issueDetails([...new Set([...quick, ...selected].map((i) => i.id))]);
+    const enrich = (task: Task) => ({ ...details.get(task.id)!, ...task });
+    return { counts, needConfirm: quick.map(enrich), items: selected.map(enrich), nextOffset };
+  }
+
   const includeFixed = !params.status || params.status === 'fixed';
   let ranked: Task[];
   if (params.status === 'need_confirm') {
@@ -312,7 +440,7 @@ export function queryActionableIssues(params: {
   } else if (params.status === 'fixed') {
     ranked = [];
   } else if (params.status) {
-    ranked = active.filter(i => i.status === params.status);
+    ranked = active.filter((i) => i.status === params.status);
     ranked.sort((a, b) => (a.distanceMeters ?? 0) - (b.distanceMeters ?? 0) || byScore(a, b));
   } else {
     const order: Record<IssueStatus, number> = { processing: 0, reported: 1, pending: 2, fixed: 3 };
@@ -322,16 +450,84 @@ export function queryActionableIssues(params: {
   const selected = ranked.slice(offset, offset + limit);
   const total = ranked.length + (includeFixed ? counts.fixed : 0);
   if (includeFixed && selected.length < limit && offset < total && counts.fixed > 0) {
-    const fixed = db.prepare(
-      `SELECT ${fields} FROM issues i WHERE ${baseSql} AND i.status = 'fixed'
-       ORDER BY COALESCE(i.resolved_at, i.updated_at) DESC, i.id LIMIT ? OFFSET ?`,
-    ).all(...baseArgs, limit - selected.length, Math.max(0, offset - ranked.length)) as TaskRow[];
+    const fixed = db
+      .prepare(
+        `SELECT ${fields} FROM issues i WHERE ${baseSql} AND i.status = 'fixed'
+         ORDER BY COALESCE(i.resolved_at, i.updated_at) DESC, i.id LIMIT ? OFFSET ?`,
+      )
+      .all(...baseArgs, limit - selected.length, Math.max(0, offset - ranked.length)) as TaskRow[];
     selected.push(...fixed.map(score));
   }
   const nextOffset = offset + selected.length < total ? offset + selected.length : null;
-  const details = issueDetails([...new Set([...quick, ...selected].map(i => i.id))]);
+  const details = issueDetails([...new Set([...quick, ...selected].map((i) => i.id))]);
   const enrich = (task: Task) => ({ ...details.get(task.id)!, ...task });
   return { counts, needConfirm: quick.map(enrich), items: selected.map(enrich), nextOffset };
+}
+
+/** 校园/社区单点闭环试点看板查询：漏斗严格仅统计试点半径内的真实点位，绝不拿同区县校外记录冒充校园闭环率 */
+export function queryPilotZoneOverview(zone: PilotZoneConfig) {
+  const box = boundingBox(zone.lat, zone.lng, zone.radiusMeters);
+  const candidates = db
+    .prepare(
+      `${ISSUE_SELECT}
+       WHERE i.hidden = 0
+         AND (
+           i.pilot_zone = ?
+           OR (i.lat BETWEEN ? AND ? AND i.lng BETWEEN ? AND ?)
+         )
+       ORDER BY i.updated_at DESC`,
+    )
+    .all(zone.id, box.minLat, box.maxLat, box.minLng, box.maxLng) as EnrichedIssueRow[];
+
+  // 先按精准球面半径过滤后再截取，防止外包框四角占满上限
+  const matched = candidates.filter(
+    (r) => r.pilot_zone === zone.id || distanceMeters({ lat: r.lat, lng: r.lng }, { lat: zone.lat, lng: zone.lng }) <= zone.radiusMeters,
+  );
+
+  const sortByCompleteness = (rows: EnrichedIssueRow[]) =>
+    rows.map(publicIssue).sort((a, b) => {
+      const completeness = (x: ReturnType<typeof publicIssue>) =>
+        (x.userVerifiedAt ? 100 : 0) +
+        (x.status === 'fixed' ? 40 : 0) +
+        (x.aiVerifiedFixed ? 20 : 0) +
+        (x.handlerName || x.handlerOrg ? 15 : 0) +
+        (x.reportTicketNo || x.reportedAt ? 10 : 0);
+      return completeness(b) - completeness(a) || b.createdAt - a.createdAt;
+    });
+
+  const allItems = sortByCompleteness(matched);
+  const items = allItems.slice(0, 200);
+  const matchedInRadius = allItems.length > 0;
+  const scopeNote = `严格统计 ${zone.shortName} 半径 ${(zone.radiusMeters / 1000).toFixed(1)} 公里范围内点位`;
+
+  // 若本试点半径内尚无记录，单独返回同区县参考点位供查看，但不计入本校区闭环漏斗
+  const nearbyReferenceItems = matchedInRadius
+    ? []
+    : sortByCompleteness(
+        db
+          .prepare(`${ISSUE_SELECT} WHERE i.hidden = 0 AND i.city = ? AND i.district = ? ORDER BY i.updated_at DESC LIMIT 6`)
+          .all(zone.city, zone.district) as EnrichedIssueRow[],
+      );
+
+  const funnel = {
+    discovered: allItems.length,
+    reported: allItems.filter((i) => i.status !== 'pending' || !!i.reportedAt || !!i.reportTicketNo).length,
+    withTicket: allItems.filter((i) => !!i.reportTicketNo || !!i.reportReceiptPhoto).length,
+    processing: allItems.filter((i) => i.status === 'processing' || i.status === 'fixed' || !!i.handlerName || !!i.handlerOrg).length,
+    photoFixed: allItems.filter((i) => i.status === 'fixed').length,
+    userVerified: allItems.filter((i) => i.status === 'fixed' && !!i.userVerifiedAt).length,
+    awaitingVerify: allItems.filter((i) => i.status === 'fixed' && !i.userVerifiedAt).length,
+    overdue: allItems.filter((i) => i.slaStatus === 'overdue_accept' || i.slaStatus === 'overdue_fix').length,
+  };
+
+  return {
+    zone,
+    matchedInRadius,
+    scopeNote,
+    funnel,
+    items,
+    nearbyReferenceItems,
+  };
 }
 
 /** 先在可见记录中匹配和排序，最后只为当前页加载完整详情。 */
@@ -339,13 +535,14 @@ export function browseIssues(params: {
   city?: string;
   category?: string;
   status?: string;
+  pilotZone?: string;
   keyword: string;
   origin?: LatLng;
   limit: number;
   offset: number;
 }) {
   const clauses = ['i.hidden = 0'];
-  const args: string[] = [];
+  const args: (string | number)[] = [];
   for (const field of ['city', 'category', 'status'] as const) {
     const value = params[field];
     if (value) {
@@ -353,10 +550,14 @@ export function browseIssues(params: {
       args.push(value);
     }
   }
+  if (params.pilotZone) {
+    clauses.push('i.pilot_zone = ?');
+    args.push(params.pilotZone);
+  }
   // instr 将 % 和 _ 作为普通字符，与原先前端 includes 的语义一致。
   if (params.keyword) {
     const columns = ['i.title', 'i.description', 'i.address', 'i.city', 'i.district', 'i.category', 'u.nickname'];
-    clauses.push('(' + columns.map(column => `instr(lower(${column}), lower(?)) > 0`).join(' OR ') + ')');
+    clauses.push('(' + columns.map((column) => `instr(lower(${column}), lower(?)) > 0`).join(' OR ') + ')');
     args.push(...columns.map(() => params.keyword));
   }
   const join = params.keyword ? 'JOIN users u ON u.id = i.user_id' : '';
@@ -365,21 +566,24 @@ export function browseIssues(params: {
   let total: number;
   let ids: string[];
   if (origin) {
-    const rows = db.prepare(`SELECT i.id, i.lat, i.lng, i.created_at ${from}`).all(...args) as
-      Pick<IssueRow, 'id' | 'lat' | 'lng' | 'created_at'>[];
+    const rows = db.prepare(`SELECT i.id, i.lat, i.lng, i.created_at ${from}`).all(...args) as Pick<
+      IssueRow,
+      'id' | 'lat' | 'lng' | 'created_at'
+    >[];
     total = rows.length;
     ids = rows
-      .map(row => ({ id: row.id, createdAt: row.created_at, distance: distanceMeters(origin, row) }))
+      .map((row) => ({ id: row.id, createdAt: row.created_at, distance: distanceMeters(origin, row) }))
       .sort((a, b) => a.distance - b.distance || b.createdAt - a.createdAt || a.id.localeCompare(b.id))
       .slice(offset, offset + limit)
-      .map(row => row.id);
+      .map((row) => row.id);
   } else {
     total = (db.prepare(`SELECT COUNT(*) AS n ${from}`).get(...args) as { n: number }).n;
-    const rows = db.prepare(`SELECT i.id ${from} ORDER BY i.created_at DESC, i.id LIMIT ? OFFSET ?`)
-      .all(...args, limit, offset) as { id: string }[];
-    ids = rows.map(row => row.id);
+    const rows = db.prepare(`SELECT i.id ${from} ORDER BY i.created_at DESC, i.id LIMIT ? OFFSET ?`).all(...args, limit, offset) as {
+      id: string;
+    }[];
+    ids = rows.map((row) => row.id);
   }
   const details = issueDetails(ids);
-  const items = ids.map(id => details.get(id)!);
+  const items = ids.map((id) => details.get(id)!);
   return { items, total, nextOffset: offset + ids.length < total ? offset + ids.length : null };
 }

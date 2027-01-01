@@ -1,5 +1,44 @@
-import { isPassabilityFresh, isTrustedPassableForSafety, PASSABILITY_FRESH_MS } from '../../../shared/passability';
-export { isTrustedPassableForSafety, PASSABILITY_FRESH_MS, PASSABILITY_ROUTE_MS } from '../../../shared/passability';
+import {
+  computeSlaStatus,
+  DYNAMIC_STALE_MS,
+  formatDateInputCST,
+  formatMonthDayCST,
+  isAiOnlyStructuralUnverified,
+  isDynamicObstacle,
+  isPassabilityFresh,
+  isStaleDynamicIssue,
+  isStructuralHazard,
+  isTrustedPassableForSafety,
+  PASSABILITY_FRESH_MS,
+  PASSABILITY_ROUTE_MS,
+  REPORT_CHANNELS,
+  VERIFIER_PROFILES,
+  verifierProfileLabel,
+  type SlaStatus,
+  type VerifierProfile,
+} from '../../../shared/passability';
+import { DEFAULT_PILOT_ZONE, getPilotZone, PILOT_ZONES, type PilotZoneConfig } from '../../../shared/pilot';
+
+export {
+  computeSlaStatus,
+  DEFAULT_PILOT_ZONE,
+  DYNAMIC_STALE_MS,
+  formatDateInputCST,
+  formatMonthDayCST,
+  getPilotZone,
+  isAiOnlyStructuralUnverified,
+  isDynamicObstacle,
+  isStaleDynamicIssue,
+  isStructuralHazard,
+  isTrustedPassableForSafety,
+  PASSABILITY_FRESH_MS,
+  PASSABILITY_ROUTE_MS,
+  PILOT_ZONES,
+  REPORT_CHANNELS,
+  VERIFIER_PROFILES,
+  verifierProfileLabel,
+};
+export type { PilotZoneConfig, SlaStatus, VerifierProfile };
 
 export type IssueStatus = 'pending' | 'reported' | 'processing' | 'fixed';
 export type PassStatus = '' | 'passable' | 'blocked';
@@ -44,18 +83,34 @@ export type Issue = {
   status: IssueStatus;
   hidden: boolean;
   confirmCount: number;
+  recurrenceCount?: number;
   nickname: string;
   isGuestAuthor?: boolean;
   aiVerifiedFixed?: boolean;
   aiVerifyNote?: string;
   aiVerifiedAt?: number | null;
+  userVerifiedAt?: number | null;
+  userVerifiedBy?: string;
+  userVerifiedProfile?: string;
+  userVerifiedChecks?: string[];
+  userVerifiedNote?: string;
+  userVerifiedNearby?: boolean;
   handlerName?: string;
   handlerRole?: string;
+  handlerOrg?: string;
   handlerNote?: string;
   handledAt?: number | null;
+  expectedFixAt?: number | null;
   isAdminResolved?: boolean;
   reportedAt?: number | null;
+  reportChannelUsed?: string;
+  reportTicketNo?: string;
+  reportReceiptPhoto?: string | null;
+  reportSubmittedBy?: string;
   resolvedAt?: number | null;
+  pilotZone?: string;
+  slaStatus?: SlaStatus;
+  overdueDays?: number;
   passStatus?: PassStatus;
   passAt?: number | null;
   passBy?: string;
@@ -75,10 +130,35 @@ export type ActionableIssue = Issue & {
 };
 
 export type ActionableResponse = {
-  counts: { pending: number; reported: number; processing: number; fixed: number; needConfirm: number };
+  counts: {
+    pending: number;
+    reported: number;
+    processing: number;
+    fixed: number;
+    awaitingVerify?: number;
+    needConfirm: number;
+  };
   needConfirm: ActionableIssue[];
   items: ActionableIssue[];
   nextOffset?: number | null;
+};
+
+export type PilotOverview = {
+  zone: PilotZoneConfig;
+  matchedInRadius?: boolean;
+  scopeNote?: string;
+  funnel: {
+    discovered: number;
+    reported: number;
+    withTicket: number;
+    processing: number;
+    photoFixed: number;
+    userVerified: number;
+    awaitingVerify: number;
+    overdue: number;
+  };
+  items: Issue[];
+  nearbyReferenceItems?: Issue[];
 };
 
 export type NearbyIssue = Issue & {
@@ -106,7 +186,9 @@ export type IssueUpdateType =
   | 'fixed'
   | 'fixed_claim'
   | 'recheck'
-  | 'reopened';
+  | 'reopened'
+  | 'user_verified'
+  | 'walkthrough_failed';
 
 export type IssueDetail = Issue & {
   confirmed: boolean;
@@ -125,6 +207,12 @@ export type IssueDetail = Issue & {
     roleLabel?: string;
     nearby?: boolean;
     distanceMeters?: number | null;
+    verifierProfile?: string;
+    verifyChecks?: string[];
+    ticketNo?: string;
+    channelUsed?: string;
+    handlerOrg?: string;
+    expectedFixAt?: number | null;
     createdAt: number;
     nickname: string;
   }[];
@@ -195,4 +283,85 @@ export function formatElapsedZh(ms: number) {
   const hrs = Math.round(mins / 60);
   if (hrs < 48) return `${hrs} 小时`;
   return `${Math.round(hrs / 24)} 天`;
+}
+
+export type FreshnessSummary = {
+  text: string;
+  tone: 'verified' | 'fresh' | 'stale' | 'ai_only' | 'danger' | 'neutral';
+};
+
+/** 统一回答「什么时候发现、最近有没有人确认」的简洁中文时效描述 */
+export function formatFreshnessLine(
+  issue: Pick<
+    Issue,
+    | 'createdAt'
+    | 'status'
+    | 'category'
+    | 'passStatus'
+    | 'passAt'
+    | 'passNearby'
+    | 'handledAt'
+    | 'aiVerifiedFixed'
+    | 'userVerifiedAt'
+    | 'userVerifiedProfile'
+    | 'userVerifiedNearby'
+  >,
+): FreshnessSummary {
+  const foundLabel = `${timeAgo(issue.createdAt)}发现`;
+  if (issue.passStatus === 'blocked' && isPassFresh(issue.passAt)) {
+    const loc = issue.passNearby ? '附近' : '';
+    return {
+      text: `${foundLabel} · ${timeAgo(issue.passAt!)}${loc}确认仍挡道`,
+      tone: 'danger',
+    };
+  }
+  if (issue.status === 'fixed') {
+    if (issue.userVerifiedAt) {
+      const role = verifierProfileLabel(issue.userVerifiedProfile);
+      const loc = issue.userVerifiedNearby ? '现场' : '';
+      return {
+        text: `${foundLabel} · ${timeAgo(issue.userVerifiedAt)}${role}${loc}实测可通行`,
+        tone: 'verified',
+      };
+    }
+    if (issue.aiVerifiedFixed) {
+      return {
+        text: `${foundLabel} · AI 照片初审通过，待实际使用者走通确认`,
+        tone: 'ai_only',
+      };
+    }
+    return {
+      text: `${foundLabel} · 已标记整改，待实际使用者实测确认`,
+      tone: 'ai_only',
+    };
+  }
+  if (issue.passStatus === 'passable' && isPassFresh(issue.passAt)) {
+    const loc = issue.passNearby ? '附近' : '';
+    return {
+      text: `${foundLabel} · ${timeAgo(issue.passAt!)}${loc}确认当前可通行`,
+      tone: 'fresh',
+    };
+  }
+  if (isStaleDynamicIssue(issue)) {
+    return {
+      text: `${foundLabel} · 超48小时未复核（可能已变化）`,
+      tone: 'stale',
+    };
+  }
+  if (issue.handledAt && (!issue.passAt || issue.handledAt >= issue.passAt)) {
+    return {
+      text: `${foundLabel} · ${timeAgo(issue.handledAt)}有处理进展更新`,
+      tone: 'neutral',
+    };
+  }
+  if (issue.passAt) {
+    return {
+      text: `${foundLabel} · 最近复核于 ${timeAgo(issue.passAt)}`,
+      tone: 'neutral',
+    };
+  }
+  return {
+    text: `${foundLabel} · 尚无他人近期复核`,
+    tone: 'neutral',
+  };
 }

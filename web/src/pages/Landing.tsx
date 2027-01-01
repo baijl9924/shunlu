@@ -23,13 +23,21 @@ export default function Landing() {
   const [qrApk, setQrApk] = useState('');
   const [qrWeb, setQrWeb] = useState('');
 
-  const isProdSite = typeof window !== 'undefined' && location.hostname.endsWith('shunlu.cc.cd');
-  const appUrl = useCallback((path = '') => (isProdSite ? `https://app.shunlu.cc.cd${path || '/'}` : path || '/app'), [isProdSite]);
+  const host = typeof window !== 'undefined' ? location.hostname : '';
+  const prodBaseDomain = host.endsWith('shunlu.org')
+    ? 'shunlu.org'
+    : host.endsWith('shunlu.cc.cd')
+      ? 'shunlu.cc.cd'
+      : '';
+  const appUrl = useCallback(
+    (path = '') => (prodBaseDomain ? `https://app.${prodBaseDomain}${path || '/'}` : path || '/app'),
+    [prodBaseDomain],
+  );
 
   useEffect(() => {
     const ctrl = new AbortController();
     const origin = location.origin;
-    const h5Url = location.hostname.endsWith('shunlu.cc.cd') ? 'https://app.shunlu.cc.cd/' : `${origin}/app`;
+    const h5Url = prodBaseDomain ? `https://app.${prodBaseDomain}/` : `${origin}/app`;
 
     Promise.all([
       api<LandingStats>('/api/stats', { signal: ctrl.signal }).then(setStats).catch(() => {}),
@@ -47,7 +55,7 @@ export default function Landing() {
         .catch(() => {}),
     ]);
     return () => ctrl.abort();
-  }, []);
+  }, [prodBaseDomain]);
 
   useEffect(() => {
     const win = window as unknown as { __TASTE_MOUNTED__?: boolean };
@@ -80,7 +88,7 @@ export default function Landing() {
     ? `线上已标记 ${stats.issues} 处路障，核实整改 ${stats.fixed} 处，累计 ${stats.confirmations} 次市民确认，覆盖 ${stats.cities} 座城市。`
     : '打开地图查看市民上报和最新处理进展。';
 
-  const versionLabel = ver ? `v${ver.version}` : 'v1.4.0';
+  const versionLabel = ver ? `v${ver.version}` : 'v1.5.0';
 
   return (
     <>

@@ -1,8 +1,8 @@
 import { List, MapPinOff, RotateCcw } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
-import { isPassFresh, STATUS_COLOR, type Issue, type IssueStatus } from '../lib/api';
+import { isPassFresh, isStaleDynamicIssue, STATUS_COLOR, type Issue, type IssueStatus } from '../lib/api';
 import type { RouteObstacle } from '../lib/route';
-import { clusterSvg, meDotSvg, pinSvg, routeEndpointSvg, routeObstacleSvg } from './map/mapMarkers';
+import { clusterSvg, meDotSvg, pinSvg, routeEndpointSvg, routeObstacleSvg, type PinStyleKey } from './map/mapMarkers';
 
 declare global {
   interface Window {
@@ -65,16 +65,40 @@ function formatMapError(err: unknown): { title: string; detail: string } {
   };
 }
 
-// 标记颜色表达当前通行提醒，工单状态仍由详情和时间线单独呈现。
+// 标记颜色表达当前通行提醒与信息时效，工单状态仍由详情和时间线单独呈现。
 function markerStatus(item: Issue): Issue['status'] {
   return item.passStatus === 'blocked' && isPassFresh(item.passAt) ? 'pending' : item.status;
 }
 
-function clusterPriorityStatus(items: Issue[]): Issue['status'] {
-  if (items.some((i) => markerStatus(i) === 'pending')) return 'pending';
-  if (items.some((i) => i.status === 'reported')) return 'reported';
-  if (items.some((i) => i.status === 'processing')) return 'processing';
-  return 'fixed';
+function markerStyleKey(item: Issue): PinStyleKey {
+  if (item.passStatus === 'blocked' && isPassFresh(item.passAt)) return 'pending';
+  if (item.status === 'fixed') {
+    if (item.userVerifiedAt) return 'fixed_verified';
+    if (item.aiVerifiedFixed) return 'fixed_ai_only';
+    return 'fixed';
+  }
+  if (isStaleDynamicIssue(item)) return 'stale';
+  return item.status;
+}
+
+function clusterPriorityStyle(items: Issue[]): { key: Issue['status'] | 'stale'; color: string } {
+  const nonFixed = items.filter((i) => i.status !== 'fixed' || (i.passStatus === 'blocked' && isPassFresh(i.passAt)));
+  if (nonFixed.length > 0 && nonFixed.every((i) => markerStyleKey(i) === 'stale')) {
+    return { key: 'stale', color: '#64748b' };
+  }
+  if (items.some((i) => markerStatus(i) === 'pending' && markerStyleKey(i) !== 'stale')) {
+    return { key: 'pending', color: STATUS_COLOR.pending };
+  }
+  if (items.some((i) => i.status === 'reported' && markerStyleKey(i) !== 'stale')) {
+    return { key: 'reported', color: STATUS_COLOR.reported };
+  }
+  if (items.some((i) => i.status === 'processing')) {
+    return { key: 'processing', color: STATUS_COLOR.processing };
+  }
+  if (nonFixed.length > 0) {
+    return { key: 'stale', color: '#64748b' };
+  }
+  return { key: 'fixed', color: STATUS_COLOR.fixed };
 }
 
 type Props = {
@@ -159,13 +183,13 @@ function MapViewInner({
         const item = items[0];
         singleGeoms.push({
           id: item.id,
-          styleId: markerStatus(item),
+          styleId: markerStyleKey(item),
           position: new TMap.LatLng(item.lat, item.lng),
         });
         return;
       }
 
-      const statusKey = clusterPriorityStatus(items);
+      const { key: statusKey, color: statusColor } = clusterPriorityStyle(items);
       const count = items.length;
       const label = count > 99 ? '99+' : String(count);
       const size = count >= 100 ? 50 : count >= 10 ? 44 : 38;
@@ -175,7 +199,7 @@ function MapViewInner({
           width: size,
           height: size,
           anchor: { x: size / 2, y: size / 2 },
-          src: clusterSvg(label, STATUS_COLOR[statusKey], size),
+          src: clusterSvg(label, statusColor, size),
         });
         stylesDirty = true;
       }
@@ -263,7 +287,7 @@ function MapViewInner({
     }
 
     markersRef.current.setGeometries(
-      filteredList.map((i) => ({ id: i.id, styleId: markerStatus(i), position: new window.TMap.LatLng(i.lat, i.lng) })),
+      filteredList.map((i) => ({ id: i.id, styleId: markerStyleKey(i), position: new window.TMap.LatLng(i.lat, i.lng) })),
     );
   }
 
@@ -376,6 +400,9 @@ function MapViewInner({
         for (const [k, c] of Object.entries(STATUS_COLOR)) {
           styles[k] = new TMap.MarkerStyle({ width: 32, height: 40, src: pinSvg(c, k as IssueStatus), anchor: { x: 16, y: 40 } });
         }
+        styles.stale = new TMap.MarkerStyle({ width: 30, height: 38, src: pinSvg('#64748b', 'stale'), anchor: { x: 15, y: 38 } });
+        styles.fixed_verified = new TMap.MarkerStyle({ width: 32, height: 40, src: pinSvg('#047857', 'fixed_verified'), anchor: { x: 16, y: 40 } });
+        styles.fixed_ai_only = new TMap.MarkerStyle({ width: 32, height: 40, src: pinSvg('#0f766e', 'fixed_ai_only'), anchor: { x: 16, y: 40 } });
         markersRef.current = new TMap.MultiMarker({ map, zIndex: 2, styles, geometries: [] });
         markersRef.current.on('click', (e: any) => {
           if (e?.geometry?.id) cbRef.current.onSelect?.(e.geometry.id);

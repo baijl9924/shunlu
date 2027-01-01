@@ -1,22 +1,25 @@
-import { AlertCircle, Clock, MapPin, ShieldCheck } from 'lucide-react';
-import { assetUrl, formatElapsedZh, type IssueDetail, type IssueUpdateType } from '../../lib/api';
+import { AlertCircle, BadgeCheck, Camera, Check, Clock, MapPin } from 'lucide-react';
+import { assetUrl, formatElapsedZh, verifierProfileLabel, type IssueDetail, type IssueUpdateType } from '../../lib/api';
 
 const UPDATE_TEXT: Record<IssueUpdateType, string> = {
-  reported: '已向有关部门反映',
+  reported: '登记了向责任部门的反映回执',
   claimed: '认领了这个问题，开始处理',
   processing: '更新了处理进展',
   passable: '顺手确认：现在可以走了',
   still_blocked: '顺手确认：目前仍挡道',
-  fixed: '核实处理完成并已整改',
+  fixed: '提交整改后现场照（照片初审通过）',
   fixed_claim: '提交了整改处理凭证（待二次确认）',
   recheck: '拍照复查：问题仍存在',
   reopened: '发现问题复发，已重新开启处理',
+  user_verified: '实地走通验收，确认可安全通行',
+  walkthrough_failed: '实测仍不便通行，已退回继续整改',
 };
 
 function dotColor(type: IssueUpdateType) {
   switch (type) {
-    case 'fixed':
+    case 'user_verified':
       return 'bg-emerald-700';
+    case 'fixed':
     case 'passable':
       return 'bg-teal-700';
     case 'claimed':
@@ -27,6 +30,7 @@ function dotColor(type: IssueUpdateType) {
       return 'bg-amber-700';
     case 'still_blocked':
     case 'reopened':
+    case 'walkthrough_failed':
       return 'bg-rose-700';
     default:
       return 'bg-slate-500';
@@ -52,7 +56,7 @@ export default function IssueTimeline({
 }) {
   let lastReopenIdx = -1;
   for (let idx = issue.updates.length - 1; idx >= 0; idx--) {
-    if (issue.updates[idx].type === 'reopened') {
+    if (issue.updates[idx].type === 'reopened' || issue.updates[idx].type === 'walkthrough_failed') {
       lastReopenIdx = idx;
       break;
     }
@@ -60,7 +64,9 @@ export default function IssueTimeline({
   const cycleUpdates = lastReopenIdx >= 0 ? issue.updates.slice(lastReopenIdx) : issue.updates;
   const latestRecheckTs =
     cycleUpdates
-      .filter((u) => ['passable', 'still_blocked', 'fixed', 'fixed_claim', 'recheck', 'reopened'].includes(u.type))
+      .filter((u) =>
+        ['passable', 'still_blocked', 'fixed', 'fixed_claim', 'recheck', 'reopened', 'user_verified', 'walkthrough_failed'].includes(u.type),
+      )
       .at(-1)?.createdAt || null;
 
   return (
@@ -88,9 +94,13 @@ export default function IssueTimeline({
           </span>
         </div>
         <div>
-          <span className="block text-[12px] text-slate-600">最近复查</span>
+          <span className="block text-[12px] text-slate-600">实测 / 复查</span>
           <span className="mt-0.5 block text-[12.5px] font-semibold text-ink">
-            {latestRecheckTs ? shortDateTime(latestRecheckTs) : '待回看'}
+            {issue.userVerifiedAt
+              ? shortDateTime(issue.userVerifiedAt)
+              : latestRecheckTs
+                ? shortDateTime(latestRecheckTs)
+                : '待回看'}
           </span>
         </div>
       </div>
@@ -108,8 +118,27 @@ export default function IssueTimeline({
               <p className="text-[14px] font-medium text-ink">
                 {u.nickname} {UPDATE_TEXT[u.type] || '更新了进展'}
               </p>
+              {u.verifierProfile && (
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[12px] font-semibold text-emerald-900">
+                  <BadgeCheck className="h-3.5 w-3.5 text-emerald-700" />
+                  {verifierProfileLabel(u.verifierProfile)}实测
+                </span>
+              )}
               {u.roleLabel && (
                 <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[12px] font-medium text-brand">{u.roleLabel}</span>
+              )}
+              {u.channelUsed && (
+                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[12px] font-medium text-amber-900">{u.channelUsed}</span>
+              )}
+              {u.ticketNo && (
+                <span className="rounded-full border border-slate-200 bg-surface px-2 py-0.5 text-[12px] font-medium tabular-nums text-slate-700">
+                  工单 {u.ticketNo}
+                </span>
+              )}
+              {u.handlerOrg && (
+                <span className="rounded-full border border-brand/20 bg-white px-2 py-0.5 text-[12px] font-medium text-brand">
+                  {u.handlerOrg}
+                </span>
               )}
               {u.nearby && (
                 <span className="inline-flex items-center gap-0.5 rounded-full bg-teal-50 px-2 py-0.5 text-[12px] font-medium tabular-nums text-teal-800">
@@ -118,9 +147,9 @@ export default function IssueTimeline({
                 </span>
               )}
               {u.aiVerdict === 'fixed' && (u.aiConfidence ?? 0) >= 75 && (
-                <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[12px] font-semibold text-emerald-800">
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  AI 核验已清理
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-teal-50 px-2 py-0.5 text-[12px] font-semibold text-teal-900">
+                  <Camera className="h-3.5 w-3.5" />
+                  AI 照片初审通过
                 </span>
               )}
               {(u.aiVerdict === 'uncertain' || (u.aiVerdict === 'fixed' && (u.aiConfidence ?? 0) < 75)) && u.aiReason && (
@@ -130,7 +159,17 @@ export default function IssueTimeline({
                 </span>
               )}
             </div>
-            {u.aiReason && <p className="mt-1 text-[13px] text-slate-700">AI 对比结论：{u.aiReason}</p>}
+            {u.verifyChecks && u.verifyChecks.length > 0 && (
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {u.verifyChecks.map((ck) => (
+                  <span key={ck} className="inline-flex items-center gap-0.5 rounded-full border border-emerald-200 bg-emerald-50/70 px-2 py-0.5 text-[12px] text-emerald-900">
+                    <Check className="h-3 w-3 text-emerald-700" />
+                    {ck}
+                  </span>
+                ))}
+              </div>
+            )}
+            {u.aiReason && <p className="mt-1 text-[13px] text-slate-700">AI 照片初审：{u.aiReason}</p>}
             {u.note && <p className="mt-1 text-[13.5px] text-slate-700">{u.note}</p>}
             {u.photo && (
               <button

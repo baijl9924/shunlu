@@ -1,7 +1,7 @@
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Route, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { assetUrl, isTrustedPassableForSafety, PASSABILITY_ROUTE_MS } from '../../lib/api';
+import { assetUrl, formatFreshnessLine, isAiOnlyStructuralUnverified, isPassFresh, isStaleDynamicIssue, isTrustedPassableForSafety, PASSABILITY_ROUTE_MS } from '../../lib/api';
 import {
   formatMetersZh,
   MOBILITY_PROFILES,
@@ -178,6 +178,11 @@ export default function RouteCheckSheet({
                     obs.passStatus === 'passable' && !isTrustedPassableForSafety(obs, PASSABILITY_ROUTE_MS)
                       ? ''
                       : obs.passStatus;
+                  const freshBlockedRecurrence =
+                    obs.status === 'fixed' && obs.passStatus === 'blocked' && isPassFresh(obs.passAt, PASSABILITY_ROUTE_MS);
+                  const aiOnlyStructural = obs.status === 'fixed' && !freshBlockedRecurrence && isAiOnlyStructuralUnverified(obs);
+                  const staleDynamic = isStaleDynamicIssue(obs);
+                  const freshness = formatFreshnessLine(obs);
                   return (
                     <li key={obs.id} className="flex items-center gap-2 py-2.5">
                       {onFocusObstacle ? (
@@ -202,12 +207,20 @@ export default function RouteCheckSheet({
                           loading="lazy"
                         />
                         <div className="min-w-0 flex-1">
-                          {/* 每行最多 2 枚核心胶囊：距离 + 重点/实时状态 */}
+                          {/* 每行最多 2 枚核心胶囊：距离 + 重点/实时/实测状态 */}
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="rounded-md bg-ink px-2 py-0.5 text-[12px] font-semibold tabular-nums text-white">
                               {formatMetersZh(obs.alongMeters)}处
                             </span>
-                            {obs.status === 'fixed' ? (
+                            {freshBlockedRecurrence ? (
+                              <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[12px] font-semibold text-rose-800">
+                                再次受阻
+                              </span>
+                            ) : aiOnlyStructural ? (
+                              <span className="rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[12px] font-semibold text-teal-900">
+                                {obs.aiVerifiedFixed ? 'AI初审·待实测' : '整改·待实测'}
+                              </span>
+                            ) : obs.status === 'fixed' ? (
                               <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[12px] font-semibold text-rose-800">
                                 再次受阻
                               </span>
@@ -219,6 +232,10 @@ export default function RouteCheckSheet({
                                 windowMs={PASSABILITY_ROUTE_MS}
                                 compact
                               />
+                            ) : staleDynamic ? (
+                              <span className="rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[12px] font-semibold text-slate-700">
+                                超48h待核实
+                              </span>
                             ) : obs.priority === 'critical' ? (
                               <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[12px] font-semibold text-red-700">
                                 重点提醒
@@ -235,6 +252,7 @@ export default function RouteCheckSheet({
                               {(obs.reportCount || 1) > 1 ? ` · 同处 ${obs.reportCount} 次` : ''}
                             </span>
                           </p>
+                          <p className="mt-0.5 truncate text-[12px] tabular-nums text-slate-600">{freshness.text}</p>
                         </div>
                         <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
                       </Link>

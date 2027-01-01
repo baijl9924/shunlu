@@ -1,7 +1,8 @@
 import Database from 'better-sqlite3';
-import { hashToken } from './auth.js';
 import fs from 'node:fs';
 import path from 'node:path';
+import { PILOT_ZONES } from '../../shared/pilot.js';
+import { hashToken } from './auth.js';
 
 const DATA_DIR = path.resolve(import.meta.dirname, '../data');
 const inMemory = process.env.SHUNLU_TEST_IN_MEMORY === '1';
@@ -81,6 +82,21 @@ CREATE TABLE IF NOT EXISTS issues (
   pass_nearby INTEGER NOT NULL DEFAULT 0,
   pass_distance INTEGER,
   pass_note TEXT NOT NULL DEFAULT '',
+  user_verified_at INTEGER,
+  user_verified_user_id TEXT NOT NULL DEFAULT '',
+  user_verified_by TEXT NOT NULL DEFAULT '',
+  user_verified_profile TEXT NOT NULL DEFAULT '',
+  user_verified_checks TEXT NOT NULL DEFAULT '',
+  user_verified_note TEXT NOT NULL DEFAULT '',
+  user_verified_nearby INTEGER NOT NULL DEFAULT 0,
+  report_channel_used TEXT NOT NULL DEFAULT '',
+  report_ticket_no TEXT NOT NULL DEFAULT '',
+  report_receipt_photo TEXT NOT NULL DEFAULT '',
+  report_submitted_user_id TEXT NOT NULL DEFAULT '',
+  report_submitted_by TEXT NOT NULL DEFAULT '',
+  handler_org TEXT NOT NULL DEFAULT '',
+  expected_fix_at INTEGER,
+  pilot_zone TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -111,6 +127,12 @@ CREATE TABLE IF NOT EXISTS updates (
   actor_name TEXT NOT NULL DEFAULT '',
   nearby INTEGER NOT NULL DEFAULT 0,
   distance_meters INTEGER,
+  verifier_profile TEXT NOT NULL DEFAULT '',
+  verify_checks TEXT NOT NULL DEFAULT '',
+  ticket_no TEXT NOT NULL DEFAULT '',
+  channel_used TEXT NOT NULL DEFAULT '',
+  handler_org TEXT NOT NULL DEFAULT '',
+  expected_fix_at INTEGER,
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_updates_issue_created ON updates(issue_id, created_at ASC);
@@ -190,6 +212,51 @@ if (!issueCols.includes('pass_distance')) {
 if (!issueCols.includes('pass_note')) {
   db.exec("ALTER TABLE issues ADD COLUMN pass_note TEXT NOT NULL DEFAULT ''");
 }
+if (!issueCols.includes('user_verified_at')) {
+  db.exec('ALTER TABLE issues ADD COLUMN user_verified_at INTEGER');
+}
+if (!issueCols.includes('user_verified_by')) {
+  db.exec("ALTER TABLE issues ADD COLUMN user_verified_by TEXT NOT NULL DEFAULT ''");
+}
+if (!issueCols.includes('user_verified_profile')) {
+  db.exec("ALTER TABLE issues ADD COLUMN user_verified_profile TEXT NOT NULL DEFAULT ''");
+}
+if (!issueCols.includes('user_verified_checks')) {
+  db.exec("ALTER TABLE issues ADD COLUMN user_verified_checks TEXT NOT NULL DEFAULT ''");
+}
+if (!issueCols.includes('user_verified_note')) {
+  db.exec("ALTER TABLE issues ADD COLUMN user_verified_note TEXT NOT NULL DEFAULT ''");
+}
+if (!issueCols.includes('user_verified_nearby')) {
+  db.exec('ALTER TABLE issues ADD COLUMN user_verified_nearby INTEGER NOT NULL DEFAULT 0');
+}
+if (!issueCols.includes('report_channel_used')) {
+  db.exec("ALTER TABLE issues ADD COLUMN report_channel_used TEXT NOT NULL DEFAULT ''");
+}
+if (!issueCols.includes('report_ticket_no')) {
+  db.exec("ALTER TABLE issues ADD COLUMN report_ticket_no TEXT NOT NULL DEFAULT ''");
+}
+if (!issueCols.includes('report_receipt_photo')) {
+  db.exec("ALTER TABLE issues ADD COLUMN report_receipt_photo TEXT NOT NULL DEFAULT ''");
+}
+if (!issueCols.includes('report_submitted_by')) {
+  db.exec("ALTER TABLE issues ADD COLUMN report_submitted_by TEXT NOT NULL DEFAULT ''");
+}
+if (!issueCols.includes('handler_org')) {
+  db.exec("ALTER TABLE issues ADD COLUMN handler_org TEXT NOT NULL DEFAULT ''");
+}
+if (!issueCols.includes('expected_fix_at')) {
+  db.exec('ALTER TABLE issues ADD COLUMN expected_fix_at INTEGER');
+}
+if (!issueCols.includes('user_verified_user_id')) {
+  db.exec("ALTER TABLE issues ADD COLUMN user_verified_user_id TEXT NOT NULL DEFAULT ''");
+}
+if (!issueCols.includes('report_submitted_user_id')) {
+  db.exec("ALTER TABLE issues ADD COLUMN report_submitted_user_id TEXT NOT NULL DEFAULT ''");
+}
+if (!issueCols.includes('pilot_zone')) {
+  db.exec("ALTER TABLE issues ADD COLUMN pilot_zone TEXT NOT NULL DEFAULT ''");
+}
 const updateCols = (db.prepare('PRAGMA table_info(updates)').all() as { name: string }[]).map((c) => c.name);
 if (!updateCols.includes('ai_verdict')) {
   db.exec("ALTER TABLE updates ADD COLUMN ai_verdict TEXT NOT NULL DEFAULT ''");
@@ -212,12 +279,31 @@ if (!updateCols.includes('nearby')) {
 if (!updateCols.includes('distance_meters')) {
   db.exec('ALTER TABLE updates ADD COLUMN distance_meters INTEGER');
 }
+if (!updateCols.includes('verifier_profile')) {
+  db.exec("ALTER TABLE updates ADD COLUMN verifier_profile TEXT NOT NULL DEFAULT ''");
+}
+if (!updateCols.includes('verify_checks')) {
+  db.exec("ALTER TABLE updates ADD COLUMN verify_checks TEXT NOT NULL DEFAULT ''");
+}
+if (!updateCols.includes('ticket_no')) {
+  db.exec("ALTER TABLE updates ADD COLUMN ticket_no TEXT NOT NULL DEFAULT ''");
+}
+if (!updateCols.includes('channel_used')) {
+  db.exec("ALTER TABLE updates ADD COLUMN channel_used TEXT NOT NULL DEFAULT ''");
+}
+if (!updateCols.includes('handler_org')) {
+  db.exec("ALTER TABLE updates ADD COLUMN handler_org TEXT NOT NULL DEFAULT ''");
+}
+if (!updateCols.includes('expected_fix_at')) {
+  db.exec('ALTER TABLE updates ADD COLUMN expected_fix_at INTEGER');
+}
 
 // 补齐高频查询与聚合索引（放在列迁移之后，兼容老库平滑升级）
 db.exec(`
   CREATE INDEX IF NOT EXISTS idx_issues_handler ON issues(handler_user_id);
   CREATE INDEX IF NOT EXISTS idx_issues_pass_user ON issues(pass_user_id);
   CREATE INDEX IF NOT EXISTS idx_issues_hidden_city_status ON issues(hidden, city, status);
+  CREATE INDEX IF NOT EXISTS idx_issues_pilot ON issues(hidden, pilot_zone);
   CREATE INDEX IF NOT EXISTS idx_issues_photo ON issues(photo);
   CREATE INDEX IF NOT EXISTS idx_updates_issue_type_created ON updates(issue_id, type, created_at);
   CREATE INDEX IF NOT EXISTS idx_updates_type_user_issue ON updates(type, user_id, issue_id);
@@ -244,6 +330,36 @@ db.exec(`
   )
   WHERE status = 'fixed' AND resolved_at IS NULL;
 `);
+
+// 按精准球面距离回填老数据中的 pilot_zone，确保历史校园/社区记录也能纳入试点统计与筛选索引
+{
+  const haversineMeters = (lat1: number, lng1: number, lat2: number, lng2: number): number => {
+    const rad = (d: number) => (d * Math.PI) / 180;
+    const dLat = rad(lat2 - lat1);
+    const dLng = rad(lng2 - lng1);
+    const s = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
+    return 6371000 * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+  };
+  const untagged = db.prepare("SELECT id, lat, lng FROM issues WHERE pilot_zone = ''").all() as {
+    id: string;
+    lat: number;
+    lng: number;
+  }[];
+  if (untagged.length > 0) {
+    const tagStmt = db.prepare('UPDATE issues SET pilot_zone = ? WHERE id = ?');
+    const backfill = db.transaction(() => {
+      for (const row of untagged) {
+        for (const z of PILOT_ZONES) {
+          if (haversineMeters(row.lat, row.lng, z.lat, z.lng) <= z.radiusMeters) {
+            tagStmt.run(z.id, row.id);
+            break;
+          }
+        }
+      }
+    });
+    backfill();
+  }
+}
 
 // 仅迁移历史上尚未拥有 session 的免密老正式账号，绝不把 system_admin 或已被重置密码撤销的旧 token 重新注入 sessions
 db.exec(`
@@ -381,14 +497,29 @@ export type IssueRow = {
   pass_nearby?: number;
   pass_distance?: number | null;
   pass_note?: string;
+  user_verified_at?: number | null;
+  user_verified_user_id?: string;
+  user_verified_by?: string;
+  user_verified_profile?: string;
+  user_verified_checks?: string;
+  user_verified_note?: string;
+  user_verified_nearby?: number;
+  report_channel_used?: string;
+  report_ticket_no?: string;
+  report_receipt_photo?: string;
+  report_submitted_user_id?: string;
+  report_submitted_by?: string;
+  handler_org?: string;
+  expected_fix_at?: number | null;
+  pilot_zone?: string;
   created_at: number;
   updated_at: number;
 };
 
-/** 「参与处理」统计口径（认领/进展/通行确认/复查/办结，供个人页与城市排行榜共享单一真相源） */
-export const HANDLED_UPDATE_TYPES_SQL = `'claimed','processing','passable','still_blocked','fixed','fixed_claim','recheck'`;
+/** 「参与处理」统计口径（认领/进展/通行确认/复查/实测验收/办结，供个人页与城市排行榜共享单一真相源） */
+export const HANDLED_UPDATE_TYPES_SQL = `'claimed','processing','passable','still_blocked','fixed','fixed_claim','recheck','user_verified','walkthrough_failed'`;
 
-/** 积分：上报 +10，被确认 +2，标记已反映 +5，顺手确认他人点位通行 +3（每点位一次），认领处理他人点位 +10（每点位一次），整改复查/办结 +20（每点位一次，均排除已下架问题） */
+/** 积分：上报 +10，被确认 +2，标记已反映 +5，顺手确认他人点位通行 +3（每点位一次），认领处理他人点位 +10（每点位一次），整改复查/办结 +20，实际使用者实地走通验收 +25（每点位一次，均排除已下架问题） */
 export const POINTS_SQL = `
   (SELECT COUNT(*) FROM issues i WHERE i.user_id = u.id AND i.hidden = 0) * 10
   + (SELECT COUNT(*) FROM confirmations c JOIN issues i ON i.id = c.issue_id WHERE i.user_id = u.id AND i.hidden = 0) * 2
@@ -396,4 +527,5 @@ export const POINTS_SQL = `
   + (SELECT COUNT(DISTINCT up.issue_id) FROM updates up JOIN issues i ON i.id = up.issue_id WHERE up.user_id = u.id AND up.type IN ('passable','still_blocked') AND i.user_id <> u.id AND i.hidden = 0) * 3
   + (SELECT COUNT(DISTINCT up.issue_id) FROM updates up JOIN issues i ON i.id = up.issue_id WHERE up.user_id = u.id AND up.type IN ('claimed','processing') AND i.user_id <> u.id AND i.hidden = 0) * 10
   + (SELECT COUNT(DISTINCT up.issue_id) FROM updates up JOIN issues i ON i.id = up.issue_id WHERE up.user_id = u.id AND up.type IN ('fixed','recheck','fixed_claim') AND i.hidden = 0) * 20
+  + (SELECT COUNT(DISTINCT up.issue_id) FROM updates up JOIN issues i ON i.id = up.issue_id WHERE up.user_id = u.id AND up.type = 'user_verified' AND i.hidden = 0) * 25
 `;

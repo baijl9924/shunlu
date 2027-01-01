@@ -173,6 +173,39 @@ export async function moderateRecheckImage(aiCanvasJpeg: Buffer): Promise<{ acce
   }
 }
 
+/**
+ * 工单受理回执截图审核与个人隐私（手机号、姓名、身份证号、人脸、车牌）打码检测：
+ * 严格 fail-closed，拦截广告/引流二维码/色情暴力等无关或不当内容，同时定位截图上的敏感个人联系信息供自动打码。
+ */
+export async function moderateReceiptImage(aiCanvasJpeg: Buffer): Promise<{ accept: boolean; reason: string; privacy_boxes: PrivacyBox[] }> {
+  if (!client) return { accept: true, reason: '', privacy_boxes: [] };
+  try {
+    const res = await client.chat.completions.create(
+      {
+        model: VL_MODEL,
+        temperature: 0.1,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${aiCanvasJpeg.toString('base64')}` } },
+              {
+                type: 'text',
+                text: '用户上传了一张向 12345/12315/物业/校园后勤提交无障碍问题的“工单受理回执截图”或纸质回执照片。请严格审核并只输出 JSON：{"accept": 布尔值（真实的政务/热线/小程序/校园后勤/物业投诉受理回执或工单记录为 true；色情暴力、广告营销、引流二维码、自拍或与工单回执完全无关的图片必须为 false）, "reason": "accept 为 false 时的友好提示", "privacy_boxes": [{"type":"face"|"plate","bbox":[x1,y1,x2,y2]}]}。特别要求：请把截图中出现的所有个人手机号、个人真实姓名、身份证号、家庭住址、人脸和车牌的文字或画面区域都标入 privacy_boxes（bbox 基于 1000x1000 画面），以便服务端自动打码保护市民隐私。',
+              },
+            ],
+          },
+        ],
+      },
+      { timeout: 30_000 },
+    );
+    return parseRecheckModerationResponse(extractJson(res.choices[0]?.message?.content || ''));
+  } catch (e) {
+    console.warn('[ai] receipt moderation failed (fail-closed):', (e as Error).message);
+    throw new AiUnavailableError();
+  }
+}
+
 export const MAX_PRIVACY_BOXES = 64;
 
 function parsePrivacyBoxes(raw: unknown): PrivacyBox[] {

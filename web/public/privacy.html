@@ -42,7 +42,7 @@
       <div class="nav__item"><a class="nav__link" href="https://github.com/baijl9924/shunlu" target="_blank" rel="noreferrer">开源仓库</a></div>
     </nav>
     <div class="nav__actions">
-      <a class="btn btn--primary" href="https://app.shunlu.cc.cd">打开无障碍地图</a>
+      <a class="btn btn--primary" href="https://app.shunlu.org">打开无障碍地图</a>
     </div>
     <button class="nav__toggle" type="button" aria-expanded="false" aria-label="菜单">
       <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -57,7 +57,7 @@
     <div class="privacy-list">
       <div>
         <h2>现场照片、相册定位与自动打码</h2>
-        <p>上传的现场照片仅用于调用视觉大模型（阿里云百炼 qwen3-vl-plus）判断无障碍问题、定位人脸车牌以及在复查时做前后对比验真。从相册选取历史照片时，前端仅在本机轻量读取拍摄地 GPS 方便准确标点，压缩上传后服务端使用 sharp 立即抹除全部 EXIF 元数据并对人脸与车牌做像素马赛克处理；私有草稿图禁止公网直访，手动补涂仅回传归一化区域坐标由服务端叠加在已过审草稿图上。</p>
+        <p>上传的现场照片仅用于调用视觉大模型（阿里云百炼 qwen3-vl-plus）判断无障碍问题、定位人脸车牌与工单回执敏感信息，以及在复查时做 AI 照片初审。从相册选取历史照片时，前端仅在本机轻量读取拍摄地 GPS 方便准确标点，压缩上传后服务端使用 sharp 立即抹除全部 EXIF 元数据并对人脸、车牌及回执中的姓名手机号做像素马赛克处理；私有草稿图禁止公网直访，手动补涂仅回传归一化区域坐标由服务端叠加在已过审草稿图上。</p>
       </div>
       <div>
         <h2>举报人资料仅存本机</h2>

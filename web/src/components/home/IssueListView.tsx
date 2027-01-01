@@ -1,4 +1,4 @@
-import { Camera, ChevronRight, Footprints, List, Map as MapIcon, MapPin, Route, Search, X } from 'lucide-react';
+import { Camera, ChevronRight, Flag, Footprints, List, Map as MapIcon, MapPin, Route, Search, X } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { shouldShowPassPill, type Issue } from '../../lib/api';
@@ -209,6 +209,21 @@ export default function IssueListView({
             onClose={onClearRoute}
           />
         )}
+
+        {/* 校园闭环试点快速入口 */}
+        <Link
+          to="/pilot"
+          className="flex min-h-14 items-center gap-3 rounded-2xl border border-emerald-200/90 bg-white px-3.5 py-2.5 transition hover:border-emerald-300 active:scale-[0.99]"
+        >
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
+            <Flag className="h-4 w-4" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[13.5px] font-semibold text-ink">校园闭环试点 · 吉林大学前卫南区</p>
+            <p className="mt-0.5 truncate text-[12px] text-slate-600">查看从发现、工单受理到轮椅/视障实测走通的完整证据链</p>
+          </div>
+          <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
+        </Link>
 
         {/* 克制纸面待回看提示条 */}
         {needConfirmCount > 0 && (

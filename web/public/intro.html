@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>顺路：城市无障碍路障地图、避障路线与填单工具（作品图文介绍）</title>
-<meta name="description" content="AI 青年行 · 2026 高校好事计划入选潜力支持项目（吉林大学团队）：说明顺路为什么做、出门前查顺路路线避障、50 米防重复、AI 前后对比验真与隐私脱敏架构。">
+<meta name="description" content="AI 青年行 · 2026 高校好事计划入选潜力支持项目（吉林大学团队）：说明顺路为什么做、出门前查顺路避障与 48 小时时效保鲜、可追踪 12345 工单台账、AI 照片初审加实际使用者实测验收与校园闭环试点。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="顺路：城市无障碍路障地图、避障路线与填单工具">
-<meta property="og:description" content="出门前先查这一路顺不顺；拍下路障由 AI 识别 9 类问题、50 米防重复、自动打码人脸车牌，并生成 12345/12315 反映文本与 AI 对比验真。">
-<meta property="og:image" content="https://www.shunlu.cc.cd/share.jpg">
+<meta property="og:description" content="出门前先查这一路顺不顺与 48 小时新鲜度；随手拍自动识别 9 类问题、打码人脸车牌、生成可追踪 12345 工单，整改后先过 AI 照片初审，再由轮椅与视障等实际使用者实测走通。">
+<meta property="og:image" content="https://www.shunlu.org/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <meta name="theme-color" content="#f6f7f9">
-<link rel="canonical" href="https://www.shunlu.cc.cd/intro.html">
+<link rel="canonical" href="https://www.shunlu.org/intro.html">
 <meta name="site-kind" content="software">
 <meta name="page-type" content="software">
 <link rel="stylesheet" href="/assets/system.css">
@@ -160,8 +160,8 @@
             </div>
             <div class="menu-col span-3">
               <p class="t-label">交付与合规</p>
-              <a href="#screens">实机界面<span>查顺路、防重拍打码、12345 与 AI 验真</span></a>
-              <a href="#architecture">AI 架构与隐私<span>多模态流水线、防绕过脱敏与对比验真</span></a>
+              <a href="#screens">实机界面<span>查顺路、时效保鲜、工单台账与实测验收</span></a>
+              <a href="#architecture">AI 架构与隐私<span>多模态流水线、防绕过脱敏与双层验收</span></a>
               <a href="#impact">改变与规划<span>服务对象与三阶段推进计划</span></a>
             </div>
           </div>
@@ -173,7 +173,7 @@
       <div class="nav__item"><a class="nav__link" href="/">产品官网</a></div>
     </nav>
     <div class="nav__actions">
-      <a class="btn btn--primary" href="https://app.shunlu.cc.cd">打开无障碍地图</a>
+      <a class="btn btn--primary" href="https://app.shunlu.org">打开无障碍地图</a>
     </div>
     <button class="nav__toggle" type="button" aria-expanded="false" aria-label="菜单">
       <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -188,9 +188,9 @@
       <div class="hero-text grid hero__grid">
         <div class="hero__text span-5">
           <h1 id="hero-h">城市无障碍<br>路障地图与避障</h1>
-          <p class="hero__lead">出门前先查「这一路顺不顺」避开沿途未整改路障；路过随手拍由 qwen3-vl-plus 识别 9 类问题、50 米防重复、自动打码人脸车牌、生成 12345/12315 反映文本，并用 AI 前后对比核验整改结果。</p>
+          <p class="hero__lead">出门前先查「这一路顺不顺」并看清每处路障的 48 小时新鲜度；路过随手拍由 qwen3-vl-plus 识别 9 类问题、50 米防重复、自动打码人脸车牌、生成 12345/12315 反映文本与可追踪工单，整改后经 AI 照片初审并由轮椅与视障等实际使用者实测走通。</p>
           <div class="btn-row">
-            <a class="btn btn--primary" href="https://app.shunlu.cc.cd">打开无障碍地图<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+            <a class="btn btn--primary" href="https://app.shunlu.org">打开无障碍地图<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
             <a class="btn btn--secondary" href="#guide">查看 15 秒体验步骤</a>
           </div>
           <p class="hero__proof" id="intro-proof">AI 青年行 · 2026 高校好事计划入选潜力支持项目。线上已标记 12 处路障，核实整改 3 处，累计 20 次市民确认，覆盖 3 座城市。</p>
@@ -237,7 +237,7 @@
           <ul class="rows">
             <li>
               <span class="rows__name">体验第一步 · 查沿途顺不顺</span>
-              <p>打开 app.shunlu.cc.cd，点顶部搜索栏选目的地发起「查顺路」，查看沿途路障高亮与三人群语音播报。</p>
+              <p>打开 app.shunlu.org，点顶部搜索栏选目的地发起「查顺路」，查看沿途路障高亮与三人群语音播报。</p>
               <span class="rows__value">01</span>
             </li>
             <li>
@@ -251,7 +251,7 @@
               <span class="rows__value">03</span>
             </li>
           </ul>
-          <p><a class="link" id="intro-apk-link" href="https://www.shunlu.cc.cd/shunlu.apk">下载正式签名 Android APK（v1.3.0）</a></p>
+          <p><a class="link" id="intro-apk-link" href="https://www.shunlu.org/shunlu.apk">下载正式签名 Android APK（v1.5.0）</a></p>
         </div>
         <div class="frame frame--photo guide-photo span-6 start-7">
           <img class="frame__img" src="/demo-barrier.jpg" width="1200" height="896" alt="城市街头黄色盲道被共享单车与私家车占压的实景路障照片" loading="lazy">
@@ -277,35 +277,35 @@
               <p>输入目的地一键查「这一路顺不顺」，地图高亮沿途未整改路障，按三类人群需求切换并语音播报提醒。</p>
             </li>
             <li>
-              <span class="rows__name">同路段共鸣与 AI 对比验真</span>
-              <p>点「我也遇到」抬高权重；复查传新照后由 AI 前后对比原图与现况，确认清理打上「AI 核验已整改」徽章。</p>
+              <span class="rows__name">同路段共鸣、照片初审与实测验收</span>
+              <p>点「我也遇到」抬高权重，超 48 小时未复核自动提示过期；整改照先过 AI 照片初审，再由轮椅、视障、婴儿车或助行长者现场走通签收「实测可通行」。</p>
             </li>
             <li>
-              <span class="rows__name">高校青协集中体检</span>
-              <p>开展校园或街道排查后导出区县健康度长图或 PDF，直接递交学校后勤、街道办或市政部门。</p>
+              <span class="rows__name">校园闭环试点与青协集中体检</span>
+              <p>在吉林大学前卫南区开展校园闭环试点，登记 12345/后勤工单回执并跟踪超期催办，导出带真实闭环率的体检报告递交治理部门。</p>
             </li>
           </ul>
         </div>
         <div class="frame sc-frame span-6 start-7" data-visual role="img" aria-label="顺路市民共鸣通知与复查核实清单界面">
           <div class="ui ui-notify" data-ui="notify">
             <ul class="ui-notify__list" data-notify-list>
-              <li class="ui-note"><span class="ui-agent ui-note__av" aria-hidden="true"></span><span class="ui-note__text"><span class="ui-note__title">朝阳区前进大街 · AI 核验已整改<time>刚刚</time></span><span class="ui-note__body">AI 前后对比确认障碍已清除并生成对比卡</span></span><span class="ui-btn ui-btn--sm ui-note__btn">查看</span></li>
-              <li class="ui-note"><span class="ui-avatar ui-note__av" data-tone="3">吉</span><span class="ui-note__text"><span class="ui-note__title">修正路盲道 50m 防重合并共鸣<time>8分前</time></span><span class="ui-note__body">一键转为「我也遇到」，已生成 12345 反映文本</span></span></li>
-              <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg></span><span class="ui-note__text"><span class="ui-note__title">长春市体检报告已更新<time>24分前</time></span><span class="ui-note__body">含 3 条 qwen-plus 优先整改建议与健康度评分</span></span></li>
+              <li class="ui-note"><span class="ui-agent ui-note__av" aria-hidden="true"></span><span class="ui-note__text"><span class="ui-note__title">朝阳区前进大街 · 实测可通行<time>刚刚</time></span><span class="ui-note__body">AI 照片初审通过后，轮椅用户现场走通并签收验收</span></span><span class="ui-btn ui-btn--sm ui-note__btn">查看</span></li>
+              <li class="ui-note"><span class="ui-avatar ui-note__av" data-tone="3">吉</span><span class="ui-note__text"><span class="ui-note__title">修正路盲道 50m 防重合并共鸣<time>8分前</time></span><span class="ui-note__body">一键转为「我也遇到」，已登记 12345 工单回执</span></span></li>
+              <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg></span><span class="ui-note__text"><span class="ui-note__title">长春市体检报告已更新<time>24分前</time></span><span class="ui-note__body">含实测闭环率统计与 3 条 qwen-plus 优先整改建议</span></span></li>
             </ul>
           </div>
           <div class="ui ui-panel ui-checks" data-ui="checklist" data-ui-loop>
             <div class="ui-checks__head">
-              <div class="ui-title">一次无障碍体检的完整动作</div>
+              <div class="ui-title">一处路障从发现到走通的闭环动作</div>
               <span class="ui-spacer"></span>
               <div class="ui-meta" data-checks-count>3 / 4</div>
             </div>
             <div class="ui-checks__bar"><i data-checks-bar style="--k:0.75"></i></div>
             <ul class="ui-checks__list">
-              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">拍照识别 9 类路障并做 50m 防重复扫描</span></li>
-              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">抹除 EXIF 并由服务端安全叠加马赛克</span></li>
-              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">标入聚合避障地图并生成 12345/12315 文书</span></li>
-              <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">复查照经 AI 前后对比验真转为已整改</span></li>
+              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">拍照识别 9 类路障、50m 防重并开启 48h 时效跟踪</span></li>
+              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">抹除 EXIF 并由服务端自动打码人脸、车牌与回执隐私</span></li>
+              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">生成 12345 文书、登记受理单号并追踪超期催办</span></li>
+              <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">AI 照片初审后由轮椅/视障实际使用者现场走通签收</span></li>
             </ul>
           </div>
         </div>
@@ -327,7 +327,7 @@
             <div class="panel" data-fx="gradient-mesh" data-fx-seed="11" data-fx-params='{"speed":0,"drift":0}'>
               <div class="stage stage--fade-b">
                 <div class="at-rise fit" style="--fit-max:268px;--ax:max(24px, 50% - 134px);--ay:24px;--ay-sm:16px">
-                  <a class="m-zoom sl-phone" href="https://app.shunlu.cc.cd" style="display:block">
+                  <a class="m-zoom sl-phone" href="https://app.shunlu.org" style="display:block">
                     <img class="frame__img" src="/screenshots/01-map.png" width="370" height="640" alt="顺路动态无障碍地图与沿途路况排查实机截图" loading="lazy">
                   </a>
                 </div>
@@ -340,7 +340,7 @@
             <div class="panel" data-fx="gradient-mesh" data-fx-seed="22" data-fx-params='{"speed":0,"drift":0}'>
               <div class="stage stage--fade-b">
                 <div class="at-rise fit" style="--fit-max:268px;--ax:max(24px, 50% - 134px);--ay:24px;--ay-sm:16px">
-                  <a class="m-zoom sl-phone" href="https://app.shunlu.cc.cd/capture" style="display:block">
+                  <a class="m-zoom sl-phone" href="https://app.shunlu.org/capture" style="display:block">
                     <img class="frame__img" src="/screenshots/02-ai-blur.png" width="370" height="640" alt="顺路 AI 视觉识别与人脸车牌自动打码实机截图" loading="lazy">
                   </a>
                 </div>
@@ -351,12 +351,12 @@
       </div>
       <div class="grid">
         <article class="card card--row card--open span-6">
-          <h3>12345 / 12315 填单与 AI 前后对比验真</h3>
-          <p>依据《无障碍环境建设法》生成规范反映文本且支持在线编辑同步更新；复查支持拍照与相册选图，AI 对比原图与新照确认清理即标「AI 核验已整改」。</p>
+          <h3>12345 工单台账与双层实测验收</h3>
+          <p>依据《无障碍环境建设法》生成规范反映文本并登记受理单位、单号与脱敏回执，超期自动提示催办；整改照经 AI 照片初审后，由轮椅或视障者现场走一遍才标「实测可通行」。</p>
           <div class="panel" data-fx="gradient-mesh" data-fx-seed="33" data-fx-params='{"speed":0,"drift":0}'>
             <div class="stage stage--fade-b">
               <div class="at-rise fit" style="--fit-max:268px;--ax:max(24px, 50% - 134px);--ay:24px;--ay-sm:16px">
-                <a class="m-zoom sl-phone" href="https://app.shunlu.cc.cd" style="display:block">
+                <a class="m-zoom sl-phone" href="https://app.shunlu.org" style="display:block">
                   <img class="frame__img" src="/screenshots/03-detail-12345.png" width="370" height="640" alt="顺路问题详情页、语音播报与 12345 反映文本实机截图" loading="lazy">
                 </a>
               </div>
@@ -369,7 +369,7 @@
           <div class="panel" data-fx="gradient-mesh" data-fx-seed="44" data-fx-params='{"speed":0,"drift":0}'>
             <div class="stage stage--fade-b">
               <div class="at-rise fit" style="--fit-max:268px;--ax:max(24px, 50% - 134px);--ay:24px;--ay-sm:16px">
-                <a class="m-zoom sl-phone" href="https://app.shunlu.cc.cd/report" style="display:block">
+                <a class="m-zoom sl-phone" href="https://app.shunlu.org/report" style="display:block">
                   <img class="frame__img" src="/screenshots/04-report.png" width="370" height="640" alt="顺路城市无障碍体检报告与整改建议实机截图" loading="lazy">
                 </a>
               </div>
@@ -389,12 +389,12 @@
           <p>React 19、Node.js 22、Hono、SQLite 与 Capacitor 8 构成模块化全栈架构，前端路由懒加载分包（主入口压至 29 kB），配套单元测试与全链路安全冒烟测试。</p>
           <ul class="rows">
             <li>
-              <span class="rows__name">视觉识别与双图对比验真</span>
-              <p>qwen3-vl-plus 缩放 1000×1000 单次完成审图、9 类分级与隐私定位，复查时并排对比原图与新照验真；qwen-plus 撰写 12345/12315 文书与城市建议。</p>
+              <span class="rows__name">视觉识别、照片初审与实测验收</span>
+              <p>qwen3-vl-plus 缩放 1000×1000 单次完成审图、9 类分级与隐私定位，复查仅作「AI 照片初审」，再由轮椅、视障、婴儿车或助行长者现场走通签收；qwen-plus 撰写 12345 文书与建议。</p>
             </li>
             <li>
-              <span class="rows__name">防绕过隐私与分层防刷</span>
-              <p>sharp 擦除 EXIF 并打码，手动补涂仅传坐标由服务端叠加在审核原图，草稿图禁止公网直访；可信反代 IP 限流、50 米空间查重与游客配额隔离。</p>
+              <span class="rows__name">防绕过隐私与工单回执脱敏</span>
+              <p>sharp 擦除 EXIF 并打码人脸车牌及工单回执中的姓名手机号，手动补涂仅传坐标由服务端叠加在审核原图，草稿图禁止公网直访；可信反代 IP 限流、50 米空间查重与游客配额隔离。</p>
             </li>
             <li>
               <span class="rows__name">高可用、自动备份与开源</span>
@@ -411,15 +411,15 @@
                   "layout": "lanes",
                   "curve": "curve",
                   "ground": "dots",
-                  "alt": "一张路障照片经由 qwen3-vl-plus 并行完成 EXIF 清除与服务端打码、50 米防重复聚合标注与沿途路线排查、12345/12315 文书生成，最终汇入 AI 前后对比验真与城市体检报告。",
+                  "alt": "一张路障照片经由 qwen3-vl-plus 并行完成 EXIF 清除与服务端打码、48 小时时效动态地图与 50 米防重复、12345 文书与回执台账，最终经由 AI 照片初审与实际使用者实测走通完成闭环。",
                   "input": { "label": "现场照片", "icon": "ui:camera", "meta": "1000px" },
                   "core": { "label": "qwen3-vl-plus", "icon": "ui:cpu" },
                   "lanes": [
                     { "label": "隐私打码", "icon": "ui:shield", "meta": "sharp" },
-                    { "label": "聚合与路线", "icon": "ui:map-pin", "meta": "50m 防重" },
-                    { "label": "12345 文书", "icon": "ui:file-text", "meta": "qwen-plus" }
+                    { "label": "时效与路线", "icon": "ui:map-pin", "meta": "48h 保鲜" },
+                    { "label": "文书与工单", "icon": "ui:file-text", "meta": "回执追踪" }
                   ],
-                  "output": { "label": "AI 对比验真", "icon": "ui:circle-check-big", "done": true }
+                  "output": { "label": "初审 + 实测闭环", "icon": "ui:circle-check-big", "done": true }
                 }
               </script>
             </div>
@@ -457,8 +457,8 @@
               <span class="rows__value">已达成</span>
             </li>
             <li>
-              <span class="rows__name">阶段二 · 能力深化与校园实测</span>
-              <p>已上线查沿途顺不顺、50 米防重复、点聚合与 AI 对比验真，推进高校与社区体检周。</p>
+              <span class="rows__name">阶段二 · 真实闭环与校园试点</span>
+              <p>已上线 48 小时时效衰减、可追踪 12345 工单台账、AI 照片初审加实际使用者实测验收，在吉林大学前卫南区率先跑通校园样板闭环。</p>
               <span class="rows__value">进行中</span>
             </li>
             <li>
@@ -469,7 +469,7 @@
           </ul>
         </div>
         <div class="frame imp-frame span-6 start-7" data-visual>
-          <a class="m-zoom imp-shot" href="https://www.shunlu.cc.cd">
+          <a class="m-zoom imp-shot" href="https://www.shunlu.org">
             <img class="frame__img" src="/screenshots/05-website.png" width="1008" height="630" alt="顺路产品官网与全端交付页面截图" loading="lazy">
           </a>
         </div>
@@ -485,7 +485,7 @@
         <h2 id="close-h">打开顺路无障碍地图</h2>
         <p>免注册游客即用，内置示例路障图供 15 秒完整体验。</p>
       </div>
-      <a class="btn btn--primary btn--xl btn--wide" href="https://app.shunlu.cc.cd">打开无障碍地图<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+      <a class="btn btn--primary btn--xl btn--wide" href="https://app.shunlu.org">打开无障碍地图<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
     </div>
     <div class="closing__links">
       <div class="grid">
@@ -496,7 +496,8 @@
         <div class="span-2 footer__col">
           <h3>体验入口</h3>
           <ul>
-            <li><a href="https://app.shunlu.cc.cd">H5 网页版</a></li>
+            <li><a href="https://app.shunlu.org">H5 网页版</a></li>
+            <li><a href="https://app.shunlu.org/pilot">校园闭环试点</a></li>
             <li><a href="/shunlu.apk">安卓 APK</a></li>
             <li><a href="/">产品官网</a></li>
           </ul>

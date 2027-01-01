@@ -143,7 +143,7 @@ jobs:
               }
               const bgXml = path.join(res, "values/ic_launcher_background.xml");
               if (fs.existsSync(bgXml)) {
-                fs.writeFileSync(bgXml, `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="ic_launcher_background">#1677FF</color>\n</resources>\n`);
+                fs.writeFileSync(bgXml, `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="ic_launcher_background">#0E5FD8</color>\n</resources>\n`);
               }
             })();
           '
@@ -206,7 +206,7 @@ jobs:
           git push origin :refs/tags/apk-latest 2>/dev/null || true
           gh release create apk-latest shunlu.apk \
             --title "顺路 Android APK v${VER}（最新构建）" \
-            --notes "自动构建的 Android 安装包 v${VER}，直接下载 shunlu.apk 安装体验。官网：https://www.shunlu.cc.cd"
+            --notes "自动构建的 Android 安装包 v${VER}，直接下载 shunlu.apk 安装体验。官网：https://www.shunlu.org"
 
       - name: Sync APK directly to production website
         env:
