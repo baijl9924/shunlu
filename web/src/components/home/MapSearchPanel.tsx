@@ -495,7 +495,7 @@ export default function MapSearchPanel({
       ) : (
         <>
           <div className="px-3.5 pb-2.5 pt-3">
-            <div className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-surface pl-3 pr-1 transition focus-within:border-brand focus-within:bg-white">
+            <div className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white pl-3 pr-1 transition focus-within:border-brand focus-within:bg-white">
               <Search className="h-4 w-4 shrink-0 text-brand" />
               <input
                 ref={searchInputRef}

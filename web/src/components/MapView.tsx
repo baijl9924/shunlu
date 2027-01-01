@@ -1,6 +1,6 @@
 import { List, MapPinOff, RotateCcw } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
-import { isPassFresh, isStaleDynamicIssue, STATUS_COLOR, UNVERIFIED_FIXED_COLOR, type Issue, type IssueStatus } from '../lib/api';
+import { isPassFresh, isStaleDynamicIssue, isWalkthroughCurrentlyValid, STATUS_COLOR, UNVERIFIED_FIXED_COLOR, type Issue, type IssueStatus } from '../lib/api';
 import type { RouteObstacle } from '../lib/route';
 import { clusterSvg, meDotSvg, pinSvg, routeEndpointSvg, routeObstacleSvg, type PinStyleKey } from './map/mapMarkers';
 
@@ -73,7 +73,7 @@ function markerStatus(item: Issue): Issue['status'] {
 function markerStyleKey(item: Issue): PinStyleKey {
   if (item.passStatus === 'blocked' && isPassFresh(item.passAt)) return 'pending';
   if (item.status === 'fixed') {
-    if (item.userVerifiedAt) return 'fixed_verified';
+    if (isWalkthroughCurrentlyValid(item)) return 'fixed_verified';
     if (item.aiVerifiedFixed) return 'fixed_ai_only';
     return 'fixed';
   }
@@ -98,7 +98,7 @@ function clusterPriorityStyle(items: Issue[]): { key: Issue['status'] | 'stale';
   if (nonFixed.length > 0) {
     return { key: 'stale', color: '#64748b' };
   }
-  return { key: 'fixed', color: items.every((i) => i.userVerifiedAt) ? STATUS_COLOR.fixed : UNVERIFIED_FIXED_COLOR };
+  return { key: 'fixed', color: items.every((i) => isWalkthroughCurrentlyValid(i)) ? STATUS_COLOR.fixed : UNVERIFIED_FIXED_COLOR };
 }
 
 type Props = {
@@ -548,7 +548,8 @@ function MapViewInner({
 
   return (
     <div className={`relative isolate z-0 overflow-hidden bg-surface ${className || ''}`}>
-      <div ref={el} className="absolute inset-0" aria-label="无障碍问题交互地图" role="region" />
+      {/* isolate：地图 SDK 自带的高层级元素不会盖到外面的错误提示和按钮上 */}
+      <div ref={el} className={`absolute inset-0 isolate z-0 ${error ? 'pointer-events-none' : ''}`} aria-label="无障碍问题交互地图" role="region" />
       {onCenterChange && !error && (
         <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-full" aria-hidden>
           <img src={pinSvg('#0e5fd8')} width={36} height={46} alt="" />

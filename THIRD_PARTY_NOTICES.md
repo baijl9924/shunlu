@@ -6,7 +6,7 @@
 
 ## 一、内嵌字体资源（SIL Open Font License 1.1）
 
-本项目前端目录 `web/src/assets/fonts/` 中打包分发了以下两款开源字体的子集文件（仅用于品牌标识与开屏视觉）：
+本项目前端目录 `web/src/assets/fonts/` 中打包分发了以下三款开源字体的子集文件（用于品牌标识、开屏视觉与官网标题）：
 
 1. **`splash-brush.woff2` — 马善政毛笔楷书（Ma Shan Zheng）**
    - 版权与作者：Copyright 2019 The Ma Shan Zheng Project Authors
@@ -17,6 +17,12 @@
    - 版权与作者：Copyright 2018 The ZCOOL XiaoWei Project Authors（站酷网 / 李大卫）
    - 开源协议：SIL Open Font License, Version 1.1（OFL-1.1）
    - 来源：Google Fonts（https://fonts.google.com/specimen/ZCOOL+XiaoWei）
+
+3. **`site-display.woff2` — 思源黑体 Medium（Noto Sans CJK SC）**
+   - 版权与作者：Copyright 2014-2021 Adobe（http://www.adobe.com/）
+   - 开源协议：SIL Open Font License, Version 1.1（OFL-1.1）
+   - 来源：notofonts/noto-cjk（https://github.com/notofonts/noto-cjk）
+   - 说明：仅保留官网文案用到的字符，只用于官网标题
 
 ### SIL Open Font License, Version 1.1（概要与再分发声明）
 

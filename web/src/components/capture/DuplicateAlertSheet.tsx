@@ -1,6 +1,6 @@
 import { AlertCircle, Check, ExternalLink, Loader2, MapPin, ThumbsUp, Users, X } from 'lucide-react';
 import { useRef } from 'react';
-import { assetUrl, timeAgo, type NearbyIssue } from '../../lib/api';
+import { assetUrl, isWalkthroughCurrentlyValid, timeAgo, type NearbyIssue } from '../../lib/api';
 import { useModalDismiss } from '../../lib/useModalDismiss';
 import { StatusBadge } from '../IssueCard';
 
@@ -77,7 +77,7 @@ export default function DuplicateAlertSheet({ items, confirmingId, onConfirmExis
                       {item.sameCategory && (
                         <span className="rounded-full bg-brand-soft px-2 py-0.5 text-sm font-semibold text-brand">同类问题</span>
                       )}
-                      <StatusBadge status={item.status} verified={!!item.userVerifiedAt} />
+                      <StatusBadge status={item.status} verified={isWalkthroughCurrentlyValid(item)} />
                     </div>
                     <h3 className="mt-1 truncate text-base font-semibold text-ink">{item.title}</h3>
                     <p className="mt-0.5 flex items-center gap-2 text-sm tabular-nums text-slate-600">

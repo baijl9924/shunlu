@@ -1,7 +1,7 @@
 import { AlertCircle, CheckCircle2, ChevronRight, Flag, Footprints, Info, List, Loader2, LocateFixed, Map as MapIcon, MapPin, Route, Search, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { assetUrl, formatFreshnessLine, shouldShowPassPill, STATUS_COLOR, UNVERIFIED_FIXED_COLOR, type Issue } from '../../lib/api';
+import { assetUrl, formatFreshnessLine, isWalkthroughCurrentlyValid, shouldShowPassPill, STATUS_COLOR, UNVERIFIED_FIXED_COLOR, type Issue } from '../../lib/api';
 import { useModalDismiss } from '../../lib/useModalDismiss';
 import CategoryIcon from '../CategoryIcon';
 import { PassabilityPill, StatusBadge, UserVerifiedBadge } from '../IssueCard';
@@ -103,8 +103,7 @@ export function MapTopBar({
                 </p>
               ) : stats && (
                 <p className="mt-1 truncate whitespace-nowrap text-sm leading-none tabular-nums text-slate-600">
-                  {stats.issues} 处记录
-                  {(stats.processing ?? 0) > 0 ? ` · ${stats.processing} 处理中` : ''} · {stats.fixed} 已整改
+                  {stats.issues} 处记录，{stats.fixed} 处修好
                 </p>
               )}
             </div>
@@ -141,7 +140,7 @@ export function MapTopBar({
 
         {/* 第二行：独立搜索框 + 查顺路路线入口（44px 舒适触控区） */}
         <div className="flex items-center gap-2 border-t border-slate-100 px-3 py-2">
-          <div className="flex min-h-11 min-w-0 flex-1 items-center gap-1 rounded-xl border border-slate-200/80 bg-surface pl-3 pr-1 text-sm">
+          <div className="flex min-h-11 min-w-0 flex-1 items-center gap-1 rounded-xl border border-slate-300 bg-white pl-3 pr-1 text-sm">
             <button
               type="button"
               onClick={onOpenSearch}
@@ -185,9 +184,9 @@ export function MapTopBar({
         <div className="no-scrollbar pointer-events-auto mt-2 flex gap-1.5 overflow-x-auto pb-1" aria-label="按类型筛选">
           <Link
             to="/pilot"
-            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-300 bg-emerald-50/96 px-3.5 py-1.5 text-sm font-semibold text-emerald-900 shadow-xs transition active:scale-95"
+            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-white/96 px-3.5 py-1.5 text-sm font-medium text-slate-700 shadow-xs transition active:scale-95"
           >
-            <Flag className="h-3.5 w-3.5 text-emerald-700" />
+            <Flag className="h-3.5 w-3.5" />
             校园试点
           </Link>
           <Chip active={!category} onClick={() => onCategoryChange('')} floating>
@@ -227,7 +226,7 @@ export function MapLegendAndLocate({
   const [legendOpen, setLegendOpen] = useState(false);
 
   return (
-    <div className="pointer-events-none absolute inset-x-3.5 bottom-8 z-10 flex flex-col items-start gap-2">
+    <div className="pointer-events-none absolute inset-x-3.5 bottom-8 z-10 flex lg:right-auto lg:w-[400px] flex-col items-start gap-2">
       {legendOpen && (
         <div
           className="panel-drop pointer-events-auto rounded-2xl border border-slate-200 bg-white/98 px-3.5 py-2.5 shadow-sm"
@@ -273,9 +272,9 @@ export function MapLegendAndLocate({
             onClick={onOpenQuickConfirm}
             className="pointer-events-auto flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-white/96 px-3 text-left shadow-xs transition active:scale-[0.98]"
           >
-            <Footprints className="h-4 w-4 shrink-0 text-teal-700" />
+            <Footprints className="h-4 w-4 shrink-0 text-slate-600" />
             <span className="min-w-0 flex-1 truncate text-sm font-semibold tabular-nums text-ink">
-              {needConfirmCount > 0 ? `${needConfirmCount} 处急需顺手确认` : '顺手确认路况'}
+              {needConfirmCount > 0 ? `${needConfirmCount} 处等人顺路看一眼` : '顺手确认路况'}
             </span>
             <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
           </button>
@@ -304,10 +303,9 @@ export function ClusterSheet({ items, onClose }: { items: Issue[]; onClose: () =
     <div
       ref={ref}
       tabIndex={-1}
-      role="dialog"
-      aria-modal="true"
+      role="region"
       aria-label={`此处共有 ${items.length} 处路障记录`}
-      className="sheet-up absolute inset-x-3.5 bottom-8 z-20 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg outline-none"
+      className="sheet-up absolute inset-x-3.5 bottom-8 z-20 lg:right-auto lg:w-[400px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg outline-none"
     >
       <div className="flex items-center justify-between border-b border-slate-100 pl-4 pr-1.5 py-1.5">
         <span className="text-base font-bold tabular-nums text-ink">此处共有 {items.length} 处路障记录</span>
@@ -329,10 +327,10 @@ export function ClusterSheet({ items, onClose }: { items: Issue[]; onClose: () =
                 <img src={assetUrl(item.photo)} alt={item.title} width={48} height={48} className="h-12 w-12 shrink-0 rounded-lg bg-slate-100 object-cover" loading="lazy" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <StatusBadge status={item.status} verified={!!item.userVerifiedAt} />
+                    <StatusBadge status={item.status} verified={isWalkthroughCurrentlyValid(item)} />
                     {shouldShowPassPill(item) ? (
                       <PassabilityPill passStatus={item.passStatus} passAt={item.passAt} passNearby={item.passNearby} compact />
-                    ) : item.status === 'fixed' && item.userVerifiedAt ? (
+                    ) : isWalkthroughCurrentlyValid(item) ? (
                       <UserVerifiedBadge profile={item.userVerifiedProfile} compact />
                     ) : null}
                     <span className="truncate text-sm text-slate-600">{item.category}</span>
@@ -377,7 +375,7 @@ export function IssuePreviewCard({
     <section
       role="region"
       aria-label={`路障预览：${issue.title}`}
-      className="sheet-up absolute inset-x-3.5 bottom-8 z-20 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-lg"
+      className="sheet-up absolute inset-x-3.5 bottom-8 z-20 lg:right-auto lg:w-[400px] rounded-2xl border border-slate-200 bg-white p-3.5 shadow-lg"
     >
       <button
         type="button"
@@ -391,10 +389,10 @@ export function IssuePreviewCard({
         <img src={assetUrl(issue.photo)} alt={issue.title} width={80} height={80} className="h-20 w-20 shrink-0 rounded-xl bg-slate-100 object-cover" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <StatusBadge status={issue.status} verified={!!issue.userVerifiedAt} />
+            <StatusBadge status={issue.status} verified={isWalkthroughCurrentlyValid(issue)} />
             {showPassPill ? (
               <PassabilityPill passStatus={issue.passStatus} passAt={issue.passAt} passNearby={issue.passNearby} compact />
-            ) : issue.status === 'fixed' && issue.userVerifiedAt ? (
+            ) : isWalkthroughCurrentlyValid(issue) ? (
               <UserVerifiedBadge profile={issue.userVerifiedProfile} compact />
             ) : null}
           </div>

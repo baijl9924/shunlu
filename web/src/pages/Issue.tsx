@@ -18,14 +18,19 @@ import SpeakButton from '../components/SpeakButton';
 import {
   api,
   assetUrl,
+  formatFreshnessLine,
+  getValidVerifiedProfiles,
+  hasExpiredWalkthrough,
   isPassFresh,
   isStaleDynamicIssue,
   isTrustedPassableForSafety,
+  isWalkthroughCurrentlyValid,
   SEVERITY_TEXT,
   shouldShowPassPill,
   STATUS_TEXT,
   timeAgo,
   verifierProfileLabel,
+  walkthroughValidMs,
   type HandlerRole,
   type IssueDetail,
 } from '../lib/api';
@@ -59,6 +64,8 @@ export default function IssuePage() {
   const [editForm, setEditForm] = useState<EditFormState>({ title: '', description: '', category: '', severity: 2 });
   const handleAnchorRef = useRef<HTMLDivElement>(null);
   const walkthroughAnchorRef = useRef<HTMLDivElement>(null);
+  const reportPanelRef = useRef<HTMLDivElement>(null);
+  const timelinePanelRef = useRef<HTMLDivElement>(null);
   const scrolledRef = useRef(false);
   const busyRef = useRef(false);
   const loadCtrlRef = useRef<AbortController | null>(null);
@@ -501,13 +508,25 @@ export default function IssuePage() {
         ? '近期暂无人确认实时通行状况，出行请谨慎留意。'
         : '';
   const staleDynamic = isStaleDynamicIssue(issue);
+  const walkthroughValid = isWalkthroughCurrentlyValid(issue);
+  const expiredWalkthrough = issue.status === 'fixed' && hasExpiredWalkthrough(issue);
+  const validProfiles = getValidVerifiedProfiles(issue);
+  const validProfilesLabel =
+    validProfiles.length > 0
+      ? validProfiles.map((v) => verifierProfileLabel(v.profile)).join('、')
+      : verifierProfileLabel(issue.userVerifiedProfile);
+  const latestValidWalkthroughAt =
+    validProfiles.length > 0 ? Math.max(...validProfiles.map((v) => v.at)) : issue.userVerifiedAt;
+  const freshness = formatFreshnessLine(issue);
   const statusSpeech =
     issue.status === 'fixed'
-      ? issue.userVerifiedAt
-        ? `已由${verifierProfileLabel(issue.userVerifiedProfile)}实测确认可通行`
-        : issue.aiVerifiedFixed
-          ? '照片核对已清理，尚未经轮椅或视障使用者现场走通'
-          : '已标记修好，待实际使用者现场走通'
+      ? walkthroughValid
+        ? `已由${validProfilesLabel}实测确认可通行`
+        : expiredWalkthrough
+          ? '此前虽有实测通过，但已超过有效期，请留意现场变化'
+          : issue.aiVerifiedFixed
+            ? '照片核对已清理，尚未经轮椅或视障使用者现场走通'
+            : '已标记修好，待实际使用者现场走通'
       : staleDynamic
         ? `${STATUS_TEXT[issue.status]}，但已超过 48 小时未复核，现场可能已变化`
         : STATUS_TEXT[issue.status];
@@ -527,13 +546,13 @@ export default function IssuePage() {
         headline: '目前走不通',
         detail: `${timeAgo(issue.passAt!)}${issue.passNearby ? '有人在现场' : '有人'}确认还挡着`,
       }
-    : issue.status === 'fixed' && issue.userVerifiedAt
+    : issue.status === 'fixed' && walkthroughValid
       ? {
           go: true,
           tone: 'bg-emerald-700 text-white',
           icon: CheckCircle2,
-          headline: `${verifierProfileLabel(issue.userVerifiedProfile)}走通确认`,
-          detail: `${timeAgo(issue.userVerifiedAt)}${issue.userVerifiedNearby ? '在现场' : ''}走通`,
+          headline: `${validProfilesLabel}走通确认`,
+          detail: `${timeAgo(latestValidWalkthroughAt!)}${issue.userVerifiedNearby ? '在现场' : ''}走通`,
         }
       : freshPassOk && issue.passAt
         ? {
@@ -543,21 +562,29 @@ export default function IssuePage() {
             headline: '近期现场确认能走',
             detail: `${timeAgo(issue.passAt)}有人在现场确认已通畅`,
           }
-        : issue.status === 'fixed'
+        : issue.status === 'fixed' && expiredWalkthrough
           ? {
               go: false,
               tone: 'bg-slate-600 text-white',
               icon: HelpCircle,
-              headline: '修好了，但还没人走过',
-              detail: issue.aiVerifiedFixed ? '照片里已清理，坡度和宽度还没有人到现场确认' : '坡度和宽度还没有人到现场确认',
+              headline: '上次走通确认已过期',
+              detail: `已超 ${Math.round(walkthroughValidMs(issue.category) / 86400_000)} 天，现场设施可能已变化，请重新确认`,
             }
-          : {
-              go: false,
-              tone: 'bg-tactile text-ink',
-              icon: AlertCircle,
-              headline: '有路障，请提前绕行',
-              detail: `${timeAgo(issue.createdAt)}发现 · 最近没人确认`,
-            };
+          : issue.status === 'fixed'
+            ? {
+                go: false,
+                tone: 'bg-slate-600 text-white',
+                icon: HelpCircle,
+                headline: '修好了，但还没人走过',
+                detail: issue.aiVerifiedFixed ? '照片里已清理，坡度和宽度还没有人到现场确认' : '坡度和宽度还没有人到现场确认',
+              }
+            : {
+                go: false,
+                tone: 'bg-tactile text-ink',
+                icon: AlertCircle,
+                headline: '有路障，请提前绕行',
+                detail: freshness.text,
+              };
   const VerdictIcon = passVerdict.icon;
 
   async function submitFlag() {
@@ -635,10 +662,17 @@ export default function IssuePage() {
               <VerdictIcon className="mt-0.5 h-8 w-8 shrink-0" strokeWidth={2.4} />
               <div className="min-w-0 flex-1">
                 <p className="verdict-title text-2xl font-bold leading-tight">{passVerdict.headline}</p>
-                <p className="mt-1.5 text-base">{passVerdict.detail}</p>
+                <div className="mt-2 flex items-center justify-between gap-3">
+                  <p className="min-w-0 text-base leading-snug">
+                    {/* 放不下时按「·」整段换行，不把词拆开 */}
+                    {passVerdict.detail.split(' · ').map((part) => (
+                      <span key={part} className="mr-2 inline-block">{part}</span>
+                    ))}
+                  </p>
+                  <SpeakButton label="念给我听" className="shrink-0 whitespace-nowrap border-transparent! bg-white! text-ink!" text={speechSummary} />
+                </div>
               </div>
             </div>
-            <SpeakButton className="mt-3 border-transparent! bg-white! text-ink!" text={speechSummary} />
           </div>
           <div className={passVerdict.go ? 'tile-go' : 'tile-stop'} aria-hidden />
         </section>
@@ -664,7 +698,7 @@ export default function IssuePage() {
 
           <div className="p-4">
             <div className="flex flex-wrap items-center gap-1.5">
-              <StatusBadge status={issue.status} verified={!!issue.userVerifiedAt} />
+              <StatusBadge status={issue.status} verified={walkthroughValid} />
               {showHeaderPassPill ? (
                 <PassabilityPill passStatus={issue.passStatus} passAt={issue.passAt} passNearby={issue.passNearby} />
               ) : null}
@@ -704,7 +738,7 @@ export default function IssuePage() {
               type="button"
               onClick={confirm}
               disabled={busy || issue.confirmed || issue.mine}
-              className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-brand bg-brand-soft/60 text-base font-semibold tabular-nums text-brand transition active:bg-brand-soft disabled:border-slate-200 disabled:bg-surface disabled:text-slate-600"
+              className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-brand bg-brand-soft/60 text-base font-semibold tabular-nums text-brand transition active:bg-brand-soft disabled:border-slate-200 disabled:bg-field disabled:text-slate-600"
             >
               {issue.confirmed ? <Check className="h-4 w-4" /> : <ThumbsUp className="h-4 w-4" />}
               {issue.mine ? `我发布的标记 · ${issue.confirmCount} 人也遇到` : issue.confirmed ? `已确认 · ${issue.confirmCount} 人也遇到` : `我也遇到（${issue.confirmCount}）`}
@@ -736,7 +770,7 @@ export default function IssuePage() {
         )}
 
         {/* 收起项 1：跟进与清理拍照 */}
-        <div id="handle" ref={handleAnchorRef} className="scroll-mt-16">
+        <div id="handle" ref={handleAnchorRef} tabIndex={-1} className="scroll-mt-16 outline-none">
           {handleOpen ? (
             <HandleSection
               issue={issue}
@@ -758,7 +792,10 @@ export default function IssuePage() {
             <button
               type="button"
               aria-expanded={false}
-              onClick={() => setHandleOpen(true)}
+              onClick={() => {
+                setHandleOpen(true);
+                requestAnimationFrame(() => handleAnchorRef.current?.focus());
+              }}
               className="flex min-h-14 w-full items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3 text-left active:bg-slate-50"
             >
               <span className="min-w-0">
@@ -777,7 +814,7 @@ export default function IssuePage() {
         </div>
 
         {/* 收起项 2：12345 / 12315 反映文书与工单回执 */}
-        <div>
+        <div ref={reportPanelRef} tabIndex={-1} className="outline-none">
           {reportOpen ? (
             <ReportTextCard
               text={issue.reportText}
@@ -797,7 +834,10 @@ export default function IssuePage() {
             <button
               type="button"
               aria-expanded={false}
-              onClick={() => setReportOpen(true)}
+              onClick={() => {
+                setReportOpen(true);
+                requestAnimationFrame(() => reportPanelRef.current?.focus());
+              }}
               className="flex min-h-14 w-full items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3 text-left active:bg-slate-50"
             >
               <span className="min-w-0">
@@ -812,14 +852,17 @@ export default function IssuePage() {
         </div>
 
         {/* 收起项 3：处理记录时间线 */}
-        <div>
+        <div ref={timelinePanelRef} tabIndex={-1} className="outline-none">
           {timelineOpen ? (
             <IssueTimeline issue={issue} onPreviewPhoto={(src, caption) => setLightbox({ src, caption })} />
           ) : (
             <button
               type="button"
               aria-expanded={false}
-              onClick={() => setTimelineOpen(true)}
+              onClick={() => {
+                setTimelineOpen(true);
+                requestAnimationFrame(() => timelinePanelRef.current?.focus());
+              }}
               className="flex min-h-14 w-full items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3 text-left active:bg-slate-50"
             >
               <span className="min-w-0">
@@ -851,7 +894,7 @@ export default function IssuePage() {
                 onChange={(e) => setFlagReason(e.target.value)}
                 maxLength={120}
                 placeholder="如：使用网络截图冒充实拍 / 包含广告引流"
-                className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:bg-white"
+                className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:bg-white"
               />
               <div className="mt-2.5 flex gap-2">
                 <button

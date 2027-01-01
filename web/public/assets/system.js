@@ -91,8 +91,8 @@ function nav() {
       btn.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       item.querySelector('.nav__link').after(btn);
     }
-    const label = item.querySelector('.nav__link')?.textContent.trim() || 'section';
-    btn.setAttribute('aria-label', `Show ${label} links`);
+    const label = item.querySelector('.nav__link')?.textContent.trim() || '栏目';
+    btn.setAttribute('aria-label', `展开${label}子菜单`);
     btn.setAttribute('aria-expanded', 'false');
     btn.addEventListener('click', () => {
       const open = !item.classList.contains('is-expanded');

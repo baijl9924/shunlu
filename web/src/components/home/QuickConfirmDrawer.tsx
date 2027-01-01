@@ -1,7 +1,7 @@
 import { AlertCircle, CheckCircle2, ChevronRight, Clock, Footprints, Loader2, MapPin, Wrench, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { assetUrl, shouldShowPassPill, timeAgo, type ActionableIssue } from '../../lib/api';
+import { assetUrl, isWalkthroughCurrentlyValid, shouldShowPassPill, timeAgo, type ActionableIssue } from '../../lib/api';
 import { formatDistance } from '../../lib/geo';
 import { useModalDismiss } from '../../lib/useModalDismiss';
 import { PassabilityPill, StatusBadge } from '../IssueCard';
@@ -38,9 +38,8 @@ export default function QuickConfirmDrawer({ items, counts, onQuickPassability, 
     <div
       ref={dialogRef}
       tabIndex={-1}
-      className="sheet-up absolute inset-x-3.5 bottom-8 z-20 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl outline-none"
-      role="dialog"
-      aria-modal="true"
+      className="sheet-up absolute inset-x-3.5 bottom-8 z-20 lg:right-auto lg:w-[400px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl outline-none"
+      role="region"
       aria-label="附近待顺手确认与问题处理"
     >
       <div className="flex items-center justify-between gap-2 border-b border-slate-100 pl-3.5 pr-1.5 py-2">
@@ -112,7 +111,7 @@ export default function QuickConfirmDrawer({ items, counts, onQuickPassability, 
                   </Link>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <StatusBadge status={item.status} verified={!!item.userVerifiedAt} />
+                      <StatusBadge status={item.status} verified={isWalkthroughCurrentlyValid(item)} />
                       {freshPass && (
                         <PassabilityPill passStatus={item.passStatus} passAt={item.passAt} passNearby={item.passNearby} compact />
                       )}

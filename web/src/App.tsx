@@ -34,6 +34,8 @@ const PageFallback = (
   </div>
 );
 
+/** 电脑端适合两列排的列表页 */
+const WIDE_PAGE_RE = /^\/(tasks|pilot)(\/|$)/;
 const KNOWN_APP_ROUTE_RE = /^\/(app|capture|issue|me|rank|report|tasks|pilot|admin)(\/|$)/;
 
 export default function App() {
@@ -116,10 +118,12 @@ export default function App() {
   }
 
   return (
-    <div className={isFullPage ? (isAdmin ? 'safe-top min-h-full bg-surface' : 'min-h-full bg-surface') : 'mx-auto flex h-full max-w-md flex-col bg-surface shadow-xl'}>
+    <div className={isFullPage ? (isAdmin ? 'safe-top min-h-full bg-surface' : 'min-h-full bg-surface') : 'mx-auto flex h-full max-w-md flex-col bg-surface shadow-xl lg:max-w-none lg:flex-row lg:shadow-none'}>
       <main key={loc.pathname} className={`${isFullPage ? '' : 'relative flex-1 overflow-y-auto'} ${isCapture ? 'capture-enter' : !isFullPage && !isAppHome ? 'page-enter' : ''}`}>
         <ErrorBoundary homePath={appHomePath()}>
           <Suspense fallback={PageFallback}>
+            {/* 电脑端：左侧竖排导航，正文限宽居中；首页自己铺满做「左列表右地图」 */}
+            <div className={isFullPage || isAppHome ? 'contents' : `lg:mx-auto ${WIDE_PAGE_RE.test(normPath) ? 'lg:max-w-5xl' : 'lg:max-w-2xl'}`}>
             <Routes>
               <Route path="/" element={appHost ? <Home /> : <Landing />} />
               <Route path="/index.html" element={appHost ? <Home /> : <Landing />} />
@@ -134,10 +138,11 @@ export default function App() {
               <Route path="/admin" element={<Admin />} />
               <Route path="*" element={<Navigate to={appHomePath()} replace />} />
             </Routes>
+            </div>
           </Suspense>
         </ErrorBoundary>
       </main>
-      {showNav && <BottomNav />}
+      {!isFullPage && <div className={showNav ? 'contents' : 'hidden lg:contents'}><BottomNav /></div>}
       {!isFullPage && <UpdateBanner />}
       {!isFullPage && <Onboarding />}
       {!isFullPage && <Splash />}

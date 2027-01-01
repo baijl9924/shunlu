@@ -4,7 +4,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { appHomePath } from '../App';
 
 const item =
-  'group flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-sm font-medium min-h-14 transition-colors duration-150 active:scale-95';
+  'group flex flex-1 lg:flex-none flex-col items-center justify-center gap-0.5 py-1.5 text-sm font-medium min-h-14 transition-colors duration-150 active:scale-95';
 
 export default function BottomNav() {
   const nav = useNavigate();
@@ -22,7 +22,7 @@ export default function BottomNav() {
   }
 
   return (
-    <nav className="no-print safe-bottom relative z-30 flex border-t border-slate-200 bg-white/98 backdrop-blur-sm [--sb-pad:4px]" aria-label="主导航">
+    <nav className="no-print safe-bottom relative z-30 flex border-t border-slate-200 bg-white/98 backdrop-blur-sm [--sb-pad:4px] lg:order-first lg:h-full lg:w-[92px] lg:shrink-0 lg:flex-col lg:gap-3 lg:border-r lg:border-t-0 lg:pt-6" aria-label="主导航">
       <NavLink to={home} end className={cls}>
         {({ isActive }) => (
           <>
@@ -45,7 +45,7 @@ export default function BottomNav() {
         )}
       </NavLink>
 
-      <div className="flex flex-1 items-center justify-center">
+      <div className="flex flex-1 items-center justify-center lg:flex-none">
         <button
           type="button"
           onClick={openCapture}
@@ -54,8 +54,8 @@ export default function BottomNav() {
           }`}
           aria-label="随手拍，记录无障碍问题"
         >
-          <span className="-mt-4 grid h-11 w-14 place-items-center rounded-xl bg-tactile text-ink ring-4 ring-white">
-            <Camera className="h-6 w-6" strokeWidth={2.2} />
+          <span className="-mt-2 grid h-9 w-14 place-items-center rounded-lg bg-tactile text-ink">
+            <Camera className="h-5 w-5" strokeWidth={2.2} />
           </span>
           <span>随手拍</span>
         </button>

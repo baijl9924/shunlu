@@ -76,7 +76,7 @@ export default function CityPickerModal({
             }}
             aria-label="搜索城市名称"
             placeholder="输入城市名（如：长春市、杭州市）"
-            className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface pl-9 pr-3 text-base text-ink outline-none focus:border-brand focus:bg-white placeholder:text-slate-600"
+            className="min-h-11 w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 text-base text-ink outline-none focus:border-brand focus:bg-white placeholder:text-slate-600"
           />
         </div>
 

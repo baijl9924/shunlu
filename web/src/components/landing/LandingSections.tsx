@@ -1,385 +1,131 @@
-import {
-  APK_URL,
-  APP_FRAME_ROWS,
-  CAPABILITY_GROUPS,
-  FAQ_ITEMS,
-  GITHUB_URL,
-  PIPELINE_DIAGRAM,
-  RELEASE_URL,
-} from './landingData';
+import { useEffect, useRef, useState } from 'react';
+import { APK_URL, FAQ_ITEMS, GITHUB_URL, RELEASE_URL, SITE_PHOTOS, STEPS, type SitePhoto } from './landingData';
 
-export type LandingStats = { issues: number; fixed: number; userVerified?: number; confirmations: number; cities: number; users: number };
+type AppUrl = (path?: string) => string;
 
-const ARROW_SVG = (
-  <svg className="m-arrow" viewBox="0 0 12 12" aria-hidden="true">
-    <path className="m-arrow__stem" d="M1 6h8" />
-    <path className="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5" />
-  </svg>
-);
-
-export function LandingHeader({ appUrl }: { appUrl: (path?: string) => string }) {
+export function SiteHeader({ appUrl }: { appUrl: AppUrl }) {
   return (
-    <header className="nav nav--centre">
-      <div className="wrap nav__bar">
-        <a className="skip-link" href="#top">
-          跳到正文
-        </a>
-        <a className="nav__logo" href="#top">
-          <img src="/logo.svg" width={28} height={28} alt="" style={{ borderRadius: 7 }} />
+    <header className="lp-head">
+      <a className="lp-skip" href="#top">跳到正文</a>
+      <div className="lp-wrap lp-head__in">
+        <a className="lp-brand" href="#top">
+          <img src="/logo.svg" width={30} height={30} alt="" />
           顺路
         </a>
-        <nav className="nav__links" aria-label="主导航">
-          <div className="nav__item">
-            <a className="nav__link" href="#product">
-              功能{' '}
-              <svg className="chev" viewBox="0 0 12 12" aria-hidden="true">
-                <path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </a>
-            <div className="nav__menu">
-              <div className="wrap grid">
-                <div className="menu-col span-3">
-                  <p className="t-label">核心功能</p>
-                  <a href="#product">
-                    12345 工单工作台<span>反映文书、受理回执与超期催办</span>
-                  </a>
-                  <a href="#capabilities">
-                    实机界面<span>沿途查顺路、未记录标灰与现场走通</span>
-                  </a>
-                  <a href={appUrl('/pilot')}>
-                    校园闭环试点<span>吉林大学前卫南区：发现到走通全流程</span>
-                  </a>
-                </div>
-                <div className="menu-col span-3">
-                  <p className="t-label">架构与获取</p>
-                  <a href="#workflow">
-                    闭环处理链路<span>自动打码、固定法条与轮椅视障走通</span>
-                  </a>
-                  <a href="#faq">
-                    常见问题<span>未记录标灰、隐私保护与大字模式</span>
-                  </a>
-                  <a href="#download">
-                    安装包下载<span>Android 正式签名 APK 与二维码</span>
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="nav__item">
-            <a className="nav__link" href="#capabilities">
-              实机界面
-            </a>
-          </div>
-          <div className="nav__item">
-            <a className="nav__link" href="#workflow">
-              处理链路
-            </a>
-          </div>
-          <div className="nav__item">
-            <a className="nav__link" href="#download">
-              下载安装
-            </a>
-          </div>
-          <div className="nav__item">
-            <a className="nav__link" href="/intro.html">
-              作品介绍
-            </a>
-          </div>
+        <nav aria-label="主导航">
+          <a href="#how">怎么用</a>
+          <a href="#faq">常见问题</a>
+          <a href="/intro.html">作品介绍</a>
         </nav>
-        <div className="nav__actions">
-          <a className="btn btn--primary" href={appUrl()}>
-            打开无障碍地图
-          </a>
-        </div>
-        <button className="nav__toggle" type="button" aria-expanded="false" aria-label="菜单">
-          <svg width={18} height={18} viewBox="0 0 18 18" aria-hidden="true">
-            <path d="M2 5h14M2 13h14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          </svg>
-        </button>
+        <a className="lp-btn lp-btn--line" href={appUrl()}>打开地图</a>
       </div>
     </header>
   );
 }
 
-export function HeroSection({
-  appUrl,
-  proofLine,
-}: {
-  appUrl: (path?: string) => string;
-  proofLine: string;
-}) {
+export function Hero({ appUrl }: { appUrl: AppUrl }) {
   return (
-    <section className="hero hero--collage tp-hero" data-enter aria-labelledby="hero-h">
+    <section className="lp-hero" aria-labelledby="hero-h">
       {/* 一条盲道：条形砖一路能走，到手机前变成圆点砖，提示停下 */}
-      <div className="tp-road" aria-hidden="true" />
-      <div className="wrap">
-        <div className="hero-text grid hero__grid">
-          <div className="hero__text span-5">
-            <h1 id="hero-h">
-              出门前，先看看
-              <br />
-              这条路能不能走
-            </h1>
-            <p className="hero__lead">
-              查一查沿途有没有被占的盲道、坏掉的坡道和停用的电梯。遇到了就拍一张，帮你写好 12345 反映文书；修好以后，要有轮椅或视障用户走通才算数。
-            </p>
-            <div className="btn-row">
-              <a className="btn btn--primary" href={appUrl()}>
-                打开无障碍地图
-                {ARROW_SVG}
-              </a>
-              <a className="btn btn--secondary" href="#download">
-                下载 Android APK
-              </a>
-            </div>
-            <p className="hero__proof">
-              AI 青年行 · 2026 高校好事计划入选潜力支持项目。{proofLine}手机画面为示意，照片为合成图。
-            </p>
+      <div className="lp-path" aria-hidden="true"><i className="go" /><i className="stop" /></div>
+      <div className="lp-wrap lp-hero__in">
+        <div className="lp-hero__text">
+          <h1 id="hero-h">出门前，先看看<br />这条路能不能走</h1>
+          <p>沿途哪里有人报过路障，出门前查一下。遇到新的，拍一张，告诉后面的人。</p>
+          <div className="lp-acts">
+            <a className="lp-btn" href={appUrl()}>打开地图</a>
+            <a className="lp-link" href="#get">下载安卓版</a>
           </div>
-          <div className="tp-phone start-8 span-4">
-            <img
-              src="/screenshots/hero-detail.webp"
-              width={780}
-              height={1560}
-              alt="顺路手机画面：黄色提示「有路障，请提前绕行」，下方是共享单车占压盲道的现场照片"
-            />
-          </div>
+        </div>
+        <div className="lp-phone lp-hero__phone">
+          <img src="/site/screen-stop.webp" width={780} height={1350} alt="手机画面：黄色提示「有路障，请提前绕行」，下面是共享单车压住盲道的照片" />
         </div>
       </div>
     </section>
   );
 }
 
-export function ProductFrameSection({ appUrl }: { appUrl: (path?: string) => string }) {
-  const totalCount = APP_FRAME_ROWS.length;
-  const verifiedCount = APP_FRAME_ROWS.filter(r => r.status === '已走通').length;
-  const openCount = Math.max(0, totalCount - verifiedCount);
+/** 没有实拍时：正式网站不渲染；本地开发显示占位和拍摄要求 */
+function Photo({ photo, hint, className = '' }: { photo: SitePhoto | null; hint: string; className?: string }) {
+  if (!photo) return import.meta.env.DEV ? <div className={`lp-photo lp-photo--todo ${className}`}><span>{hint}</span></div> : null;
   return (
-    <section className="section ground-surface" id="product" aria-labelledby="product-h">
-      <div className="wrap">
-        <div className="grid">
-          <div className="span-5">
-            <h2 id="product-h">一处路障从拍下到走通</h2>
-          </div>
-          <div className="span-6 start-7 stack-4">
-            <p>
-              按城市与区县汇总市民实拍记录，由程序按问题类型固定拼接《中华人民共和国无障碍环境建设法》对应条文生成 12345 / 12315 反映文书，支持登记受理单号与脱敏回执、追踪超时未回应点位，并在修好后由轮椅或视障用户现场走通确认。
-            </p>
-            <p>
-              <a className="link" href={appUrl('/pilot')}>
-                进入吉林大学校园闭环试点
-              </a>
-              {' · '}
-              <a className="link" href={appUrl('/report')}>
-                查看城市无障碍记录报告
-              </a>
-            </p>
-          </div>
-        </div>
-        <div className="ui app fill" role="img" aria-label="顺路无障碍路障列表与 12345 反映文书双栏工作台" data-ui-pause-host>
-          <div className="app__pane app__pane--list">
-            <div className="ui ui-panel ui-win" data-ui="window" data-open="待反映" data-work="核实中" data-done="已走通">
-              <div className="ui-win__bar">
-                <span className="ui-dots" aria-hidden="true">
-                  <i />
-                  <i />
-                  <i />
-                </span>
-                <span className="ui-win__crumb">
-                  顺路 <i>/</i> <b>长春市点位示例</b>
-                </span>
-                <span className="ui-spacer" />
-                <span className="ui-win__search" aria-hidden="true">
-                  <svg className="ui-icon" viewBox="0 0 16 16">
-                    <circle cx="7" cy="7" r="4.5" />
-                    <path d="m10.5 10.5 3 3" />
-                  </svg>
-                  <span className="ui-win__ph">搜索</span>
-                  <span className="ui-kbd">/</span>
-                </span>
-              </div>
-              <div className="ui-win__body">
-                <nav className="ui-win__side" aria-hidden="true">
-                  <span className="ui-win__nav is-on">
-                    全部点位<em>{totalCount}</em>
-                  </span>
-                  <span className="ui-win__nav">
-                    未走通<em>{openCount}</em>
-                  </span>
-                  <span className="ui-win__nav">
-                    已走通<em>{verifiedCount}</em>
-                  </span>
-                  <span className="ui-win__label">分类</span>
-                  <span className="ui-win__nav">
-                    <span className="ui-win__hash">#</span>盲道受阻
-                  </span>
-                  <span className="ui-win__nav">
-                    <span className="ui-win__hash">#</span>坡道破损
-                  </span>
-                </nav>
-                <div className="ui-win__main">
-                  <div className="ui-win__cols" aria-hidden="true">
-                    <span>路段</span>
-                    <span>问题</span>
-                    <span>状态</span>
-                    <span>时间</span>
-                  </div>
-                  <ul className="ui-win__rows">
-                    {APP_FRAME_ROWS.map((r, i) => (
-                      <li className="ui-win__row" data-row key={i}>
-                        <span className="ui-avatar" data-tone={r.tone}>
-                          {r.abbr}
-                        </span>
-                        <span className="ui-win__who">{r.place}</span>
-                        <span className="ui-win__sub">{r.subject}</span>
-                        <span className={`ui-win__st ${r.cls}`} data-st>
-                          {r.status}
-                        </span>
-                        <span className="ui-win__age">{r.age}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="app__pane app__pane--open" data-ui-loop>
-            <div className="ui ui-doc" data-ui="doc">
-              <article className="ui-doc__page">
-                <div className="ui-doc__label">12345 政务热线反映文本 · 自动生成</div>
-                <div className="ui-doc__title">关于朝阳区前进大街盲道砖碎裂中断的反映</div>
-                <div className="ui-doc__text">
-                  反映地点位于长春市
-                  <mark className="ui-doc__mark is-on">朝阳区前进大街</mark>
-                  近吉林大学南门人行道，多处盲道砖碎裂缺失，导致视障行人通行中断，存在明显磕绊风险。
-                </div>
-                <div className="ui-doc__text">
-                  依据《中华人民共和国
-                  <mark
-                    className="ui-doc__mark"
-                    data-kind="法规依据"
-                    data-msg="法律条文由程序按问题分类固定拼接，不依赖模型记忆；支持一键拨打 12345 或通过本地政务小程序提交。"
-                    data-where="无障碍环境建设法 · 第二十三、二十六、六十二条"
-                  >
-                    无障碍环境建设法
-                  </mark>
-                  》第二十三条、第二十六条关于无障碍设施应符合国家标准并由责任人维护管理的规定，以及第六十二条关于投诉举报的规定，恳请转交市政维护部门核实补铺。
-                </div>
-                <div className="ui-doc__text">
-                  现场照片已清除拍摄位置信息，并对路人人脸与机动车车牌完成打码处理，可供养护人员按定位精准排查。
-                </div>
-                <div className="ui-doc__text">
-                  反映人姓名与联系电话由市民在本地资料卡中自行补充，顺路服务器不采集、不上传个人联系方式。
-                </div>
-              </article>
-              <aside className="ui-doc__note ui-panel is-on" aria-live="polite">
-                <div className="ui-doc__kind">
-                  <span className="ui-doc__dot" />
-                  <span data-doc-kind>隐私保护与本地存储</span>
-                </div>
-                <div className="ui-doc__msg" data-doc-msg>
-                  自动遮挡人脸与车牌，手动补涂由服务端安全叠加，举报人联系方式仅保存在本机。
-                </div>
-                <div className="ui-doc__where" data-doc-where>
-                  自动遮挡人脸车牌 · 联系方式仅存本机
-                </div>
-              </aside>
-            </div>
-          </div>
-        </div>
+    <figure className={`lp-photo ${className}`}>
+      <img src={photo.src} alt={photo.alt} loading="lazy" />
+      {photo.note && <figcaption>{photo.note}</figcaption>}
+    </figure>
+  );
+}
+
+export function StreetSection() {
+  return (
+    <section className="lp-street" aria-labelledby="street-h">
+      <Photo photo={SITE_PHOTOS.street} hint="盲道被占的实拍，横图，至少 2400×1350" />
+      <div className="lp-wrap">
+        <h2 id="street-h">盲道被占住一小段，<br />整条路就断了。</h2>
       </div>
     </section>
   );
 }
 
-export function CapabilitiesSection({ appUrl }: { appUrl: (path?: string) => string }) {
-  const panelStyle = {
-    ['--fit-max' as string]: '268px',
-    ['--ax' as string]: 'max(24px, 50% - 134px)',
-    ['--ay' as string]: '24px',
-    ['--ay-sm' as string]: '16px',
-  };
+export function StepsSection() {
+  const [active, setActive] = useState(0);
+  const refs = useRef<(HTMLLIElement | null)[]>([]);
+
+  useEffect(() => {
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) if (e.isIntersecting) setActive(Number((e.target as HTMLElement).dataset.i));
+      },
+      { rootMargin: '-45% 0px -45% 0px' },
+    );
+    refs.current.forEach((el) => el && io.observe(el));
+    return () => io.disconnect();
+  }, []);
 
   return (
-    <section className="section g2" id="capabilities" aria-labelledby="cap-h">
-      <div className="wrap">
-        {CAPABILITY_GROUPS.map((group, gIdx) => (
-          <div className={gIdx === 0 ? 'group' : undefined} key={gIdx}>
-            {gIdx === 0 && (
-              <div className="section-head">
-                <h2 id="cap-h">
-                  查路、拍下、反映、走通。 <span className="muted">从发现路障到真正好走，全流程透明可查。</span>
-                </h2>
-              </div>
-            )}
-            <div className="grid">
-              {group.map((card) => (
-                <article className="card card--row card--open span-6" key={card.title}>
-                  <h3>{card.title}</h3>
-                  <p>{card.desc}</p>
-                  <div className="panel" data-fx="gradient-mesh" data-fx-seed={card.seed} data-fx-params='{"speed":0,"drift":0}'>
-                    <div className="stage stage--fade-b">
-                      <div className="at-rise fit" style={panelStyle}>
-                        <a className="m-zoom sl-phone" href={appUrl(card.hrefPath)}>
-                          <img className="frame__img" src={card.img} width={370} height={640} alt={card.alt} loading="lazy" />
-                        </a>
-                      </div>
-                    </div>
-                  </div>
-                </article>
-              ))}
+    <section className="lp-how" id="how" aria-labelledby="how-h">
+      <div className="lp-wrap">
+        <h2 id="how-h" className="lp-sr">怎么用</h2>
+        <div className="lp-how__in">
+          <ol className="lp-steps">
+            {STEPS.map((s, i) => (
+              <li key={s.title} data-i={i} ref={(el) => { refs.current[i] = el; }} className={i === active ? 'is-on' : ''}>
+                <h3>{s.title}</h3>
+                <p>{s.body}</p>
+                <div className="lp-phone lp-steps__phone"><img src={s.img} alt={s.alt} /></div>
+              </li>
+            ))}
+          </ol>
+          <div className="lp-stage" aria-hidden="true">
+            <div className="lp-phone">
+              {STEPS.map((s, i) => <img key={s.img} src={s.img} alt="" className={i === active ? 'is-on' : ''} />)}
             </div>
           </div>
-        ))}
+        </div>
+        <p className="lp-note">手机画面为示意。</p>
       </div>
+      <Photo photo={SITE_PHOTOS.wheelchair} hint="轮椅经过修好的坡道，横图，至少 2400×1350（拍人要先征得同意）" className="lp-photo--wide" />
+      {(SITE_PHOTOS.before || SITE_PHOTOS.after || import.meta.env.DEV) && (
+        <div className="lp-wrap lp-pair">
+          <Photo photo={SITE_PHOTOS.before} hint="整改前，竖图或方图，和整改后同一角度" />
+          <Photo photo={SITE_PHOTOS.after} hint="整改后，同一位置、同一角度" />
+        </div>
+      )}
     </section>
   );
 }
 
-export function WorkflowSection() {
+export function PromiseSection() {
   return (
-    <section className="section ground-inverse" id="workflow" data-moment="iris-opens" data-moment-opts='{"from":"base"}' aria-labelledby="workflow-h">
-      <div className="wrap">
-        <div className="grid">
-          <div className="span-5 stack-5">
-            <h2 id="workflow-h">从拍下路障到实际走通</h2>
-            <p>
-              拍下的照片会自动识别 9 类常见问题，核验是否与历史记录重复、清除照片里的位置信息并遮住路人人脸与车牌；提交后按时效保鲜、准确法条工单与现场走通逐级推进。
-            </p>
-            <ul className="rows">
-              <li>
-                <span className="rows__name">未记录标灰与 48 小时保鲜</span>
-                <p>沿途没有记录的路线标灰提示未知，不误报好走；占道等临时问题超 48 小时没人复核自动提示可能已变化，50 米内已有记录自动提醒合并。</p>
-              </li>
-              <li>
-                <span className="rows__name">隐私保护、固定法条与大字模式</span>
-                <p>相册图不含拍摄坐标时不会静默读取当前位置；12345 反映文书固定拼接准确法条；支持 125% 大字模式、删除满 7 天彻底清理与一键注销账号。</p>
-              </li>
-              <li>
-                <span className="rows__name">看照片清理与按人群现场走通</span>
-                <p>复查照片核对通过只标「看照片已清理，还没人走过」；修好后需轮椅、视障、婴儿车或助行用户在现场 300 米内按项走通确认，才对相应人群标绿「有人走过」。</p>
-              </li>
-            </ul>
-            <p>
-              <a className="link" href="/intro.html">
-                阅读完整作品图文介绍
-              </a>
-            </p>
-          </div>
-          <div className="span-6 start-7">
-            {/* 窄屏放不下并行连线图，改成从上往下读的步骤 */}
-            <ol className="wf-steps">
-              <li><b>现场拍照</b><span>先查有没有重复的照片</span></li>
-              <li><b>识别问题类型</b><span>同时遮住人脸和车牌，清掉照片里的位置信息</span></li>
-              <li><b>提醒要路过的人</b><span>按轮椅、视障等人群给出避障路线</span></li>
-              <li><b>生成 12345 文书</b><span>附上法条，超时提醒催办</span></li>
-              <li><b>有人走通才算好走</b><span>由轮椅、视障等使用者到现场确认</span></li>
-            </ol>
-            <div className="dg-frame" data-visual>
-              <div className="dg" data-diagram={PIPELINE_DIAGRAM} data-icon-base="/assets/icons/" />
-            </div>
-          </div>
-        </div>
+    <section className="lp-promise" aria-labelledby="promise-h">
+      <div className="lp-wrap">
+        <h2 id="promise-h" className="lp-sr">我们怎么对待照片、个人信息和没把握的路</h2>
+        <ul>
+          {/* 按逗号分段，窄屏换行时不拆开词 */}
+          {['公开之前，先遮住人脸和车牌。', '姓名和电话，只留在你自己的手机里。', '没人记录过的路，标成灰色，不猜。'].map((line) => (
+            <li key={line}>{line.split(/(?<=，)/).map((part) => <span key={part}>{part}</span>)}</li>
+          ))}
+        </ul>
       </div>
     </section>
   );
@@ -387,17 +133,15 @@ export function WorkflowSection() {
 
 export function FaqSection() {
   return (
-    <section className="section" id="faq" aria-labelledby="faq-h">
-      <div className="wrap">
-        <div className="section-head">
-          <h2 id="faq-h">常见问题</h2>
-        </div>
-        <div className="faq">
-          {FAQ_ITEMS.map((item) => (
-            <div className="faq__item" key={item.q}>
-              <h3>{item.q}</h3>
-              <p>{item.a}</p>
-            </div>
+    <section className="lp-faq" id="faq" aria-labelledby="faq-h">
+      <div className="lp-wrap lp-faq__in">
+        <h2 id="faq-h">常见问题</h2>
+        <div>
+          {FAQ_ITEMS.map((f) => (
+            <details key={f.q}>
+              <summary>{f.q}</summary>
+              <p>{f.a}</p>
+            </details>
           ))}
         </div>
       </div>
@@ -405,153 +149,37 @@ export function FaqSection() {
   );
 }
 
-export function DownloadSection({ versionLabel, qrApk, qrWeb }: { versionLabel: string; qrApk: string; qrWeb: string }) {
+export function SiteFooter({ appUrl, version, qrApk, qrWeb }: { appUrl: AppUrl; version: string; qrApk: string; qrWeb: string }) {
   return (
-    <section className="section ground-surface" id="download" aria-labelledby="download-h">
-      <div className="wrap">
-        <div className="grid">
-          <div className="span-5 stack-5">
-            <h2 id="download-h">安装安卓客户端或直接用网页版</h2>
-            <p>
-              Android 正式签名安装包（{versionLabel}）支持覆盖升级、版本检测与海报直存相册；iOS 与电脑浏览器打开 H5 网页版功能一致。
-            </p>
-            <ul className="rows">
-              <li>
-                <span className="rows__name">Android 客户端</span>
-                <p>正式签名封装，支持后续版本直接覆盖升级。</p>
-                <span className="rows__value">{versionLabel}</span>
-              </li>
-              <li>
-                <span className="rows__name">H5 网页版</span>
-                <p>iOS、微信与桌面浏览器扫码直达，免安装注册。</p>
-                <span className="rows__value">免安装</span>
-              </li>
-            </ul>
-            <div className="btn-row">
-              <a className="btn btn--secondary" href={APK_URL} download="顺路.apk">
-                直接下载顺路.apk（{versionLabel}）
-              </a>
-            </div>
-            <p>
-              <a className="link" href={RELEASE_URL} target="_blank" rel="noreferrer">
-                前往 GitHub Release 备用下载
-              </a>
-            </p>
+    <footer className="lp-foot" id="get" aria-labelledby="get-h">
+      <div className="lp-wrap">
+        <div className="lp-foot__cta">
+          <div>
+            <h2 id="get-h">下一条路，先看一眼。</h2>
+            <a className="lp-btn lp-btn--go" href={appUrl()}>打开地图</a>
           </div>
-          <div className="frame dl-frame span-6 start-7" data-visual>
-            <div className="dl-card">
-              <div>
-                <p className="dl-card__title">Android APK</p>
-                <p className="dl-card__desc">安卓手机扫码直接下载安装。</p>
-              </div>
-              {qrApk ? (
-                <img src={qrApk} width={168} height={168} alt="扫码下载顺路安卓 APK 安装包" className="dl-qr" loading="lazy" />
-              ) : (
-                <div className="dl-qr" aria-hidden="true" />
-              )}
-            </div>
-            <div className="dl-card">
-              <div>
-                <p className="dl-card__title">H5 网页版</p>
-                <p className="dl-card__desc">iOS 与微信浏览器扫码直达。</p>
-              </div>
-              {qrWeb ? (
-                <img src={qrWeb} width={168} height={168} alt="扫码打开顺路 H5 网页版" className="dl-qr" loading="lazy" />
-              ) : (
-                <div className="dl-qr" aria-hidden="true" />
-              )}
-            </div>
-          </div>
+          <ul className="lp-qr">
+            <li>
+              {qrWeb ? <img src={qrWeb} width={132} height={132} alt="网页版二维码" /> : <span />}
+              <p>网页版<small>苹果、微信都能用</small></p>
+            </li>
+            <li>
+              {qrApk ? <img src={qrApk} width={132} height={132} alt="安卓安装包二维码" /> : <span />}
+              <p><a href={APK_URL} download="顺路.apk">安卓版 {version}</a><small><a href={RELEASE_URL} target="_blank" rel="noreferrer">备用下载</a></small></p>
+            </li>
+          </ul>
         </div>
-      </div>
-    </section>
-  );
-}
-
-export function LandingFooter({ appUrl }: { appUrl: (path?: string) => string }) {
-  return (
-    <footer className="footer closing footer--statement" id="contact" aria-labelledby="close-h">
-      <div className="wrap">
-        <div className="closing__cta close--type">
-          <div className="section-head">
-            <h2 id="close-h">打开顺路无障碍地图</h2>
-            <p>免费免注册，支持电脑与手机浏览器直接访问，15 秒可试玩示例路障识别。</p>
-          </div>
-          <a className="btn btn--primary btn--xl btn--wide" href={appUrl()}>
-            打开无障碍地图
-            {ARROW_SVG}
-          </a>
-        </div>
-        <div className="closing__links">
-          <div className="grid">
-            <div className="span-4 stack-4">
-              <a className="nav__logo" href="#top">
-                <img src="/logo.svg" width={28} height={28} alt="" style={{ borderRadius: 7 }} />
-                顺路
-              </a>
-              <p className="footer__lede">城市无障碍路障记录与避障地图 · AI 青年行 2026 高校好事计划入选潜力支持项目 · 吉林大学高校公益开发团队维护。</p>
-            </div>
-            <div className="span-2 footer__col">
-              <h3>产品</h3>
-              <ul>
-                <li>
-                  <a href={appUrl()}>无障碍地图</a>
-                </li>
-                <li>
-                  <a href={appUrl('/pilot')}>校园闭环试点</a>
-                </li>
-                <li>
-                  <a href={appUrl('/report')}>城市记录报告</a>
-                </li>
-                <li>
-                  <a href="#download">安卓安装包</a>
-                </li>
-              </ul>
-            </div>
-            <div className="span-3 footer__col">
-              <h3>文档</h3>
-              <ul>
-                <li>
-                  <a href="/intro.html">作品图文介绍</a>
-                </li>
-                <li>
-                  <a href="/privacy.html">隐私说明</a>
-                </li>
-                <li>
-                  <a href="#faq">常见问题</a>
-                </li>
-              </ul>
-            </div>
-            <div className="span-3 footer__col">
-              <h3>开源项目</h3>
-              <ul>
-                <li>
-                  <a href={GITHUB_URL} target="_blank" rel="noreferrer">
-                    GitHub 仓库
-                  </a>
-                </li>
-                <li>
-                  <a href={RELEASE_URL} target="_blank" rel="noreferrer">
-                    APK 发布记录
-                  </a>
-                </li>
-                <li>
-                  <a href={`${GITHUB_URL}/blob/main/THIRD_PARTY_NOTICES.md`} target="_blank" rel="noreferrer">
-                    第三方声明
-                  </a>
-                </li>
-              </ul>
-            </div>
-          </div>
-          <div className="footer__legal">
-            <span>
-              &copy; 2026 顺路 &nbsp; <a href="/privacy.html">隐私说明</a> &nbsp;{' '}
-              <a href={`${GITHUB_URL}/blob/main/LICENSE`} target="_blank" rel="noreferrer">
-                MIT 协议
-              </a>
-            </span>
-            <span className="credits">地图数据由腾讯位置服务与 OpenStreetMap 提供</span>
-          </div>
+        <div className="lp-foot__end">
+          <p>吉林大学团队的公益开源项目，入选 AI 青年行 2026 高校好事计划潜力支持。</p>
+          <nav aria-label="页脚">
+            <a href={appUrl('/pilot')}>校园试点</a>
+            <a href={appUrl('/report')}>记录报告</a>
+            <a href="/intro.html">作品介绍</a>
+            <a href="/privacy.html">隐私说明</a>
+            <a href={GITHUB_URL} target="_blank" rel="noreferrer">GitHub</a>
+            <a href={`${GITHUB_URL}/blob/main/THIRD_PARTY_NOTICES.md`} target="_blank" rel="noreferrer">第三方声明</a>
+          </nav>
+          <p>© 2026 顺路，MIT 协议。地图数据由腾讯位置服务与 OpenStreetMap 提供。</p>
         </div>
       </div>
     </footer>

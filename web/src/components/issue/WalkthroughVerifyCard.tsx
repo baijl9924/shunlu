@@ -13,9 +13,14 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import {
   assetUrl,
+  getValidVerifiedProfiles,
+  hasExpiredWalkthrough,
+  isWalkthroughCurrentlyValid,
+  ONSITE_VERIFY_RADIUS_M,
   timeAgo,
   VERIFIER_PROFILES,
   verifierProfileLabel,
+  walkthroughValidMs,
   type IssueDetail,
   type VerifierProfile,
 } from '../../lib/api';
@@ -65,13 +70,16 @@ export default function WalkthroughVerifyCard({
   onPreviewPhoto,
 }: Props) {
   const { toast } = useApp();
-  const awaitingVerify = issue.status === 'fixed' && !issue.userVerifiedAt;
+  const validProfiles = getValidVerifiedProfiles(issue);
+  const walkthroughValid = isWalkthroughCurrentlyValid(issue);
+  const expiredWalkthrough = issue.status === 'fixed' && hasExpiredWalkthrough(issue);
+  const awaitingVerify = issue.status === 'fixed' && !walkthroughValid;
   const selfResolverLocked = !!issue.isHandler && !isAdmin;
   const defaultProfile: VerifierProfile =
-    issue.userVerifiedAt && issue.userVerifiedProfile
-      ? (VERIFIER_PROFILES.find((p) => p.id !== issue.userVerifiedProfile)?.id ?? 'wheelchair')
+    walkthroughValid && validProfiles.length > 0
+      ? (VERIFIER_PROFILES.find((p) => !validProfiles.some((v) => v.profile === p.id))?.id ?? 'wheelchair')
       : 'wheelchair';
-  const [formOpen, setFormOpen] = useState(!selfResolverLocked && (awaitingVerify || (initialOpen && !issue.userVerifiedAt)));
+  const [formOpen, setFormOpen] = useState(!selfResolverLocked && (awaitingVerify || (initialOpen && !walkthroughValid)));
   const [profile, setProfile] = useState<VerifierProfile>(defaultProfile);
   const [passed, setPassed] = useState(!selfResolverLocked);
   const [checks, setChecks] = useState<string[]>([]);
@@ -154,7 +162,7 @@ export default function WalkthroughVerifyCard({
   return (
     <section
       className={`rounded-2xl border bg-white p-4 ${
-        issue.userVerifiedAt
+        walkthroughValid
           ? 'border-emerald-300'
           : awaitingVerify
             ? 'border-slate-300'
@@ -164,13 +172,17 @@ export default function WalkthroughVerifyCard({
     >
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex min-w-0 items-center gap-1.5 text-lg font-semibold text-ink">
-          <BadgeCheck className={`h-4 w-4 shrink-0 ${issue.userVerifiedAt ? 'text-emerald-700' : 'text-slate-600'}`} />
-          <span className="truncate">修好了，到底好不好走？</span>
+          <BadgeCheck className={`h-4 w-4 shrink-0 ${walkthroughValid ? 'text-emerald-700' : 'text-slate-600'}`} />
+          <span className="truncate">修好了，好走吗？</span>
         </h2>
-        {issue.userVerifiedAt ? (
+        {walkthroughValid ? (
           <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
             已有人走通
+          </span>
+        ) : expiredWalkthrough ? (
+          <span className="shrink-0 whitespace-nowrap rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+            实测已过期
           </span>
         ) : (
           <span className="shrink-0 whitespace-nowrap rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
@@ -183,12 +195,21 @@ export default function WalkthroughVerifyCard({
         看照片只能确认障碍移走，看不出坡度陡不陡、通道宽不宽；只有轮椅或视障用户到现场走通，才会标为绿色「有人走过」。
       </p>
 
+      {expiredWalkthrough && (
+        <p className="mt-2.5 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-sm leading-relaxed text-amber-950">
+          上次走通确认已超过 {Math.round(walkthroughValidMs(issue.category) / 86400_000)} 天有效期，现场设施可能已变化，欢迎路过时重新实地走一遍确认。
+        </p>
+      )}
+
       {/* 已通过实测的最高信用验收卡 */}
-      {issue.userVerifiedAt && (
+      {walkthroughValid && (
         <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/75 p-3">
           <div className="flex flex-wrap items-center gap-1.5 text-sm">
             <span className="font-bold text-emerald-950">
-              {verifierProfileLabel(issue.userVerifiedProfile)}实测确认：可安全通行
+              {(validProfiles.length > 0
+                ? validProfiles.map((v) => verifierProfileLabel(v.profile)).join('、')
+                : verifierProfileLabel(issue.userVerifiedProfile))}
+              实测确认：可安全通行
             </span>
             {issue.userVerifiedNearby && (
               <span className="inline-flex items-center gap-0.5 rounded-full bg-white px-2 py-0.5 text-sm font-medium text-emerald-800">
@@ -198,7 +219,7 @@ export default function WalkthroughVerifyCard({
             )}
           </div>
           <p className="mt-1 text-sm tabular-nums text-emerald-900/90">
-            验收人：{issue.userVerifiedBy || '实测志愿者'} · {timeAgo(issue.userVerifiedAt)}
+            验收人：{issue.userVerifiedBy || '实测志愿者'} · {timeAgo(validProfiles.length > 0 ? Math.max(...validProfiles.map((v) => v.at)) : issue.userVerifiedAt!)}
           </p>
           {issue.userVerifiedChecks && issue.userVerifiedChecks.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -228,8 +249,8 @@ export default function WalkthroughVerifyCard({
       )}
 
       {/* 处置办结人不能自测通过自己的整改，给出清晰引导邀请他人实测 */}
-      {selfResolverLocked && !issue.userVerifiedAt && (
-        <p className="mt-2.5 rounded-xl border border-teal-200 bg-teal-50/70 px-3 py-2 text-sm leading-relaxed text-teal-950">
+      {selfResolverLocked && !walkthroughValid && (
+        <p className="mt-2.5 rounded-xl border border-slate-200 bg-field px-3 py-2 text-sm leading-relaxed text-slate-700">
           你是该点位的整改处置人，为保证验收客观，不能自测通过自己办结的点位。欢迎点击右上角「分享」邀请轮椅或视障实际使用者现场走通验收！
         </p>
       )}
@@ -240,7 +261,7 @@ export default function WalkthroughVerifyCard({
           type="button"
           onClick={() => setFormOpen(true)}
           className={`mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl text-sm font-semibold transition active:scale-[0.98] ${
-            issue.userVerifiedAt || selfResolverLocked
+            walkthroughValid || selfResolverLocked
               ? 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
               : 'bg-brand text-white active:bg-brand-dark'
           }`}
@@ -248,9 +269,11 @@ export default function WalkthroughVerifyCard({
           <Footprints className="h-4 w-4" />
           {selfResolverLocked
             ? '现场发现仍不便？退回继续整改'
-            : issue.userVerifiedAt
-              ? '我也是实际使用者 · 补充其他视角实测或反馈退化'
-              : '我来实地走一遍并提交验收'}
+            : walkthroughValid
+              ? '我也走过，补充一条'
+              : expiredWalkthrough
+                ? '去重新走一遍确认'
+                : '我来实地走一遍并提交验收'}
         </button>
       ) : (
         <div className="mt-3.5 space-y-3 border-t border-slate-100 pt-3.5">
@@ -291,7 +314,7 @@ export default function WalkthroughVerifyCard({
                 <p className="mb-1.5 text-sm font-semibold text-ink">1. 选择你的实测出行方式</p>
                 <div className="grid grid-cols-2 gap-2">
                   {VERIFIER_PROFILES.map((item) => {
-                    const alreadyDone = !!issue.userVerifiedAt && issue.userVerifiedProfile === item.id;
+                    const alreadyDone = validProfiles.some((v) => v.profile === item.id);
                     return (
                       <button
                         key={item.id}
@@ -366,7 +389,7 @@ export default function WalkthroughVerifyCard({
                           className={`flex min-h-11 w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-sm font-medium transition ${
                             active
                               ? 'border-emerald-600 bg-emerald-50 text-emerald-950'
-                              : 'border-slate-200 bg-surface text-slate-700'
+                              : 'border-slate-200 bg-field text-slate-700'
                           }`}
                         >
                           <span
@@ -386,7 +409,7 @@ export default function WalkthroughVerifyCard({
                 <div>
                   <p className="mb-1.5 text-sm font-semibold text-ink">3. 说明为何仍不便通行（退回整改必填）</p>
                   <p className="mb-2 text-sm leading-relaxed text-slate-600">
-                    若该点位此前已通过照片核对、现场走通或管理员办结，退回整改时建议开启现场定位（500 米内）或附一张现场照片作为凭证。
+                    若该点位此前已通过照片核对、现场走通或管理员办结，退回整改时建议开启现场定位（{ONSITE_VERIFY_RADIUS_M} 米内）或附一张现场照片作为凭证。
                   </p>
                   <div className="mb-2 flex flex-wrap gap-1.5">
                     {FAIL_PRESETS.map((preset) => (
@@ -415,7 +438,7 @@ export default function WalkthroughVerifyCard({
                       ? '可选：补充实测体验，如「轮椅独自上坡无卡顿，盲道已畅通」'
                       : '请描述实际阻碍细节（至少 4 字），如「杂物清了但坡口落差仍有 5 厘米」'
                   }
-                  className="w-full rounded-xl border border-slate-200 bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:bg-white"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:bg-white"
                 />
               </div>
 
@@ -450,7 +473,7 @@ export default function WalkthroughVerifyCard({
                   type="button"
                   disabled={busy || submitting}
                   onClick={() => fileRef.current?.click()}
-                  className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-surface px-3 text-sm font-medium text-slate-700 active:bg-slate-100"
+                  className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-field px-3 text-sm font-medium text-slate-700 active:bg-slate-100"
                 >
                   <Camera className="h-4 w-4 text-slate-500" />
                   附带一张现场实测照片（可选，自动打码）

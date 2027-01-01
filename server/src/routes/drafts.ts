@@ -18,6 +18,8 @@ import { clientIp, GUEST_ANALYZE_HOURLY, now, rateLimit, readImage, uid } from '
 import { removeUploadQuietly } from '../lib/media.js';
 import { getUser } from '../lib/session.js';
 
+const AI_IP_HOURLY_LIMIT = Number(process.env.AI_IP_HOURLY_LIMIT || 120);
+
 export const draftRoutes = new Hono();
 
 export function findDuplicatePhotoByDHash(dhash: string): { id: string; title: string; distance: number } | null {
@@ -46,6 +48,9 @@ draftRoutes.post('/api/analyze', async (c) => {
     }
   } else if (!rateLimit(`analyze:${user.id}`, 30, 3600_000)) {
     return c.json({ error: '识别次数太多，请一小时后再试' }, 429);
+  }
+  if (!rateLimit(`ai:ip:${clientIp(c)}`, AI_IP_HOURLY_LIMIT, 3600_000)) {
+    return c.json({ error: '当前网络识别请求过多，请稍后再试' }, 429);
   }
   try {
     const body = await c.req.parseBody();
@@ -152,7 +157,7 @@ draftRoutes.delete('/api/drafts/:id', async (c) => {
 draftRoutes.post('/api/drafts/:id/preview-report', async (c) => {
   const user = getUser(c);
   if (!user) return c.json({ error: '请先登录' }, 401);
-  if (!rateLimit(`preview:${user.id}`, user.is_guest ? 10 : 30, 3600_000)) {
+  if (!rateLimit(`preview:${user.id}`, user.is_guest ? 10 : 30, 3600_000) || !rateLimit(`ai:ip:${clientIp(c)}`, AI_IP_HOURLY_LIMIT, 3600_000)) {
     return c.json({ error: '生成预览太频繁，请稍后再试' }, 429);
   }
   const draft = db.prepare('SELECT * FROM drafts WHERE id = ?').get(c.req.param('id')) as

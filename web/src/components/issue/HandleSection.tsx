@@ -9,7 +9,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { formatDateInputCST, formatElapsedZh, HANDLER_ROLES, isStructuralHazard, PUBLIC_HANDLER_ROLES, type HandlerRole, type IssueDetail } from '../../lib/api';
+import { formatDateInputCST, formatElapsedZh, HANDLER_ROLES, isStructuralHazard, isWalkthroughCurrentlyValid, PUBLIC_HANDLER_ROLES, type HandlerRole, type IssueDetail } from '../../lib/api';
 import { compressImage } from '../../lib/image';
 import { useApp } from '../../lib/store';
 import { BeforeAfterCompareCard, HandleProgressStepper, HandlerSummaryCard, ReopenPanel } from './HandleParts';
@@ -142,13 +142,13 @@ export default function HandleSection({
   }
 
   return (
-    <section className="rounded-2xl bg-white p-4" aria-label="问题处理与照片初审">
+    <section className="rounded-2xl bg-white p-4" aria-label="问题处理与照片核对">
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex min-w-0 items-center gap-1.5 text-lg font-semibold text-ink">
           <Wrench className="h-4 w-4 shrink-0 text-brand" />
           <span className="truncate">跟进与清理拍照</span>
         </h2>
-        {issue.status === 'fixed' && issue.userVerifiedAt ? (
+        {isWalkthroughCurrentlyValid(issue) ? (
           <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
             <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
             已有人走通
@@ -172,7 +172,7 @@ export default function HandleSection({
           beforePhoto={issue.photo}
           afterPhoto={verifiedUpdate.photo}
           aiVerifyNote={issue.aiVerifyNote}
-          userVerified={!!issue.userVerifiedAt}
+          userVerified={isWalkthroughCurrentlyValid(issue)}
           onPreviewPhoto={onPreviewPhoto}
         />
       )}
@@ -311,12 +311,12 @@ export default function HandleSection({
                 if (!(await onEnsureSession())) return;
                 setMode((m) => (m === 'resolve' ? 'none' : 'resolve'));
               }}
-              className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 text-base font-semibold transition active:scale-[0.98] disabled:opacity-50 ${
+              className={`inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50 ${
                 mode === 'resolve' ? 'border border-brand bg-brand-soft text-brand' : 'border border-brand bg-white text-brand active:bg-brand-soft'
               }`}
             >
               {verifyingFixed ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4 shrink-0" />}
-              {verifyingFixed ? '照片比对中…' : '已清理·拍照上传'}
+              {verifyingFixed ? '照片比对中…' : '清好了，拍照'}
             </button>
           </div>
 
@@ -370,7 +370,7 @@ export default function HandleSection({
                       onChange={(e) => setHandlerOrg(e.target.value)}
                       maxLength={40}
                       placeholder="已认证单位名称"
-                      className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:bg-white"
+                      className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:bg-white"
                     />
                   </div>
                   <div>
@@ -383,7 +383,7 @@ export default function HandleSection({
                       min={formatDateInputCST(Date.now())}
                       value={expectedFixDate}
                       onChange={(e) => setExpectedFixDate(e.target.value)}
-                      className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:bg-white"
+                      className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:bg-white"
                     />
                   </div>
                 </div>
@@ -401,7 +401,7 @@ export default function HandleSection({
                       ? '填写最新处理进展说明（至少 4 字，或直接配图）'
                       : '写明你准备如何处理，或已对接了哪方（如物业/校园后勤/城管）'
                   }
-                  className="w-full rounded-xl border border-slate-200 bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:bg-white"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:bg-white"
                 />
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {CLAIM_PRESETS.map((preset) => (
@@ -469,7 +469,7 @@ export default function HandleSection({
                   maxLength={48}
                   aria-label="完成整改的责任单位"
                   placeholder="已认证单位名称"
-                  className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-sm text-ink outline-none focus:border-slate-800 focus:bg-white"
+                  className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-ink outline-none focus:border-slate-800 focus:bg-white"
                 />
               )}
               <input
@@ -478,7 +478,7 @@ export default function HandleSection({
                 maxLength={200}
                 aria-label="简述处理结果"
                 placeholder="简述处理结果（可选），如：已将单车移至划定停车框"
-                className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-sm text-ink outline-none focus:border-emerald-700 focus:bg-white"
+                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-ink outline-none focus:border-emerald-700 focus:bg-white"
               />
               <div className="flex flex-wrap gap-1.5">
                 {RESOLVE_PRESETS.map((preset) => (

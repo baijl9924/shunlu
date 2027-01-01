@@ -523,7 +523,7 @@ export function decideWalkthroughVerification(input: WalkthroughInput): Walkthro
     return {
       accepted: false,
       httpStatus: 400,
-      error: '该点位已通过核验或管理员办结，退回整改请开启现场定位（500 米内）或附一张最新现场照片作为凭证',
+      error: `该点位已通过核验或管理员办结，退回整改请开启现场定位（${ONSITE_VERIFY_RADIUS_M} 米内）或附一张最新现场照片作为凭证`,
     };
   }
   return {

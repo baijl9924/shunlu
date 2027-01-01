@@ -2,6 +2,7 @@ import { AlertCircle, BadgeCheck, ChevronRight, Footprints, Loader2 } from 'luci
 import { Link } from 'react-router-dom';
 import {
   assetUrl,
+  isWalkthroughCurrentlyValid,
   shouldShowPassPill,
   timeAgo,
   type ActionableIssue,
@@ -27,7 +28,8 @@ type Props = {
 /** 精简任务卡片（约 120px 高）：照片、标题、距离、单条时间/状态与核心入口，其余操作统一放在详情页 */
 export default function TaskCard({ item, busyKey, onQuickPassability }: Props) {
   const showPassPill = shouldShowPassPill(item);
-  const awaitingWalkthrough = item.status === 'fixed' && !item.userVerifiedAt;
+  const walkthroughValid = isWalkthroughCurrentlyValid(item);
+  const awaitingWalkthrough = item.status === 'fixed' && !walkthroughValid;
 
   // 避免同时出现“19 天前发现”和“已反映 19 天”两句重复时间：只保留最具参考价值的 1 条
   const primaryTime =
@@ -63,10 +65,10 @@ export default function TaskCard({ item, busyKey, onQuickPassability }: Props) {
 
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          <StatusBadge status={item.status} verified={!!item.userVerifiedAt} />
+          <StatusBadge status={item.status} verified={walkthroughValid} />
           {showPassPill ? (
             <PassabilityPill passStatus={item.passStatus} passAt={item.passAt} passNearby={item.passNearby} compact />
-          ) : item.status === 'fixed' && item.userVerifiedAt ? (
+          ) : walkthroughValid ? (
             <UserVerifiedBadge profile={item.userVerifiedProfile} compact />
           ) : null}
         </div>
@@ -81,7 +83,7 @@ export default function TaskCard({ item, busyKey, onQuickPassability }: Props) {
           {awaitingWalkthrough ? (
             <Link
               to={`/issue/${item.id}?action=walkthrough#walkthrough`}
-              className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand px-3 text-sm font-semibold text-white active:bg-brand-dark"
+              className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-brand/30 bg-white px-3 text-sm font-semibold text-brand active:bg-brand-soft"
             >
               <Footprints className="h-4 w-4 shrink-0" />
               去走一遍确认
@@ -89,7 +91,7 @@ export default function TaskCard({ item, busyKey, onQuickPassability }: Props) {
           ) : item.status === 'fixed' ? (
             <Link
               to={`/issue/${item.id}`}
-              className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-surface px-3 text-sm font-medium text-ink"
+              className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-ink"
             >
               <BadgeCheck className="h-4 w-4 shrink-0 text-emerald-700" />
               查看处理记录
@@ -101,7 +103,7 @@ export default function TaskCard({ item, busyKey, onQuickPassability }: Props) {
                 disabled={!!busyKey}
                 onClick={() => onQuickPassability('blocked')}
                 aria-label={`标记「${item.title}」还挡着`}
-                className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1 rounded-xl border border-red-200 bg-red-50 px-3 text-sm font-medium text-red-800 active:bg-red-100 disabled:opacity-50"
+                className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-red-700 active:bg-red-100 disabled:opacity-50"
               >
                 {busyKey === `pass:${item.id}:blocked` ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -112,7 +114,7 @@ export default function TaskCard({ item, busyKey, onQuickPassability }: Props) {
               </button>
               <Link
                 to={`/issue/${item.id}`}
-                className="inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-xl bg-brand px-3 text-sm font-semibold text-white active:bg-brand-dark"
+                className="inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-xl border border-brand/30 bg-white px-3 text-sm font-semibold text-brand active:bg-brand-soft"
               >
                 查看与跟进
                 <ChevronRight className="h-4 w-4 shrink-0" />

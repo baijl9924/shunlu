@@ -90,11 +90,18 @@ main > .tp-hero { position: relative; overflow: hidden; padding-bottom: 184px; }
 .sl-phone img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
 @media (max-width: 639px) { #screens .panel { --p-h: 180px; } #screens .stage { --fade-h: 32px; } }
 
-/* Architecture diagram frame */
+/* Architecture diagram frame + clean mobile step cards under 640px */
 #architecture .dg-frame { min-height: 680px; height: 100%; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--surface); overflow: hidden; }
 #architecture .dg-frame > .dg { width: 100%; height: 100%; min-height: 680px; }
+#architecture .dg-mobile-steps { display: none; list-style: none; margin: 0; padding: 0; gap: 12px; }
+#architecture .dg-mobile-steps li { padding: 14px 16px; border-radius: 14px; border: 1px solid rgb(255 255 255 / .14); background: rgb(255 255 255 / .05); }
+#architecture .dg-mobile-steps strong { display: block; font-size: 15px; color: #f6f7f9; }
+#architecture .dg-mobile-steps span { display: block; margin-top: 4px; font-size: 13px; color: #a3a6ac; }
 @media (max-width: 1023px) { #architecture .dg-frame, #architecture .dg-frame > .dg { min-height: 440px; } }
-@media (max-width: 639px) { #architecture .dg-frame, #architecture .dg-frame > .dg { min-height: 360px; } }
+@media (max-width: 639px) {
+  #architecture .dg-frame { display: none; }
+  #architecture .dg-mobile-steps { display: grid; }
+}
 
 /* Impact showcase frame */
 .imp-frame { min-height: 680px; padding: var(--s-6); display: flex; flex-direction: column; justify-content: center; gap: var(--s-5);
@@ -205,7 +212,7 @@ main > .tp-hero { position: relative; overflow: hidden; padding-bottom: 184px; }
             </li>
             <li>
               <span class="rows__name">体验第二步 · 示例图试玩</span>
-              <p>点底部蓝色相机，选「用示例图试玩 AI 识别」，免注册完成问题识别、自动遮挡人脸车牌与手动补涂。</p>
+              <p>点底部黄色随手拍相机，选「没有现成照片？用示例图体验流程」，免注册完成问题识别、自动遮挡人脸车牌与手动补涂。</p>
               <span class="rows__value">02</span>
             </li>
             <li>
@@ -367,6 +374,12 @@ main > .tp-hero { position: relative; overflow: hidden; padding-bottom: 184px; }
           <p><a class="link" href="https://github.com/baijl9924/shunlu" target="_blank" rel="noreferrer">查看 GitHub 完整源码</a></p>
         </div>
         <div class="span-6 start-7">
+          <ol class="dg-mobile-steps" aria-label="一张照片从识别到走通的处理链路">
+            <li><strong>1. 现场照片与重复图拦截</strong><span>去除拍摄位置与设备信息，比对图像指纹拦截重复网图</span></li>
+            <li><strong>2. 多模态识别与隐私打码</strong><span>识别 9 类问题并定位人脸、车牌与回执敏感信息，服务端统一打码，删除满 7 天彻底清理</span></li>
+            <li><strong>3. 路线避障与准确法条工单</strong><span>未记录路段标灰提示未知，占道超 48 小时提示变化；按分类固定匹配法条生成 12345 文书</span></li>
+            <li><strong>4. 现场 300 米按人群走通确认</strong><span>看照片清理不标绿，须轮椅或视障使用者到现场按项走通才算真正能走</span></li>
+          </ol>
           <div class="dg-frame" data-visual>
             <div class="dg" data-diagram data-icon-base="/assets/icons/">
               <script type="application/json">

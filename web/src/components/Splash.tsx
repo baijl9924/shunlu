@@ -82,7 +82,7 @@ export default function Splash() {
               {stats.fixed > 0 ? (
                 <>
                   {' '}
-                  · <b className="font-semibold text-emerald-700">{stats.fixed}</b> 处已整改
+                  · <b className="font-semibold text-emerald-700">{stats.fixed}</b> 处修好
                 </>
               ) : null}
             </span>

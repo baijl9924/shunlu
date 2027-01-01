@@ -387,7 +387,7 @@ ${legalCitationForCategory(r.category, r.department)}`;
 export function sanitizeAndAttachLegalClause(aiText: string | null | undefined, r: ReportInput): string {
   const fallback = templateReport(r);
   const text = (aiText || '').trim();
-  if (!text || !text.includes('【姓名】') || ARTICLE_NUMBER_RE.test(text)) {
+  if (!text || !text.includes('【姓名】') || !text.includes('【电话】') || ARTICLE_NUMBER_RE.test(text)) {
     return fallback;
   }
   const citation = legalCitationForCategory(r.category, r.department);

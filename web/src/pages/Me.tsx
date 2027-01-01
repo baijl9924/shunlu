@@ -76,6 +76,7 @@ export default function Me() {
   const [listTab, setListTab] = useState<'mine' | 'handled'>('mine');
   const [selectedBadgeId, setSelectedBadgeId] = useState<string | null>(null);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [guestLoginConfirmOpen, setGuestLoginConfirmOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const loadCtrlRef = useRef<AbortController | null>(null);
 
@@ -291,7 +292,7 @@ export default function Me() {
                 }
               }}
               maxLength={16}
-              className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+              className="min-h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
               aria-label="昵称"
               autoFocus
             />
@@ -625,7 +626,7 @@ export default function Me() {
               value={p.name}
               onChange={(e) => setP({ ...p, name: e.target.value })}
               placeholder="姓名"
-              className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+              className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
               aria-label="姓名"
             />
             <input
@@ -633,7 +634,7 @@ export default function Me() {
               onChange={(e) => setP({ ...p, phone: e.target.value })}
               placeholder="联系电话"
               inputMode="tel"
-              className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+              className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
               aria-label="联系电话"
             />
           </div>
@@ -655,7 +656,11 @@ export default function Me() {
             {me.isGuest ? (
               <button
                 type="button"
-                onClick={() => openAuth('login')}
+                onClick={() => {
+                  const hasGuestRecords = me.issues.length > 0 || (me.handledIssues?.length ?? 0) > 0 || stats.points > 0;
+                  if (hasGuestRecords) setGuestLoginConfirmOpen(true);
+                  else openAuth('login');
+                }}
                 className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-ink"
               >
                 <LogIn className="h-4 w-4 text-brand" />
@@ -692,7 +697,7 @@ export default function Me() {
                   onChange={(e) => setOldPwd(e.target.value)}
                   aria-label="当前密码"
                   placeholder="当前密码"
-                  className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+                  className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
                 />
               )}
               <input
@@ -701,7 +706,7 @@ export default function Me() {
                 onChange={(e) => setNewPwd(e.target.value)}
                 aria-label="新密码（至少 6 位）"
                 placeholder="新密码（至少 6 位）"
-                className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
               />
               <button
                 type="submit"
@@ -832,6 +837,20 @@ export default function Me() {
         danger
         onConfirm={doLogout}
         onCancel={() => setLogoutConfirmOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={guestLoginConfirmOpen}
+        title="切换账号将丢弃当前访客记录"
+        description="你当前访客身份下已有标记或积分记录。直接登录其他已有账号会放弃当前访客会话，如需保留请先点「去转正」。"
+        confirmLabel="放弃并登录已有账号"
+        cancelLabel="取消"
+        danger
+        onConfirm={() => {
+          setGuestLoginConfirmOpen(false);
+          openAuth('login');
+        }}
+        onCancel={() => setGuestLoginConfirmOpen(false)}
       />
     </div>
   );

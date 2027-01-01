@@ -153,7 +153,7 @@ export default function IssueConfirmForm({
               <select
                 value={form.category}
                 onChange={(e) => onFormChange({ ...form, category: e.target.value })}
-                className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+                className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
               >
                 {categories.map((c) => (
                   <option key={c} value={c}>
@@ -192,7 +192,7 @@ export default function IssueConfirmForm({
                 value={form.title}
                 maxLength={20}
                 onChange={(e) => onFormChange({ ...form, title: e.target.value })}
-                className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+                className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
               />
             </label>
             <label className="block">
@@ -202,7 +202,7 @@ export default function IssueConfirmForm({
                 rows={3}
                 maxLength={200}
                 onChange={(e) => onFormChange({ ...form, description: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-slate-200 bg-surface p-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white p-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
               />
             </label>
           </div>
@@ -243,7 +243,7 @@ export default function IssueConfirmForm({
             </p>
           )}
 
-          <div className="relative mt-3 flex min-h-11 items-center rounded-xl border border-slate-200 bg-surface pl-3 pr-1 focus-within:border-brand focus-within:bg-white">
+          <div className="relative mt-3 flex min-h-11 items-center rounded-xl border border-slate-300 bg-white pl-3 pr-1 focus-within:border-brand focus-within:bg-white">
             <input
               value={keyword}
               disabled={submitting}
@@ -276,7 +276,7 @@ export default function IssueConfirmForm({
             <p role="status" className="mt-2 text-sm text-slate-600">没有找到地点，试试加上城市名。</p>
           )}
           {items.length > 0 && (
-            <div className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-surface">
+            <div className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-field">
               {items.map((item, index) => (
                 <button
                   type="button"
@@ -334,7 +334,7 @@ export default function IssueConfirmForm({
         </section>
       )}
 
-      <div className="safe-bottom fixed inset-x-0 bottom-0 z-20 mx-auto max-w-md border-t border-slate-200 bg-white/98 px-3.5 pt-3 backdrop-blur-sm [--sb-pad:0.875rem]">
+      <div className="safe-bottom fixed inset-x-0 bottom-0 z-20 mx-auto max-w-md border-t lg:left-[92px] lg:max-w-2xl lg:rounded-t-2xl lg:border-x border-slate-200 bg-white/98 px-3.5 pt-3 backdrop-blur-sm [--sb-pad:0.875rem]">
         {!draft.isDemo && isGuest && (
           <p className="mb-2 text-center text-sm text-slate-600">当前为访客体验（每日限发布 3 条），发布后可随时设昵称转正</p>
         )}

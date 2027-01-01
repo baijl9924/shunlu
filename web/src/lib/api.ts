@@ -3,19 +3,24 @@ import {
   DYNAMIC_STALE_MS,
   formatDateInputCST,
   formatMonthDayCST,
+  getValidVerifiedProfiles,
+  hasExpiredWalkthrough,
   isAiOnlyStructuralUnverified,
   isDynamicObstacle,
   isPassabilityFresh,
   isStaleDynamicIssue,
   isStructuralHazard,
   isTrustedPassableForSafety,
+  isWalkthroughCurrentlyValid,
   ONSITE_VERIFY_RADIUS_M,
   PASSABILITY_FRESH_MS,
   PASSABILITY_ROUTE_MS,
   REPORT_CHANNELS,
   VERIFIER_PROFILES,
   verifierProfileLabel,
+  walkthroughValidMs,
   type SlaStatus,
+  type VerifiedProfileRecord,
   type VerifierProfile,
 } from '../../../shared/passability';
 import { DEFAULT_PILOT_ZONE, getPilotZone, PILOT_ZONES, type PilotZoneConfig } from '../../../shared/pilot';
@@ -27,11 +32,14 @@ export {
   formatDateInputCST,
   formatMonthDayCST,
   getPilotZone,
+  getValidVerifiedProfiles,
+  hasExpiredWalkthrough,
   isAiOnlyStructuralUnverified,
   isDynamicObstacle,
   isStaleDynamicIssue,
   isStructuralHazard,
   isTrustedPassableForSafety,
+  isWalkthroughCurrentlyValid,
   ONSITE_VERIFY_RADIUS_M,
   PASSABILITY_FRESH_MS,
   PASSABILITY_ROUTE_MS,
@@ -39,8 +47,9 @@ export {
   REPORT_CHANNELS,
   VERIFIER_PROFILES,
   verifierProfileLabel,
+  walkthroughValidMs,
 };
-export type { PilotZoneConfig, SlaStatus, VerifierProfile };
+export type { PilotZoneConfig, SlaStatus, VerifiedProfileRecord, VerifierProfile };
 
 export type IssueStatus = 'pending' | 'reported' | 'processing' | 'fixed';
 export type PassStatus = '' | 'passable' | 'blocked';
@@ -90,6 +99,7 @@ export type Issue = {
   userVerifiedAt?: number | null;
   userVerifiedBy?: string;
   userVerifiedProfile?: string;
+  verifiedProfiles?: VerifiedProfileRecord[];
   userVerifiedChecks?: string[];
   userVerifiedNote?: string;
   userVerifiedNearby?: boolean;
@@ -228,12 +238,15 @@ const TOKEN_KEY = 'shunlu.token';
 export const getToken = () => localStorage.getItem(TOKEN_KEY) || '';
 export const setToken = (t: string) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
 
-/** 带用户鉴权头拉取私有图片（如草稿预览图）并返回本地 Object URL */
+/** 带用户/管理员鉴权头拉取私有图片（如草稿预览图、管理后台待复核图）并返回本地 Object URL */
 export async function fetchAuthedBlobUrl(path: string): Promise<string> {
   const headers: Record<string, string> = {};
   const token = getToken();
   if (token) headers['x-user-token'] = token;
-  const res = await fetch(API_BASE + path, { headers });
+  const admin = sessionStorage.getItem('shunlu.admin');
+  if (admin) headers['x-admin-token'] = admin;
+  const url = path.startsWith('http') ? path : API_BASE + path;
+  const res = await fetch(url, { headers });
   if (!res.ok) throw new Error('图片加载失败');
   return URL.createObjectURL(await res.blob());
 }
@@ -270,10 +283,16 @@ export const STATUS_COLOR: Record<Issue['status'], string> = {
   processing: '#0e5fd8',
   fixed: '#047857',
 };
-/** 绿色只给「有人走通」。列表、地图、图例一律从这里取色，不再各写各的 */
+/** 绿色只给「在有效期内有人走通」。列表、地图、图例一律从这里取色，不再各写各的 */
 export const UNVERIFIED_FIXED_COLOR = '#475569';
-export function issueStatusColor(i: { status: Issue['status']; userVerifiedAt?: number | null }): string {
-  return i.status === 'fixed' && !i.userVerifiedAt ? UNVERIFIED_FIXED_COLOR : STATUS_COLOR[i.status];
+export function issueStatusColor(i: {
+  status: Issue['status'];
+  category?: string;
+  userVerifiedAt?: number | null;
+  userVerifiedProfile?: string;
+  verifiedProfiles?: VerifiedProfileRecord[];
+}): string {
+  return i.status === 'fixed' && !isWalkthroughCurrentlyValid(i) ? UNVERIFIED_FIXED_COLOR : STATUS_COLOR[i.status];
 }
 export const SEVERITY_TEXT: Record<number, string> = { 1: '轻微不便', 2: '影响通行', 3: '安全隐患' };
 
@@ -315,6 +334,7 @@ export function formatFreshnessLine(
     | 'aiVerifiedFixed'
     | 'userVerifiedAt'
     | 'userVerifiedProfile'
+    | 'verifiedProfiles'
     | 'userVerifiedNearby'
   >,
 ): FreshnessSummary {
@@ -327,12 +347,24 @@ export function formatFreshnessLine(
     };
   }
   if (issue.status === 'fixed') {
-    if (issue.userVerifiedAt) {
-      const role = verifierProfileLabel(issue.userVerifiedProfile);
+    if (isWalkthroughCurrentlyValid(issue)) {
+      const valid = getValidVerifiedProfiles(issue);
+      const role =
+        valid.length > 1
+          ? valid.map((v) => verifierProfileLabel(v.profile)).join('、')
+          : verifierProfileLabel(valid[0]?.profile || issue.userVerifiedProfile);
+      const latestAt = valid.length > 0 ? Math.max(...valid.map((v) => v.at)) : issue.userVerifiedAt!;
       const loc = issue.userVerifiedNearby ? '现场' : '';
       return {
-        text: `${foundLabel} · ${timeAgo(issue.userVerifiedAt)}${role}${loc}走通确认`,
+        text: `${foundLabel} · ${timeAgo(latestAt)}${role}${loc}走通确认`,
         tone: 'verified',
+      };
+    }
+    if (hasExpiredWalkthrough(issue)) {
+      const days = Math.round(walkthroughValidMs(issue.category) / 86400_000);
+      return {
+        text: `${foundLabel} · 上次走通确认已超 ${days} 天（请留意）`,
+        tone: 'stale',
       };
     }
     if (issue.aiVerifiedFixed) {

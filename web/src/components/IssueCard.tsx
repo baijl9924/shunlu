@@ -4,14 +4,15 @@ import { Link } from 'react-router-dom';
 import {
   assetUrl,
   formatFreshnessLine,
-  issueStatusColor,
   isPassFresh,
+  isWalkthroughCurrentlyValid,
   PASSABILITY_FRESH_MS,
   SEVERITY_TEXT,
   shouldShowPassPill,
   STATUS_COLOR,
   STATUS_TEXT,
   timeAgo,
+  UNVERIFIED_FIXED_COLOR,
   VERIFIER_PROFILES,
   verifierProfileLabel,
   type Issue,
@@ -19,37 +20,24 @@ import {
 import { distanceMeters, formatDistance } from '../lib/geo';
 import { useApp } from '../lib/store';
 
-/** verified 必填：漏传时编译报错，避免「未走通」被画成绿色 */
+/** 状态一律写成「圆点 + 文字」，列表、处理台、报告、详情同一种样子。verified 必填：漏传时编译报错，避免「未走通」被画成绿色 */
 export function StatusBadge({ status, verified }: { status: Issue['status']; verified: boolean }) {
-  // 绿色仅留给「已有人走通」的点位；仅照片清理的已整改点位改用灰蓝色，避免被误当成可直接放心通过
-  const bg = status === 'fixed' && !verified ? '#475569' : STATUS_COLOR[status];
+  const color = status === 'fixed' ? (verified ? STATUS_COLOR.fixed : UNVERIFIED_FIXED_COLOR) : STATUS_COLOR[status];
   return (
-    <span
-      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold leading-tight text-white"
-      style={{ background: bg }}
-    >
+    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sm font-bold leading-snug" style={{ color }}>
+      <i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: color }} aria-hidden />
       {status === 'fixed' ? (verified ? '有人走通' : '修好待走通') : STATUS_TEXT[status]}
     </span>
   );
 }
 
-/** 实测可通行最高信用徽章：仅当轮椅/视障/婴儿车/助行使用者实地走通后展示（全站绿色仅用于有人走通） */
-export function UserVerifiedBadge({
-  profile,
-  compact = false,
-}: {
-  profile?: string;
-  compact?: boolean;
-}) {
+/** 谁走通的：轮椅 / 视障 / 婴儿车 / 助行 */
+export function UserVerifiedBadge({ profile, compact = false }: { profile?: string; compact?: boolean }) {
   const shortRole = VERIFIER_PROFILES.find((p) => p.id === profile)?.shortLabel || '有人走通';
   const fullRole = profile ? `${verifierProfileLabel(profile)}走通` : '有人走通';
   return (
-    <span
-      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-300 bg-emerald-50 font-semibold leading-tight text-emerald-900 ${
-        compact ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-0.5 text-xs'
-      }`}
-    >
-      <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-sm font-medium leading-snug text-emerald-800">
+      <BadgeCheck className="h-4 w-4 shrink-0 text-emerald-700" />
       {compact ? shortRole : fullRole}
     </span>
   );
@@ -72,15 +60,9 @@ export function PassabilityPill({
   const isOk = passStatus === 'passable';
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border font-semibold leading-tight text-xs ${
-        compact ? 'px-2 py-0.5' : 'px-2.5 py-0.5'
-      } ${
-        isOk
-          ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-          : 'border-red-200 bg-red-50 text-red-800'
-      }`}
+      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-sm font-medium leading-snug ${isOk ? 'text-emerald-800' : 'text-red-700'}`}
     >
-      {isOk ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> : <AlertCircle className="h-3.5 w-3.5 shrink-0" />}
+      {isOk ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <AlertCircle className="h-4 w-4 shrink-0" />}
       {compact
         ? isOk
           ? '现在能走'
@@ -123,7 +105,6 @@ function IssueCardInner({ issue: i, reportCount = 1 }: { issue: Issue; reportCou
             ? 'text-slate-700'
             : 'text-slate-600';
 
-  const statusLabel = i.status === 'fixed' ? (i.userVerifiedAt ? '有人走通' : '修好待走通') : STATUS_TEXT[i.status];
   // 发现时间已在右上角，这里只说「最近怎么样了」
   const latest = freshness.text.split(' · ').slice(1).join(' · ');
 
@@ -142,8 +123,7 @@ function IssueCardInner({ issue: i, reportCount = 1 }: { issue: Issue; reportCou
       />
       <div className="flex min-w-0 flex-1 flex-col justify-center px-3.5 py-3">
         <div className="flex items-center gap-1.5 text-sm">
-          <i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: issueStatusColor(i) }} aria-hidden />
-          <span className="shrink-0 font-bold" style={{ color: issueStatusColor(i) }}>{statusLabel}</span>
+          <StatusBadge status={i.status} verified={isWalkthroughCurrentlyValid(i)} />
           {showPassPill && <span className={`truncate font-medium ${i.passStatus === 'passable' ? 'text-emerald-800' : 'text-red-700'}`}>{i.passStatus === 'passable' ? '现在能走' : '还挡着'}</span>}
           {i.severity === 3 && i.status !== 'fixed' && !showPassPill && <span className="truncate font-medium text-red-700">{SEVERITY_TEXT[3]}</span>}
           <span className="ml-auto shrink-0 whitespace-nowrap pl-1 tabular-nums text-slate-600">{timeAgo(i.createdAt)}</span>

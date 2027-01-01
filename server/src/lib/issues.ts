@@ -38,7 +38,57 @@ export function detectPilotZoneForCoord(lat: number, lng: number): string {
   return '';
 }
 
-export function publicIssue(i: EnrichedIssueRow) {
+export function loadVerifiedProfilesMap(rows: Pick<EnrichedIssueRow, 'id' | 'status' | 'user_verified_at' | 'user_verified_profile'>[]) {
+  const fixedIds = rows.filter((r) => r.status === 'fixed').map((r) => r.id);
+  const map = new Map<string, { profile: 'wheelchair' | 'blind' | 'stroller' | 'elderly'; at: number }[]>();
+  if (fixedIds.length > 0) {
+    const vRows = db
+      .prepare(
+        `SELECT up.issue_id, up.verifier_profile, MAX(up.created_at) AS verified_at
+         FROM updates up
+         WHERE up.issue_id IN (SELECT value FROM json_each(?))
+           AND up.type = 'user_verified'
+           AND up.verifier_profile IN ('wheelchair','blind','stroller','elderly')
+           AND up.created_at > COALESCE(
+             (SELECT MAX(r.created_at) FROM updates r
+              WHERE r.issue_id = up.issue_id AND r.type IN ('reopened','walkthrough_failed','reset')),
+             0
+           )
+         GROUP BY up.issue_id, up.verifier_profile`,
+      )
+      .all(JSON.stringify(fixedIds)) as {
+      issue_id: string;
+      verifier_profile: 'wheelchair' | 'blind' | 'stroller' | 'elderly';
+      verified_at: number;
+    }[];
+    for (const vr of vRows) {
+      const list = map.get(vr.issue_id) || [];
+      list.push({ profile: vr.verifier_profile, at: vr.verified_at });
+      map.set(vr.issue_id, list);
+    }
+  }
+  for (const row of rows) {
+    if (row.status !== 'fixed') continue;
+    const list = map.get(row.id) || [];
+    if (
+      row.user_verified_at &&
+      (row.user_verified_profile === 'wheelchair' ||
+        row.user_verified_profile === 'blind' ||
+        row.user_verified_profile === 'stroller' ||
+        row.user_verified_profile === 'elderly') &&
+      !list.some((v) => v.profile === row.user_verified_profile)
+    ) {
+      list.push({ profile: row.user_verified_profile, at: row.user_verified_at });
+      map.set(row.id, list);
+    }
+  }
+  return map;
+}
+
+export function publicIssue(
+  i: EnrichedIssueRow,
+  verifiedProfiles?: { profile: 'wheelchair' | 'blind' | 'stroller' | 'elderly'; at: number }[],
+) {
   const sla = computeSlaStatus({
     status: i.status,
     reportedAt: i.reported_at,
@@ -75,6 +125,15 @@ export function publicIssue(i: EnrichedIssueRow) {
     userVerifiedChecks: parseChecksJson(i.user_verified_checks),
     userVerifiedNote: i.user_verified_note || '',
     userVerifiedNearby: !!i.user_verified_nearby,
+    verifiedProfiles:
+      verifiedProfiles ??
+      (i.user_verified_at &&
+      (i.user_verified_profile === 'wheelchair' ||
+        i.user_verified_profile === 'blind' ||
+        i.user_verified_profile === 'stroller' ||
+        i.user_verified_profile === 'elderly')
+        ? [{ profile: i.user_verified_profile, at: i.user_verified_at }]
+        : []),
     reportChannelUsed: i.report_channel_used || '',
     reportTicketNo: i.report_ticket_no || '',
     reportReceiptPhoto: i.report_receipt_photo ? `/uploads/${i.report_receipt_photo}` : '',
@@ -134,7 +193,8 @@ const detailStmt = db.prepare(`${ISSUE_SELECT} WHERE i.hidden = 0 AND i.id IN (S
 
 function issueDetails(ids: string[]) {
   const rows = ids.length ? (detailStmt.all(JSON.stringify(ids)) as EnrichedIssueRow[]) : [];
-  return new Map(rows.map((row) => [row.id, publicIssue(row)]));
+  const verifiedMap = loadVerifiedProfilesMap(rows);
+  return new Map(rows.map((row) => [row.id, publicIssue(row, verifiedMap.get(row.id))]));
 }
 
 const nearbyBoxStmt = db.prepare(
@@ -315,45 +375,10 @@ export function queryRouteCandidates(polyline: LatLng[], padMeters: number, nowM
   const rows = routeBoxStmt.all(nowMs - PASSABILITY_ROUTE_MS, box.minLat, box.maxLat, box.minLng, box.maxLng) as EnrichedIssueRow[];
 
   // 批量汇总已整改点位在当前周期内各个出行人群的实测通过记录，支撑轮椅/视障/婴儿车隔离判断
-  const fixedIds = rows.filter((r) => r.status === 'fixed').map((r) => r.id);
-  const verifiedMap = new Map<string, { profile: 'wheelchair' | 'blind' | 'stroller' | 'elderly'; at: number }[]>();
-  if (fixedIds.length > 0) {
-    const idsJson = JSON.stringify(fixedIds);
-    const vRows = db
-      .prepare(
-        `SELECT up.issue_id, up.verifier_profile, MAX(up.created_at) AS verified_at
-         FROM updates up
-         WHERE up.issue_id IN (SELECT value FROM json_each(?))
-           AND up.type = 'user_verified'
-           AND up.verifier_profile IN ('wheelchair','blind','stroller','elderly')
-           AND up.created_at > COALESCE(
-             (SELECT MAX(r.created_at) FROM updates r
-              WHERE r.issue_id = up.issue_id AND r.type IN ('reopened','walkthrough_failed','reset')),
-             0
-           )
-         GROUP BY up.issue_id, up.verifier_profile`,
-      )
-      .all(idsJson) as { issue_id: string; verifier_profile: 'wheelchair' | 'blind' | 'stroller' | 'elderly'; verified_at: number }[];
-    for (const vr of vRows) {
-      const list = verifiedMap.get(vr.issue_id) || [];
-      list.push({ profile: vr.verifier_profile, at: vr.verified_at });
-      verifiedMap.set(vr.issue_id, list);
-    }
-  }
+  const verifiedMap = loadVerifiedProfilesMap(rows);
 
   return rows.map((row) => {
-    const fromUpdates = verifiedMap.get(row.id) || [];
-    const verifiedProfiles = [...fromUpdates];
-    if (
-      row.user_verified_at &&
-      (row.user_verified_profile === 'wheelchair' ||
-        row.user_verified_profile === 'blind' ||
-        row.user_verified_profile === 'stroller' ||
-        row.user_verified_profile === 'elderly') &&
-      !verifiedProfiles.some((v) => v.profile === row.user_verified_profile)
-    ) {
-      verifiedProfiles.push({ profile: row.user_verified_profile, at: row.user_verified_at });
-    }
+    const verifiedProfiles = verifiedMap.get(row.id) || [];
     return {
       id: row.id,
       lat: row.lat,
@@ -543,16 +568,20 @@ export function queryPilotZoneOverview(zone: PilotZoneConfig) {
     )
     .all(zone.id) as EnrichedIssueRow[];
 
-  const sortByCompleteness = (rows: EnrichedIssueRow[]) =>
-    rows.map(publicIssue).sort((a, b) => {
-      const completeness = (x: ReturnType<typeof publicIssue>) =>
-        (x.userVerifiedAt ? 100 : 0) +
-        (x.status === 'fixed' ? 40 : 0) +
-        (x.aiVerifiedFixed ? 20 : 0) +
-        (x.handlerName || x.handlerOrg ? 15 : 0) +
-        (x.reportTicketNo || x.reportedAt ? 10 : 0);
-      return completeness(b) - completeness(a) || b.createdAt - a.createdAt;
-    });
+  const sortByCompleteness = (rows: EnrichedIssueRow[]) => {
+    const vpMap = loadVerifiedProfilesMap(rows);
+    return rows
+      .map((r) => publicIssue(r, vpMap.get(r.id)))
+      .sort((a, b) => {
+        const completeness = (x: ReturnType<typeof publicIssue>) =>
+          (x.userVerifiedAt ? 100 : 0) +
+          (x.status === 'fixed' ? 40 : 0) +
+          (x.aiVerifiedFixed ? 20 : 0) +
+          (x.handlerName || x.handlerOrg ? 15 : 0) +
+          (x.reportTicketNo || x.reportedAt ? 10 : 0);
+        return completeness(b) - completeness(a) || b.createdAt - a.createdAt;
+      });
+  };
 
   const allItems = sortByCompleteness(matched);
   const items = allItems.slice(0, 200);

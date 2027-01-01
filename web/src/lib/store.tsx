@@ -232,6 +232,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(GUEST_KEY, '0');
     setNicknameState(u.nickname);
     setRole(u.role || 'user');
+    setVerifiedRole('');
+    setVerifiedOrg('');
     setHasPassword(true);
     setIsGuest(false);
     setLoggedIn(true);
@@ -262,7 +264,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (guestPromiseRef.current) return guestPromiseRef.current;
     const p = (async () => {
       try {
-        const u = await api<{ token: string; nickname: string; role: 'user' | 'admin'; isGuest: boolean }>('/api/auth/guest', {
+        const u = await api<{
+          token: string;
+          nickname: string;
+          role: 'user' | 'admin';
+          isGuest: boolean;
+          verifiedRole?: string;
+          verifiedOrg?: string;
+        }>('/api/auth/guest', {
           method: 'POST',
         });
         clearAdminToken();
@@ -271,6 +280,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         localStorage.setItem(GUEST_KEY, u.isGuest ? '1' : '0');
         setNicknameState(u.nickname);
         setRole(u.role || 'user');
+        setVerifiedRole(u.verifiedRole || '');
+        setVerifiedOrg(u.verifiedOrg || '');
         setHasPassword(!u.isGuest);
         setIsGuest(!!u.isGuest);
         setLoggedIn(true);

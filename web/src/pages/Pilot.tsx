@@ -22,6 +22,7 @@ import {
   assetUrl,
   DEFAULT_PILOT_ZONE,
   formatFreshnessLine,
+  isWalkthroughCurrentlyValid,
   timeAgo,
   verifierProfileLabel,
   type Issue,
@@ -31,7 +32,7 @@ import {
 type PilotFilter = 'all' | 'verified' | 'awaiting' | 'active';
 
 function closedLoopStage(item: Issue): number {
-  if (item.status === 'fixed' && item.userVerifiedAt) return 5;
+  if (isWalkthroughCurrentlyValid(item)) return 5;
   if (item.status === 'fixed') return 4;
   if (item.status === 'processing' || item.handlerName || item.handlerOrg) return 3;
   if (item.status === 'reported' || item.reportedAt || item.reportTicketNo) return 2;
@@ -79,8 +80,8 @@ export default function Pilot() {
 
   const filteredItems = useMemo(() => {
     const list = data?.items || [];
-    if (filter === 'verified') return list.filter((i) => i.status === 'fixed' && !!i.userVerifiedAt);
-    if (filter === 'awaiting') return list.filter((i) => i.status === 'fixed' && !i.userVerifiedAt);
+    if (filter === 'verified') return list.filter((i) => isWalkthroughCurrentlyValid(i));
+    if (filter === 'awaiting') return list.filter((i) => i.status === 'fixed' && !isWalkthroughCurrentlyValid(i));
     if (filter === 'active') return list.filter((i) => i.status !== 'fixed');
     return list;
   }, [data?.items, filter]);
@@ -122,10 +123,6 @@ export default function Pilot() {
 
       {/* 试点示范区纸面抬头 */}
       <section className="border-b border-slate-200 bg-white px-4 pb-4 pt-5">
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-sm font-semibold text-slate-700">
-          <Flag className="h-3.5 w-3.5" />
-          单点做通 · 真实闭环试点区
-        </div>
         <h2 className="mt-2 text-xl font-bold leading-snug tracking-tight text-ink">
           {/* 按「·」分段换行，避免把「校园」拆成两行 */}
           {zone.name.split(' · ').map((part) => (
@@ -135,17 +132,9 @@ export default function Pilot() {
         <p className="mt-1.5 text-base leading-relaxed text-ink">{zone.goal}</p>
         <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{zone.description}</p>
 
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {zone.partners.map((partner) => (
-            <span
-              key={partner}
-              className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-surface px-2.5 py-0.5 text-sm font-medium text-slate-700"
-            >
-              <Building2 className="h-3 w-3 text-slate-500" />
-              {partner}
-            </span>
-          ))}
-        </div>
+        <p className="mt-2 text-sm leading-relaxed text-slate-600">
+          计划联系：{zone.partners.map((p) => p.replace(/^拟[^：]*：/, '')).join('、')}
+        </p>
       </section>
 
       <div className="space-y-3.5 p-4">
@@ -277,11 +266,12 @@ export default function Pilot() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0">
                 {filteredItems.map((item) => {
                   const stage = closedLoopStage(item);
                   const freshness = formatFreshnessLine(item);
-                  const needsWalkthrough = item.status === 'fixed' && !item.userVerifiedAt;
+                  const walkthroughValid = isWalkthroughCurrentlyValid(item);
+                  const needsWalkthrough = item.status === 'fixed' && !walkthroughValid;
                   return (
                     <article key={item.id} className="rounded-2xl bg-white p-3.5">
                       <Link to={`/issue/${item.id}`} className="flex gap-3">
@@ -295,8 +285,8 @@ export default function Pilot() {
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
-                            <StatusBadge status={item.status} verified={!!item.userVerifiedAt} />
-                            {item.status === 'fixed' && item.userVerifiedAt ? (
+                            <StatusBadge status={item.status} verified={walkthroughValid} />
+                            {walkthroughValid ? (
                               <UserVerifiedBadge profile={item.userVerifiedProfile} compact />
                             ) : item.slaStatus === 'overdue_accept' || item.slaStatus === 'overdue_fix' ? (
                               <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-sm font-semibold text-amber-900">
@@ -348,7 +338,7 @@ export default function Pilot() {
                       </ol>
 
                       {/* 关键责任与回执元数据 */}
-                      {(item.reportTicketNo || item.handlerOrg || item.userVerifiedAt) && (
+                      {(item.reportTicketNo || item.handlerOrg || walkthroughValid) && (
                         <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-sm tabular-nums text-slate-700">
                           {item.reportTicketNo && (
                             <span className="inline-flex items-center gap-1">
@@ -362,7 +352,7 @@ export default function Pilot() {
                               {item.handlerOrg}
                             </span>
                           )}
-                          {item.userVerifiedAt && (
+                          {walkthroughValid && (
                             <span className="inline-flex items-center gap-1 font-medium text-emerald-800">
                               <BadgeCheck className="h-3.5 w-3.5 text-emerald-700" />
                               {verifierProfileLabel(item.userVerifiedProfile)}实测通过
@@ -385,7 +375,7 @@ export default function Pilot() {
                             to={`/issue/${item.id}`}
                             className="inline-flex min-h-10 items-center gap-0.5 text-sm font-semibold text-brand"
                           >
-                            查看完整证据链
+                            查看全部记录
                             <ChevronRight className="h-4 w-4" />
                           </Link>
                         )}
@@ -419,7 +409,7 @@ export default function Pilot() {
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <StatusBadge status={refItem.status} verified={!!refItem.userVerifiedAt} />
+                        <StatusBadge status={refItem.status} verified={isWalkthroughCurrentlyValid(refItem)} />
                         <span className="truncate text-sm font-semibold text-ink">{refItem.title}</span>
                       </div>
                       <p className="mt-0.5 truncate text-sm text-slate-600">{refItem.address}</p>

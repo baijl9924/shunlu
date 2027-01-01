@@ -49,7 +49,7 @@ export default function IssueEditModal({ form, categories, busy, onChange, onSub
           <select
             value={form.category}
             onChange={(e) => onChange({ ...form, category: e.target.value })}
-            className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+            className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
           >
             {categories.map((c) => (
               <option key={c} value={c}>
@@ -83,7 +83,7 @@ export default function IssueEditModal({ form, categories, busy, onChange, onSub
             value={form.title}
             maxLength={20}
             onChange={(e) => onChange({ ...form, title: e.target.value })}
-            className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+            className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
           />
         </label>
         <label className="block">
@@ -93,7 +93,7 @@ export default function IssueEditModal({ form, categories, busy, onChange, onSub
             rows={3}
             maxLength={200}
             onChange={(e) => onChange({ ...form, description: e.target.value })}
-            className="mt-1 w-full rounded-xl border border-slate-200 bg-surface p-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+            className="mt-1 w-full rounded-xl border border-slate-300 bg-white p-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
           />
         </label>
         <button

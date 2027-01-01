@@ -13,6 +13,8 @@ type Props = {
   city?: string;
   stats: HomeStats | null;
   hasMap: boolean;
+  /** 电脑端左列表右地图：列表跟着地图走，不再显示视图切换和排序 */
+  split?: boolean;
   view: 'map' | 'list';
   query: string;
   kw: string;
@@ -43,6 +45,7 @@ export default function IssueListView({
   city,
   stats,
   hasMap,
+  split = false,
   view,
   query,
   kw,
@@ -110,13 +113,12 @@ export default function IssueListView({
               </div>
               {stats && (
                 <p className="mt-1 truncate whitespace-nowrap text-sm leading-none tabular-nums text-slate-600">
-                  {stats.issues} 处记录
-                  {(stats.processing ?? 0) > 0 ? ` · ${stats.processing} 处理中` : ''} · {stats.fixed} 已整改
+                  {stats.issues} 处记录，{stats.fixed} 处修好
                 </p>
               )}
             </div>
           </div>
-          {hasMap && (
+          {hasMap && !split && (
             <div className="relative grid shrink-0 grid-cols-2 rounded-xl bg-slate-100 p-0.5 text-sm" role="tablist" aria-label="视图切换">
               <span
                 aria-hidden
@@ -148,7 +150,7 @@ export default function IssueListView({
         </div>
 
         <div className="mt-2.5 flex items-center gap-2">
-          <div className="relative flex min-h-11 min-w-0 flex-1 items-center rounded-xl border border-slate-200 bg-surface pl-3 pr-1 transition focus-within:border-brand focus-within:bg-white">
+          <div className="relative flex min-h-11 min-w-0 flex-1 items-center rounded-xl border border-slate-300 bg-white pl-3 pr-1 transition focus-within:border-brand focus-within:bg-white">
             <Search className="h-4 w-4 shrink-0 text-slate-500" />
             <input
               value={query}
@@ -234,7 +236,7 @@ export default function IssueListView({
               {shown.length < total ? `已加载 ${shown.length}/${total} 条` : `共 ${shown.length} 条`}
               {shown.length > grouped.length && ` · 合并为 ${grouped.length} 处`}
             </span>
-            <div className="inline-flex rounded-xl bg-slate-200/75 p-0.5 font-semibold" role="group" aria-label="排序方式">
+            {!split && <div className="inline-flex rounded-xl bg-slate-200/75 p-0.5 font-semibold" role="group" aria-label="排序方式">
               <button
                 type="button"
                 aria-pressed={sortBy === 'latest'}
@@ -251,7 +253,7 @@ export default function IssueListView({
               >
                 离我最近
               </button>
-            </div>
+            </div>}
           </div>
         )}
 
@@ -279,7 +281,7 @@ export default function IssueListView({
           </div>
         )}
 
-        <div className="space-y-2.5">
+        <div className={`space-y-2.5 ${split ? '' : 'lg:grid lg:grid-cols-2 lg:gap-2.5 lg:space-y-0'}`}>
           {grouped.map(({ rep, count, totalConfirm }) => (
             <div key={rep.id} className="cv-issue-card">
               <IssueCard issue={count > 1 ? { ...rep, confirmCount: totalConfirm } : rep} reportCount={count} />

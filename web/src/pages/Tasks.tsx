@@ -13,6 +13,7 @@ const VALID_TAB_FILTERS = new Set<TabFilter>(['', 'need_confirm', 'awaiting_veri
 const TABS: { id: TabFilter; label: string }[] = [
   { id: '', label: '全部' },
   { id: 'need_confirm', label: '附近待看' },
+  { id: 'awaiting_verify', label: '待走通' },
   { id: 'pending', label: '待反映' },
   { id: 'reported', label: '已反映' },
   { id: 'processing', label: '处理中' },
@@ -316,6 +317,7 @@ export default function Tasks() {
           </div>
         )}
 
+        <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
         {data?.items.map((item) => (
           <TaskCard
             key={item.id}
@@ -339,6 +341,7 @@ export default function Tasks() {
             onSubmitClaim={() => submitQuickClaim(item)}
           />
         ))}
+        </div>
         {loadError && <p role="alert" className="text-center text-sm text-rose-700">{loadError}</p>}
         {(data?.nextOffset != null || loadError) && (
           <button

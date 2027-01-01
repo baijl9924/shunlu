@@ -56,7 +56,7 @@ export default function HealthCard({ total, userVerified }: { total: ReportTotal
         只呈现真实汇总数字，不给小样本或未核实数据打主观评分。
       </p>
 
-      <div className="mt-3.5 grid grid-cols-4 divide-x divide-slate-100 rounded-xl bg-surface py-3 text-center tabular-nums">
+      <div className="mt-3.5 grid grid-cols-4 divide-x divide-slate-100 rounded-xl bg-field py-3 text-center tabular-nums">
         <MiniStat n={total.n} label="发现" />
         <MiniStat n={reportedCount + processingCount + fixedCount} label="已反映" />
         <MiniStat n={fixedCount} label="已修好" />

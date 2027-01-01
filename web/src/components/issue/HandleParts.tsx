@@ -1,16 +1,18 @@
 import { Building2, CalendarClock, Camera, RotateCcw, UserCheck } from 'lucide-react';
-import { assetUrl, formatMonthDayCST, timeAgo, type IssueDetail } from '../../lib/api';
+import { assetUrl, formatMonthDayCST, isWalkthroughCurrentlyValid, timeAgo, type IssueDetail } from '../../lib/api';
 
 const CLOSED_LOOP_STEPS = [
   { key: 'discovered', label: '发现' },
   { key: 'reported', label: '已反映' },
-  { key: 'processing', label: '受理中' },
-  { key: 'photo_fixed', label: '照片初审' },
-  { key: 'walkthrough', label: '实测走通' },
+  { key: 'processing', label: '处理中' },
+  { key: 'photo_fixed', label: '照片清理' },
+  { key: 'walkthrough', label: '有人走通' },
 ] as const;
 
-function currentClosedLoopStage(issue: Pick<IssueDetail, 'status' | 'userVerifiedAt' | 'reportedAt' | 'handlerName' | 'handlerOrg'>): number {
-  if (issue.status === 'fixed' && issue.userVerifiedAt) return 4;
+function currentClosedLoopStage(
+  issue: Pick<IssueDetail, 'status' | 'category' | 'userVerifiedAt' | 'userVerifiedProfile' | 'verifiedProfiles' | 'reportedAt' | 'handlerName' | 'handlerOrg'>,
+): number {
+  if (isWalkthroughCurrentlyValid(issue)) return 4;
   if (issue.status === 'fixed') return 3;
   if (issue.status === 'processing' || issue.handlerName || issue.handlerOrg) return 2;
   if (issue.status === 'reported' || issue.reportedAt) return 1;
@@ -21,7 +23,7 @@ function currentClosedLoopStage(issue: Pick<IssueDetail, 'status' | 'userVerifie
 export function HandleProgressStepper({
   issue,
 }: {
-  issue: Pick<IssueDetail, 'status' | 'userVerifiedAt' | 'reportedAt' | 'handlerName' | 'handlerOrg'>;
+  issue: Pick<IssueDetail, 'status' | 'category' | 'userVerifiedAt' | 'userVerifiedProfile' | 'verifiedProfiles' | 'reportedAt' | 'handlerName' | 'handlerOrg'>;
 }) {
   const stepIndex = currentClosedLoopStage(issue);
   return (
@@ -34,7 +36,7 @@ export function HandleProgressStepper({
           : st.key === 'walkthrough'
             ? 'bg-emerald-700'
             : st.key === 'photo_fixed'
-              ? 'bg-teal-700'
+              ? 'bg-slate-600'
               : st.key === 'processing'
                 ? 'bg-brand'
                 : st.key === 'reported'
@@ -44,7 +46,7 @@ export function HandleProgressStepper({
           <li key={st.key} aria-current={current ? 'step' : undefined} className="text-center">
             <div aria-hidden className={`h-1.5 rounded-full transition-colors ${barColor}`} />
             <span
-              className={`mt-1.5 block truncate text-sm ${
+              className={`mt-1.5 block truncate text-xs sm:text-sm ${
                 current ? 'font-bold text-ink' : active ? 'font-medium text-slate-700' : 'text-slate-500'
               }`}
             >
@@ -139,7 +141,7 @@ export function BeforeAfterCompareCard({
           className="text-left"
           aria-label="放大查看处理后现场照"
         >
-          <span className="mb-1.5 inline-block rounded-md bg-teal-700 px-2 py-0.5 text-sm font-semibold text-white">
+          <span className="mb-1.5 inline-block rounded-md bg-slate-600 px-2 py-0.5 text-sm font-semibold text-white">
             处理后现场照
           </span>
           <img
@@ -151,8 +153,8 @@ export function BeforeAfterCompareCard({
         </button>
       </div>
       {aiVerifyNote && (
-        <p className="mt-2.5 flex items-start gap-1.5 text-sm leading-relaxed text-teal-900">
-          <Camera className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
+        <p className="mt-2.5 flex items-start gap-1.5 text-sm leading-relaxed text-slate-700">
+          <Camera className="mt-0.5 h-4 w-4 shrink-0 text-slate-600" />
           <span>
             照片核对结果：{aiVerifyNote}
             {!userVerified ? '（仅代表画面障碍物移除，请以实际使用者现场走通为准）' : ''}

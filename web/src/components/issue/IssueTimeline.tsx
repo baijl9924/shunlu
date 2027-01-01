@@ -7,7 +7,7 @@ const UPDATE_TEXT: Record<IssueUpdateType, string> = {
   processing: '更新了处理进展',
   passable: '顺手确认：现在可以走了',
   still_blocked: '顺手确认：目前仍挡道',
-  fixed: '提交整改后现场照（照片初审通过）',
+  fixed: '提交整改后现场照（照片核对通过）',
   fixed_claim: '提交了整改处理凭证（待二次确认）',
   recheck: '拍照复查：问题仍存在',
   reopened: '发现问题复发，已重新开启处理',
@@ -137,7 +137,7 @@ export default function IssueTimeline({
                 <span className="rounded-full bg-amber-50 px-2 py-0.5 text-sm font-medium text-amber-900">{u.channelUsed}</span>
               )}
               {u.ticketNo && (
-                <span className="rounded-full border border-slate-200 bg-surface px-2 py-0.5 text-sm font-medium tabular-nums text-slate-700">
+                <span className="rounded-full border border-slate-200 bg-field px-2 py-0.5 text-sm font-medium tabular-nums text-slate-700">
                   工单 {u.ticketNo}
                 </span>
               )}

@@ -14,6 +14,7 @@ import {
   findNearbyDuplicates,
   ISSUE_SELECT,
   latestReopenTs,
+  loadVerifiedProfilesMap,
   publicIssue,
   queryActionableIssues,
   queryPilotZoneOverview,
@@ -22,6 +23,8 @@ import { removeUploadQuietly, runTxWithPhotoCleanup } from '../lib/media.js';
 import { moderatePublicText } from '../lib/moderation.js';
 import { getUser, isAdmin } from '../lib/session.js';
 import { findDuplicatePhotoByDHash } from './drafts.js';
+
+const AI_IP_HOURLY_LIMIT = Number(process.env.AI_IP_HOURLY_LIMIT || 120);
 
 export const issueRoutes = new Hono();
 
@@ -123,6 +126,9 @@ issueRoutes.post('/api/issues', async (c) => {
     }
   } else if (!rateLimit(`issue:${user.id}`, 20, 3600_000)) {
     return c.json({ error: '提交过于频繁，请稍后再试' }, 429);
+  }
+  if (!rateLimit(`ai:ip:${clientIp(c)}`, AI_IP_HOURLY_LIMIT, 3600_000)) {
+    return c.json({ error: '当前网络请求过于频繁，请稍后再试' }, 429);
   }
   const body = await c.req.parseBody();
   const draftId = String(body.draftId || '').trim();
@@ -355,8 +361,9 @@ issueRoutes.get('/api/issues/:id', (c) => {
   const isHandler = !!user && !!row.handler_user_id && row.handler_user_id === user.id;
   // 未登录访客在首次提交时会自动创建游客会话（ensureSession），展示层按“潜在访客”评估是否可登记回执，避免空白 pending 点位误显示“已锁定”
   const canEditReportReceipt = canEditIssueReportReceipt(row, user || { id: '', is_guest: 1 }, adminActor);
+  const verifiedProfiles = loadVerifiedProfilesMap([row]).get(row.id) || [];
   return c.json({
-    ...publicIssue(row),
+    ...publicIssue(row, verifiedProfiles),
     updates,
     confirmed,
     reportedByMe,
@@ -474,6 +481,9 @@ issueRoutes.post('/api/issues/:id/confirm', (c) => {
   const user = getUser(c);
   if (!user) return c.json({ error: '请先登录' }, 401);
   if (user.is_guest && !rateLimit(`confirm:guest:${clientIp(c)}`, 30, 3600_000)) {
+    return c.json({ error: '操作太频繁，请稍后再试' }, 429);
+  }
+  if (!user.is_guest && !rateLimit(`confirm:user:${user.id}`, 60, 3600_000)) {
     return c.json({ error: '操作太频繁，请稍后再试' }, 429);
   }
   const row = db.prepare('SELECT user_id FROM issues WHERE id = ? AND hidden = 0').get(c.req.param('id')) as

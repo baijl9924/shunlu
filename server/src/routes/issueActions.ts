@@ -2,10 +2,12 @@ import { Hono } from 'hono';
 import {
   formatDateInputCST,
   isStructuralHazard,
+  isWalkthroughCurrentlyValid,
   normalizeVerifierProfile,
   ONSITE_VERIFY_RADIUS_M,
   parseDateEndOfDayCST,
   REPORT_CHANNELS,
+  walkthroughValidMs,
 } from '../../../shared/passability.js';
 import { moderateReceiptImage } from '../ai.js';
 import { db, type IssueRow } from '../db.js';
@@ -53,6 +55,8 @@ function parseExpectedFixAt(raw: unknown, nowMs: number): number | null {
   return parseDateEndOfDayCST(raw, nowMs);
 }
 
+const AI_IP_HOURLY_LIMIT = Number(process.env.AI_IP_HOURLY_LIMIT || 120);
+
 export const issueActionRoutes = new Hono();
 
 const HANDLER_LOCK_MS = 72 * 3600_000;
@@ -94,6 +98,9 @@ issueActionRoutes.post('/api/issues/:id/updates', async (c) => {
     }
   } else if (!rateLimit(`recheck:user:${user.id}`, 30, 3600_000)) {
     return c.json({ error: '提交复查过于频繁，请稍后再试' }, 429);
+  }
+  if ((type === 'fixed' || type === 'recheck' || !!body.photo) && !rateLimit(`ai:ip:${clientIp(c)}`, AI_IP_HOURLY_LIMIT, 3600_000)) {
+    return c.json({ error: '当前网络图片审核请求过多，请稍后再试' }, 429);
   }
 
   const reopenTs = latestReopenTs(issue.id);
@@ -653,6 +660,9 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
       return c.json({ error: '操作过于频繁，请稍后再试' }, 429);
     }
   }
+  if (rawPhoto && !rateLimit(`ai:ip:${clientIp(c)}`, AI_IP_HOURLY_LIMIT, 3600_000)) {
+    return c.json({ error: '当前网络图片审核请求过多，请稍后再试' }, 429);
+  }
 
   if ((action === 'claim' || action === 'progress' || action === 'resolve') && !isVerifiedOfficial && isOfficialHandlerRole(roleLabelRaw)) {
     return c.json(
@@ -1090,13 +1100,13 @@ issueActionRoutes.post('/api/issues/:id/verify-walkthrough', async (c) => {
       .prepare("SELECT 1 FROM updates WHERE issue_id = ? AND user_id = ? AND type IN ('fixed','fixed_claim') AND created_at > ?")
       .get(row.id, user.id, cycleTs);
   };
-  const hasSameProfileVerifiedInCycle = (row: IssueRow, profileVal: string | null) => {
+  const hasSameProfileVerifiedInCycle = (row: IssueRow, profileVal: string | null, atTs = now()) => {
     if (!row.user_verified_at || !profileVal) return false;
-    if (row.user_verified_profile === profileVal) return true;
-    const cycleTs = latestResolutionCycleTs(row.id);
+    const validCutoff = Math.max(latestResolutionCycleTs(row.id), atTs - walkthroughValidMs(row.category));
+    if (row.user_verified_profile === profileVal && row.user_verified_at > validCutoff) return true;
     return !!db
       .prepare("SELECT 1 FROM updates WHERE issue_id = ? AND type = 'user_verified' AND verifier_profile = ? AND created_at > ?")
-      .get(row.id, profileVal, cycleTs);
+      .get(row.id, profileVal, validCutoff);
   };
   const normalizedProfile = normalizeVerifierProfile(profileRaw);
   const preProx = computeProximity(issue);
@@ -1179,7 +1189,7 @@ issueActionRoutes.post('/api/issues/:id/verify-walkthrough', async (c) => {
       isOwner: fresh.user_id === user.id,
       isSelfResolver: isSelfResolverFor(fresh),
       alreadyVerified: !!fresh.user_verified_at,
-      alreadyVerifiedSameProfile: hasSameProfileVerifiedInCycle(fresh, normalizedProfile),
+      alreadyVerifiedSameProfile: hasSameProfileVerifiedInCycle(fresh, normalizedProfile, ts),
       isAiVerifiedFixed: !!fresh.ai_verified_fixed,
       isAdminResolved: fresh.handler_user_id === 'system_admin',
       isNearby: !!nearby,
@@ -1196,8 +1206,17 @@ issueActionRoutes.post('/api/issues/:id/verify-walkthrough', async (c) => {
     ).run(uid(), fresh.id, user.id, decision.storedType, decision.note, savedPhoto, nearby, distRounded, decision.profile, checksJson, ts);
 
     if (decision.applyVerifiedStamp) {
-      // 防止远程补充验收把原有的「现场定位核验」高信用主印章降级；但若此前有复发挡道，同步把 pass_status 刷新为可通行消除状态矛盾
-      const keepExistingOnsiteStamp = !!fresh.user_verified_at && !!fresh.user_verified_nearby && !nearby;
+      // 防止远程补充验收把仍在有效期内的「现场定位核验」高信用主印章降级；若已过期或此前有复发挡道，则刷新主印章/通行状态
+      const existingValid = isWalkthroughCurrentlyValid(
+        {
+          status: fresh.status,
+          category: fresh.category,
+          userVerifiedAt: fresh.user_verified_at,
+          userVerifiedProfile: fresh.user_verified_profile,
+        },
+        ts,
+      );
+      const keepExistingOnsiteStamp = existingValid && !!fresh.user_verified_nearby && !nearby;
       if (keepExistingOnsiteStamp) {
         if (fresh.pass_status === 'blocked') {
           db.prepare(

@@ -11,7 +11,7 @@ import {
   uid,
   validNickname,
 } from '../lib/http.js';
-import { computeBadges, ISSUE_SELECT, levelOf, publicIssue } from '../lib/issues.js';
+import { computeBadges, ISSUE_SELECT, levelOf, loadVerifiedProfilesMap, publicIssue } from '../lib/issues.js';
 import { removeUploadQuietly } from '../lib/media.js';
 import { moderatePublicText } from '../lib/moderation.js';
 import { createSession, getUser } from '../lib/session.js';
@@ -107,6 +107,8 @@ authRoutes.post('/api/auth/guest', (c) => {
       token: c.req.header('x-user-token') || '',
       nickname: existing.nickname,
       role: existing.role,
+      verifiedRole: existing.verified_role || '',
+      verifiedOrg: existing.verified_org || '',
       hasPassword: !!existing.password_hash,
       isGuest: !!existing.is_guest,
     });
@@ -243,6 +245,7 @@ authRoutes.get('/api/me', (c) => {
       ).n
     : 0;
 
+  const vpMap = loadVerifiedProfilesMap([...mine, ...handledIssues]);
   return c.json({
     id: user.id,
     seq,
@@ -256,8 +259,8 @@ authRoutes.get('/api/me', (c) => {
     stats,
     level: levelOf(stats.points),
     badges: computeBadges(stats),
-    issues: mine.map(publicIssue),
-    handledIssues: handledIssues.map(publicIssue),
+    issues: mine.map((r) => publicIssue(r, vpMap.get(r.id))),
+    handledIssues: handledIssues.map((r) => publicIssue(r, vpMap.get(r.id))),
   });
 });
 
@@ -333,12 +336,11 @@ authRoutes.post('/api/me/delete', async (c) => {
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
     db.prepare('DELETE FROM drafts WHERE user_id = ?').run(user.id);
     if (mode === 'delete_all') {
-      db.prepare('UPDATE issues SET hidden = 1, deleted_at = ?, updated_at = ? WHERE user_id = ? AND hidden = 0').run(
-        ts,
-        ts,
-        user.id,
-      );
+      db.prepare(
+        "UPDATE issues SET hidden = 1, review_status = 'deleted', deleted_at = ?, updated_at = ? WHERE user_id = ? AND deleted_at IS NULL",
+      ).run(ts, ts, user.id);
     }
+    db.prepare("UPDATE content_flags SET user_id = 'deleted_user' WHERE user_id = ?").run(user.id);
     db.prepare("UPDATE issues SET user_id = 'deleted_user' WHERE user_id = ?").run(user.id);
     db.prepare("UPDATE issues SET handler_user_id = 'deleted_user', handler_name = '已注销用户' WHERE handler_user_id = ?").run(user.id);
     db.prepare("UPDATE issues SET pass_user_id = 'deleted_user', pass_by = '已注销用户' WHERE pass_user_id = ?").run(user.id);

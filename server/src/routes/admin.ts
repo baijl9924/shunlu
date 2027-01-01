@@ -345,7 +345,9 @@ adminRoutes.get('/api/admin/issues', (c) => {
 adminRoutes.patch('/api/admin/issues/:id', async (c) => {
   if (!isAdmin(c)) return c.json({ error: '无权限' }, 401);
   const issueId = c.req.param('id');
-  const exists = db.prepare('SELECT id FROM issues WHERE id = ?').get(issueId);
+  const exists = db.prepare('SELECT id, deleted_at FROM issues WHERE id = ?').get(issueId) as
+    | { id: string; deleted_at: number | null }
+    | undefined;
   if (!exists) return c.json({ error: '问题点不存在' }, 404);
   const body = await c.req.json().catch(() => ({}));
   const ts = now();
@@ -353,6 +355,9 @@ adminRoutes.patch('/api/admin/issues/:id', async (c) => {
     if (body.hidden) {
       db.prepare('UPDATE issues SET hidden = 1, updated_at = ? WHERE id = ?').run(ts, issueId);
     } else {
+      if (exists.deleted_at) {
+        return c.json({ error: '用户已主动删除该记录，不可重新公开' }, 400);
+      }
       db.prepare("UPDATE issues SET hidden = 0, review_status = 'approved', deleted_at = NULL, updated_at = ? WHERE id = ?").run(ts, issueId);
     }
     db.prepare('DELETE FROM report_cache').run();

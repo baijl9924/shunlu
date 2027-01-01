@@ -1,7 +1,7 @@
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, HelpCircle, Route, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { assetUrl, formatFreshnessLine, isAiOnlyStructuralUnverified, isPassFresh, isStaleDynamicIssue, isTrustedPassableForSafety, PASSABILITY_ROUTE_MS } from '../../lib/api';
+import { assetUrl, formatFreshnessLine, isAiOnlyStructuralUnverified, isPassFresh, isStaleDynamicIssue, isTrustedPassableForSafety, isWalkthroughCurrentlyValid, PASSABILITY_ROUTE_MS } from '../../lib/api';
 import {
   formatMetersZh,
   MOBILITY_PROFILES,
@@ -74,7 +74,7 @@ export default function RouteCheckSheet({
       className={
         inline
           ? 'overflow-hidden rounded-2xl bg-white'
-          : 'sheet-up absolute inset-x-3.5 bottom-8 z-20 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl'
+          : 'sheet-up absolute inset-x-3.5 bottom-8 z-20 lg:right-auto lg:w-[400px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl'
       }
       aria-label="沿途无障碍路况总结"
     >
@@ -123,8 +123,12 @@ export default function RouteCheckSheet({
       </div>
 
       {/* 出行需求切换 + 语音播报（44px 舒适触控） */}
-      <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2" role="radiogroup" aria-label="按出行需求区分提醒">
-        <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+      <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2">
+        <div
+          className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto"
+          role="radiogroup"
+          aria-label="按出行需求区分提醒"
+        >
           {MOBILITY_PROFILES.map((item) => (
             <button
               key={item.id}
@@ -221,12 +225,12 @@ export default function RouteCheckSheet({
                                 再次受阻
                               </span>
                             ) : aiOnlyStructural ? (
-                              <span className="rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-sm font-semibold text-teal-900">
+                              <span className="rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-sm font-semibold text-slate-700">
                                 修好待走通
                               </span>
                             ) : obs.status === 'fixed' ? (
-                              <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-sm font-semibold text-rose-800">
-                                再次受阻
+                              <span className="rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-sm font-semibold text-slate-700">
+                                部分人群已走通
                               </span>
                             ) : trustedPass ? (
                               <PassabilityPill
@@ -245,7 +249,7 @@ export default function RouteCheckSheet({
                                 重点提醒
                               </span>
                             ) : (
-                              <StatusBadge status={obs.status} verified={!!obs.userVerifiedAt} />
+                              <StatusBadge status={obs.status} verified={isWalkthroughCurrentlyValid(obs)} />
                             )}
                           </div>
                           <p className="mt-1 line-clamp-1 text-base font-semibold text-ink">{obs.title}</p>

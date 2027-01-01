@@ -5,10 +5,15 @@ import path from 'node:path';
 import { HANDLE_OVERDUE_FIX_MS, REPORT_OVERDUE_ACCEPT_MS } from '../../../shared/passability.js';
 import { AI_MOCK, CATEGORIES, summarizeCityWithMeta } from '../ai.js';
 import { db, HANDLED_UPDATE_TYPES_SQL, type IssueRow } from '../db.js';
+import { TtlLruCache } from '../lib/cache.js';
 import { clientIp, now, rateLimit } from '../lib/http.js';
-import { ISSUE_SELECT, publicIssue } from '../lib/issues.js';
+import { ISSUE_SELECT, loadVerifiedProfilesMap, publicIssue } from '../lib/issues.js';
 
 export const reportRoutes = new Hono();
+
+const statsCache = new TtlLruCache<string, unknown>(4, 10_000);
+const leaderboardCache = new TtlLruCache<string, unknown>(64, 10_000);
+const useHotCache = () => process.env.SHUNLU_TEST_IN_MEMORY !== '1';
 
 const VERSION_FILE = path.resolve(import.meta.dirname, '../../../version.json');
 let cachedVersion: { mtimeMs: number; data: Record<string, unknown> } | null = null;
@@ -37,6 +42,10 @@ reportRoutes.get('/api/config', (c) => {
 });
 
 reportRoutes.get('/api/stats', (c) => {
+  if (useHotCache()) {
+    const cached = statsCache.get('global');
+    if (cached) return c.json(cached);
+  }
   const s = db
     .prepare(
       `SELECT
@@ -50,12 +59,17 @@ reportRoutes.get('/api/stats', (c) => {
         (SELECT COUNT(*) FROM users WHERE is_guest = 0 AND id NOT IN ('system_admin', 'deleted_user')) AS users`,
     )
     .get();
+  if (useHotCache()) statsCache.set('global', s);
   return c.json(s);
 });
 
 /** 排行榜：使用预聚合 CTE 与 POINTS_SQL 保持严格一致（安全通行确认与走通确认不计分，访客确认不加分，上报每日上限 5 条） */
 reportRoutes.get('/api/leaderboard', (c) => {
   const city = c.req.query('city') || '';
+  if (useHotCache()) {
+    const cached = leaderboardCache.get(city);
+    if (cached) return c.json(cached);
+  }
   const users = db
     .prepare(
       `WITH
@@ -134,7 +148,9 @@ reportRoutes.get('/api/leaderboard', (c) => {
     )
     .all();
 
-  return c.json({ users, cities });
+  const result = { users, cities };
+  if (useHotCache()) leaderboardCache.set(city, result);
+  return c.json(result);
 });
 
 // 同一份统计的并发请求共用生成任务。数据变化后即使旧请求较晚完成，也只会写入旧键；短暂失败冷却 60 秒防止上游抖动时雪崩重试。
@@ -195,9 +211,9 @@ reportRoutes.get('/api/report', async (c) => {
      GROUP BY district ORDER BY n DESC, district`,
   ).all(city) : [];
   const wi = where.map((x) => `i.${x}`).join(' AND ');
-  const top = (
-    db.prepare(`${ISSUE_SELECT} WHERE ${wi} ORDER BY confirm_count DESC, i.severity DESC, i.id LIMIT 5`).all(...params) as IssueRow[]
-  ).map(publicIssue);
+  const topRows = db.prepare(`${ISSUE_SELECT} WHERE ${wi} ORDER BY confirm_count DESC, i.severity DESC, i.id LIMIT 5`).all(...params) as IssueRow[];
+  const topVpMap = loadVerifiedProfilesMap(topRows);
+  const top = topRows.map((r) => publicIssue(r, topVpMap.get(r.id)));
   const scope = city ? city + district : district ? `全国同名区县（${district}）` : '全国';
 
   const tsNow = now();
@@ -222,7 +238,7 @@ reportRoutes.get('/api/report', async (c) => {
   let summary = '';
   if (total.n > 0) {
     summary = await reportSummary(city, district, scope, {
-      total, byCategory, byDistrict,
+      total, closedLoop, byCategory, byDistrict,
       top: top.map(t => ({ title: t.title, address: t.address, confirm: t.confirmCount, severity: t.severity })),
     });
   }

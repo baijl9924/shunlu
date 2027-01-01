@@ -28,6 +28,8 @@
   --color-ink: #111318;
   --color-muted: #526071;
   --color-surface: #eceef1;
+  /* 白卡里的浅底块用 field；输入框一律白底描边，避免灰成「不可填」 */
+  --color-field: #f4f6f8;
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", sans-serif;
   --text-xs: 0.875rem;
   --text-sm: 0.875rem;

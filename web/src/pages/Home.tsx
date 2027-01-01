@@ -11,6 +11,7 @@ import { DEFAULT_CENTER } from '../lib/geo';
 import { recomputeRouteForProfile, type MobilityProfile, type RouteCheckResult, type RoutePoint } from '../lib/route';
 import { useApp } from '../lib/store';
 import { useIssueFeed } from '../lib/useIssueFeed';
+import { useMediaQuery } from '../lib/useMediaQuery';
 import { useQuickPassability } from '../lib/useQuickPassability';
 
 type RouteSession = {
@@ -92,7 +93,9 @@ export default function Home() {
   });
 
   const hasMap = !!config?.tmapKey;
-  const effectiveView = hasMap ? view : 'list';
+  // 电脑端同时显示列表和地图；手机端仍是二选一
+  const split = useMediaQuery('(min-width: 1024px)') && hasMap;
+  const effectiveView = hasMap ? (split ? 'map' : view) : 'list';
   const origin = effectiveView === 'map'
     ? center
     : sortBy === 'nearest' ? userGeo : null;
@@ -252,13 +255,25 @@ export default function Home() {
             : it,
         ),
       );
-      // 同步更新沿途排查路线：仅当该点位确实在当前路线中且为合并多报组改可通行时才重新向服务端聚合，避免点非路线点位时闪关预览卡片
+      // 同步更新沿途排查路线：同时更新 obstacles 与 corridorCandidates，确保切换轮椅/视障模式不丢失最新现场确认
       const curRoute = routeSessionRef.current;
       if (curRoute) {
-        const hit = curRoute.raw.obstacles.find((o) => o.id === issueId);
+        const pool = curRoute.raw.corridorCandidates ?? curRoute.raw.obstacles;
+        const hit = pool.find((o) => o.id === issueId);
         if (hit && r.passStatus === 'passable' && hit.reportCount > 1) {
           checkRoute(curRoute.origin, curRoute.destination, profileRef.current);
         } else if (hit) {
+          const patchObs = (obs: (typeof pool)[number]) =>
+            obs.id === issueId
+              ? {
+                  ...obs,
+                  passStatus: r.passStatus,
+                  passAt: r.passAt,
+                  passBy: r.passBy,
+                  passNearby: r.passNearby,
+                  passIsGuest: r.passIsGuest,
+                }
+              : obs;
           setRouteSession((prev) =>
             prev
               ? {
@@ -266,18 +281,8 @@ export default function Home() {
                   savedAt: Date.now(),
                   raw: {
                     ...prev.raw,
-                    obstacles: prev.raw.obstacles.map((obs) =>
-                      obs.id === issueId
-                        ? {
-                            ...obs,
-                            passStatus: r.passStatus,
-                            passAt: r.passAt,
-                            passBy: r.passBy,
-                            passNearby: r.passNearby,
-                            passIsGuest: r.passIsGuest,
-                          }
-                        : obs,
-                    ),
+                    obstacles: prev.raw.obstacles.map(patchObs),
+                    corridorCandidates: prev.raw.corridorCandidates?.map(patchObs),
                   },
                 }
               : null,
@@ -458,11 +463,60 @@ export default function Home() {
   const cityTag = focusLabel || userGeo?.city || '';
   const categories = config?.categories || [];
 
+  const listView = (
+    <IssueListView
+      city={userGeo?.city}
+      stats={stats}
+      hasMap={hasMap}
+      split={split}
+      view={view}
+      query={query}
+      kw={kw}
+      category={category}
+      categories={categories}
+      sortBy={sortBy}
+      shown={issues}
+      total={total}
+      loading={loading}
+      error={error}
+      hasMore={hasMore}
+      onLoadMore={loadMore}
+      routeSession={
+        !split && routeSession && activeRouteReport
+          ? { id: routeSession.id, origin: routeSession.origin, destination: routeSession.destination, report: activeRouteReport }
+          : null
+      }
+      profile={profile}
+      onViewChange={setView}
+      onQueryChange={setQuery}
+      onCategoryChange={setCategory}
+      onSortLatest={() => setSortBy('latest')}
+      onSortNearest={async () => {
+        if (userGeo) {
+          setSortBy('nearest');
+          return;
+        }
+        const g = await refreshGeo(false);
+        if (g) {
+          setCenter({ lat: g.lat, lng: g.lng });
+          setZoom(15);
+          setFocusLabel('');
+          setSortBy('nearest');
+        }
+      }}
+      onOpenRoutePlanner={() => setSearchMode('route')}
+      onProfileChange={setProfile}
+      onClearRoute={clearRoute}
+      needConfirmCount={actionable?.counts.needConfirm ?? 0}
+      processingCount={actionable?.counts.processing ?? stats?.processing ?? 0}
+    />
+  );
+
   if (effectiveView === 'map' && config) {
-    return (
+    const mapPane = (
       <div className="relative h-full w-full overflow-hidden">
         {/* 顶栏搜索与查顺路在 DOM 上先于地图画布，读屏用户打开首页即可直达「查顺路」与筛选 */}
-        {!searchMode && (
+        {!searchMode && !split && (
           <div className="safe-top pointer-events-none absolute inset-x-0 top-0 z-20 px-3.5 [--st-pad:0.5rem]">
             <MapTopBar
               cityTag={cityTag}
@@ -497,7 +551,7 @@ export default function Home() {
           cameraSeq={cameraSeq}
           issues={issues}
           onViewportChange={setCenter}
-          onFallbackToList={() => setView('list')}
+          onFallbackToList={split ? undefined : () => setView('list')}
           route={mapRouteOverlay}
           me={me}
           onSelect={handleSelectIssue}
@@ -601,10 +655,17 @@ export default function Home() {
         )}
       </div>
     );
+    if (!split) return mapPane;
+    return (
+      <div className="flex h-full">
+        <aside className="h-full w-[420px] shrink-0 overflow-y-auto border-r border-slate-200" aria-label="附近路障列表">{listView}</aside>
+        <div className="relative min-w-0 flex-1">{mapPane}</div>
+      </div>
+    );
   }
 
   return (
-    <div className="relative min-h-full">
+    <div className="relative min-h-full lg:mx-auto lg:max-w-5xl">
       {searchMode && (
         <div className="fixed inset-0 z-40 overflow-y-auto bg-slate-950/35 p-3.5 pt-12 backdrop-blur-[1px]" onClick={closeSearch}>
           <div className="mx-auto max-w-md" onClick={(e) => e.stopPropagation()}>
@@ -635,51 +696,7 @@ export default function Home() {
           </div>
         </div>
       )}
-      <IssueListView
-        city={userGeo?.city}
-        stats={stats}
-        hasMap={hasMap}
-        view={view}
-        query={query}
-        kw={kw}
-        category={category}
-        categories={categories}
-        sortBy={sortBy}
-        shown={issues}
-        total={total}
-        loading={loading}
-        error={error}
-        hasMore={hasMore}
-        onLoadMore={loadMore}
-        routeSession={
-          routeSession && activeRouteReport
-            ? { id: routeSession.id, origin: routeSession.origin, destination: routeSession.destination, report: activeRouteReport }
-            : null
-        }
-        profile={profile}
-        onViewChange={setView}
-        onQueryChange={setQuery}
-        onCategoryChange={setCategory}
-        onSortLatest={() => setSortBy('latest')}
-        onSortNearest={async () => {
-          if (userGeo) {
-            setSortBy('nearest');
-            return;
-          }
-          const g = await refreshGeo(false);
-          if (g) {
-            setCenter({ lat: g.lat, lng: g.lng });
-            setZoom(15);
-            setFocusLabel('');
-            setSortBy('nearest');
-          }
-        }}
-        onOpenRoutePlanner={() => setSearchMode('route')}
-        onProfileChange={setProfile}
-        onClearRoute={clearRoute}
-        needConfirmCount={actionable?.counts.needConfirm ?? 0}
-        processingCount={actionable?.counts.processing ?? stats?.processing ?? 0}
-      />
+      {listView}
     </div>
   );
 }

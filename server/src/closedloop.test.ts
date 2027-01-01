@@ -6,8 +6,10 @@ import {
   DYNAMIC_STALE_MS,
   isAiOnlyStructuralUnverified,
   isStaleDynamicIssue,
+  isWalkthroughCurrentlyValid,
   parseDateEndOfDayCST,
   VERIFIER_PROFILES,
+  type VerifiedProfileRecord,
 } from '../../shared/passability.js';
 import { classifyObstacleForProfile, recomputeRouteForProfile, type RouteCandidateIssue } from '../../shared/route.js';
 
@@ -1397,5 +1399,126 @@ describe('Pillar 5: Audit 7.5 safety, legal, anti-duplicate, moderation & compli
       await adminRoutes.request('/api/admin/flags', { headers: { 'x-admin-token': adminToken } })
     ).json()) as { issueId: string; reason: string }[];
     assert.equal(adminFlags.some((f) => f.issueId === 'iss_orig_photo'), true);
+  });
+
+  it('allows same-profile renewal after walkthrough TTL expires, hydrates verifiedProfiles, and prevents false recurrence copy', async () => {
+    const nowTs = Date.now();
+    const expiredAt = nowTs - 9 * 86400_000;
+    seedIssue('iss_elev_renew', {
+      status: 'fixed',
+      category: '无障碍电梯故障',
+      lat: 43.8228,
+      lng: 125.2769,
+      userId: 'u_handler',
+      handlerUid: 'u_handler',
+    });
+    db.prepare(
+      `UPDATE issues SET user_verified_at = ?, user_verified_user_id = 'u_formal', user_verified_by = '实测志愿者小陈',
+        user_verified_profile = 'wheelchair', user_verified_nearby = 1 WHERE id = 'iss_elev_renew'`,
+    ).run(expiredAt);
+    db.prepare(
+      `INSERT INTO updates (id, issue_id, user_id, type, note, nearby, verifier_profile, verify_checks, created_at)
+       VALUES ('up_elev_old', 'iss_elev_renew', 'u_formal', 'user_verified', '上次电梯正常', 1, 'wheelchair', '[]', ?)`,
+    ).run(expiredAt);
+
+    // 1) 超出 7 天有效期的电梯不再视为有效走通
+    assert.equal(
+      isWalkthroughCurrentlyValid(
+        { status: 'fixed', category: '无障碍电梯故障', userVerifiedAt: expiredAt, userVerifiedProfile: 'wheelchair' },
+        nowTs,
+      ),
+      false,
+    );
+
+    // 2) 同人群（wheelchair）可在过期后重新提交实地走通续期，不被 400 死锁拦截
+    const renewRes = await issueActionRoutes.request('/api/issues/iss_elev_renew/verify-walkthrough', {
+      method: 'POST',
+      headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        profile: 'wheelchair',
+        passed: true,
+        checks: WHEELCHAIR_ALL_CHECKS,
+        note: '今天重新乘梯实测运行平稳',
+        lat: 43.82285,
+        lng: 125.27695,
+      }),
+    });
+    assert.equal(renewRes.status, 200);
+
+    // 3) 详情与列表接口均下发 verifiedProfiles，且 classifyObstacleForProfile 不会误报“此前已修好，近期又有人反馈还挡着”
+    const detail = (await (await issueRoutes.request('/api/issues/iss_elev_renew')).json()) as {
+      status: string;
+      category: string;
+      userVerifiedAt: number | null;
+      verifiedProfiles: VerifiedProfileRecord[];
+    };
+    assert.equal(detail.verifiedProfiles.some((p) => p.profile === 'wheelchair'), true);
+    assert.equal(isWalkthroughCurrentlyValid(detail), true);
+
+    const wcClass = classifyObstacleForProfile(
+      {
+        category: '无障碍电梯故障',
+        severity: 3,
+        status: 'fixed',
+        userVerifiedAt: nowTs - 1000,
+        userVerifiedProfile: 'wheelchair',
+      },
+      'wheelchair',
+      nowTs,
+    );
+    assert.equal(wcClass.focusReason, '已修好并经现场确认可通行');
+    assert.equal(wcClass.focusReason.includes('还挡着'), false);
+
+    // 4) 缺失【电话】占位符时 sanitizeAndAttachLegalClause 同样回退到安全模板
+    const missingPhone = sanitizeAndAttachLegalClause(
+      '您好，我是市民【姓名】。今天在修正路发现盲道被共享单车占用，请尽快清理。',
+      {
+        category: '盲道被占用',
+        title: '盲道被占',
+        description: '共享单车占压',
+        address: '修正路',
+        department: '城管',
+        channel: '12345',
+        severity: 2,
+        time: new Date('2027-01-01T10:00:00+08:00'),
+      },
+    );
+    assert.equal(missingPhone.includes('【电话】'), true);
+    assert.match(missingPhone, /第二十八条/);
+  });
+
+  it('delete_all covers pending_review hidden issues and admin cannot restore user-deleted records', async () => {
+    db.prepare(
+      "INSERT OR IGNORE INTO users (id, token, nickname, password_hash, role, is_guest, created_at) VALUES ('u_del_test', 'tok-del', '待注销用户', '', 'user', 1, 1000)",
+    ).run();
+    const delToken = createSession('u_del_test');
+    seedIssue('iss_del_pending', { userId: 'u_del_test', status: 'pending' });
+    db.prepare("UPDATE issues SET hidden = 1, review_status = 'pending_review' WHERE id = 'iss_del_pending'").run();
+    db.prepare("INSERT INTO content_flags (id, issue_id, user_id, reason, status, created_at) VALUES ('flg_del_1', 'iss_del_pending', 'u_del_test', '测试举报', 'open', 1000)").run();
+
+    const delRes = await authRoutes.request('/api/me/delete', {
+      method: 'POST',
+      headers: { 'x-user-token': delToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ mode: 'delete_all' }),
+    });
+    assert.equal(delRes.status, 200);
+
+    const rowAfter = db
+      .prepare("SELECT hidden, deleted_at, review_status FROM issues WHERE id = 'iss_del_pending'")
+      .get() as { hidden: number; deleted_at: number | null; review_status: string };
+    assert.equal(rowAfter.hidden, 1);
+    assert.ok(rowAfter.deleted_at, 'pending_review hidden issue must receive deleted_at on delete_all');
+    assert.equal(rowAfter.review_status, 'deleted');
+
+    const flagAfter = db.prepare("SELECT user_id FROM content_flags WHERE id = 'flg_del_1'").get() as { user_id: string };
+    assert.equal(flagAfter.user_id, 'deleted_user');
+
+    // 管理员不得把用户主动删除的记录重新公开
+    const restoreRes = await adminRoutes.request('/api/admin/issues/iss_del_pending', {
+      method: 'PATCH',
+      headers: { 'x-admin-token': adminToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ hidden: false }),
+    });
+    assert.equal(restoreRes.status, 400);
   });
 });

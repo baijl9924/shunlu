@@ -183,8 +183,7 @@ export function classifyObstacleForProfile(
           : '已标为修好，但还没人走过，请留意坡度与宽度',
       };
     }
-    const focus = profile === 'all' ? issue.severity >= 3 : cfg.focusCategories.has(issue.category);
-    return { priority: focus ? 'critical' : 'normal', focusReason: '此前已修好，近期又有人反馈还挡着' };
+    return { priority: 'normal', focusReason: '已修好并经现场确认可通行' };
   }
   if (profile === 'all') {
     return issue.severity >= 3

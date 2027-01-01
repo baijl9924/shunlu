@@ -167,6 +167,30 @@ export function getValidVerifiedProfiles(
   return [...latestByProfile.entries()].map(([profile, at]) => ({ profile, at }));
 }
 
+/** 判断某问题点是否拥有仍在有效期内的实测走通记录（避免过期电梯/设施仍被标为绿色可通行） */
+export function isWalkthroughCurrentlyValid(
+  issue: {
+    status?: string;
+    category?: string;
+    userVerifiedAt?: number | null;
+    userVerifiedProfile?: string;
+    verifiedProfiles?: VerifiedProfileRecord[];
+  },
+  nowMs = Date.now(),
+): boolean {
+  if (issue.status !== undefined && issue.status !== 'fixed') return false;
+  if (getValidVerifiedProfiles(issue, nowMs).length > 0) return true;
+  if (
+    issue.userVerifiedAt &&
+    !issue.userVerifiedProfile &&
+    (!issue.verifiedProfiles || issue.verifiedProfiles.length === 0)
+  ) {
+    const age = nowMs - issue.userVerifiedAt;
+    return age >= -60_000 && age <= walkthroughValidMs(issue.category);
+  }
+  return false;
+}
+
 /** 提取某问题点曾实测通过过但已超出有效期的最新记录，便于提示“实测已过期请留意” */
 export function hasExpiredWalkthrough(
   issue: {
