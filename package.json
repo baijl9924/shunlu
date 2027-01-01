@@ -1,7 +1,7 @@
 {
   "name": "shunlu",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.5.1",
   "description": "顺路：随手拍城市无障碍问题，AI 识别、打码、上地图，并生成 12345 反映文本",
   "workspaces": [
     "server",

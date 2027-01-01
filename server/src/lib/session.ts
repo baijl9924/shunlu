@@ -10,7 +10,7 @@ export const ADMIN_PASSWORD_VALID = !!ADMIN_PASSWORD && ADMIN_PASSWORD !== 'chan
 
 const findSessionUserStmt = db.prepare(
   `SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
-   WHERE s.token = ? AND s.expires_at > ? AND u.id <> 'system_admin'`,
+   WHERE s.token = ? AND s.expires_at > ? AND u.id NOT IN ('system_admin', 'deleted_user')`,
 );
 const findAdminSessionStmt = db.prepare('SELECT 1 FROM admin_sessions WHERE token = ? AND expires_at > ?');
 const insertSessionStmt = db.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)');

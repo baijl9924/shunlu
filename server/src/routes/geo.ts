@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { planWalkingRoute, reverseGeocode, searchPlaces } from '../geo.js';
+import { planWalkingRoute, reverseGeocode, searchPlacesWithMeta } from '../geo.js';
 import { clientIp, isValidLatLng, parseCoordinate, rateLimit } from '../lib/http.js';
 import { queryRouteCandidates } from '../lib/issues.js';
 import { analyzeRouteAccessibility, distanceMeters, normalizeMobilityProfile } from '../lib/spatial.js';
@@ -18,8 +18,13 @@ geoRoutes.get('/api/place-search', async (c) => {
   if (!rateLimit(`place:${clientIp(c)}`, 60, 600_000)) return c.json({ error: '搜索过于频繁，请稍后再试' }, 429);
   const q = String(c.req.query('q') || '').trim().slice(0, 40);
   const region = String(c.req.query('region') || '').trim().slice(0, 20);
-  if (!q) return c.json({ items: [] });
-  return c.json({ items: await searchPlaces(q, region || undefined) });
+  if (!q) return c.json({ items: [], unavailable: false });
+  const { items, unavailable } = await searchPlacesWithMeta(q, region || undefined);
+  return c.json({
+    items,
+    unavailable,
+    ...(unavailable ? { message: '搜索暂时不可用，可以在地图上直接选点' } : {}),
+  });
 });
 
 /** 出门前查「这一路顺不顺」：规划步行路线并筛选沿途所有未整改无障碍路障，按出行需求分层提醒与生成语音总结 */

@@ -29,15 +29,16 @@
 
 ---
 
-## 二、地图与地理编码服务声明
+## 二、地图、地理编码与步行路线服务声明
 
 1. **腾讯位置服务（Tencent Location Service）**
-   - 用途：前端无障碍地图渲染（JavaScript API GL）与服务端逆地址解析（WebService API）。
-   - 使用方式：通过开发者自申请的 `TMAP_KEY` / `TMAP_SK` 合规调用，界面保留腾讯地图版权署名，并遵守腾讯位置服务条款（https://lbs.qq.com/）。
+   - 用途：前端无障碍地图渲染（JavaScript API GL），以及服务端逆地址解析、地点联想搜索与步行路线规划（WebService API）。
+   - 使用方式：通过开发者自申请的 `TMAP_KEY` / `TMAP_SK` 合规调用，界面保留腾讯地图版权署名，并遵守腾讯位置服务条款（https://lbs.qq.com/）。前端未配置 `TMAP_KEY` 或设备不支持 WebGL 时降级为列表视图。
 
-2. **OpenStreetMap & Nominatim（逆地址解析降级备用）**
-   - 用途：当未配置腾讯位置服务 Key 或主服务不可达时，自动降级至 Nominatim 进行逆地址解析，服务端带自定义 `User-Agent` 并启用 1 小时内存缓存。
+2. **OpenStreetMap & Nominatim（仅用于服务端逆地址解析降级备用）**
+   - 用途：当未配置腾讯位置服务 Key 或主服务不可达时，服务端仅对逆地址解析按每秒不超过 1 次（1 req/s）串行限速降级至 `nominatim.openstreetmap.org`，带自定义 `User-Agent` 并启用内存缓存（不用于地点自动联想搜索）。
    - 数据版权与署名：地图与地理数据归属 **© OpenStreetMap contributors**，依据 **Open Database License（ODbL 1.0）** 使用（https://www.openstreetmap.org/copyright）。
+   - 步行路线规划：仅使用腾讯步行导航，不可用时直接降级为带明确警示的直线估算（不使用 OSRM 公共驾车演示服务器）。
 
 ---
 

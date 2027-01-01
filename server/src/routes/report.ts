@@ -3,9 +3,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { HANDLE_OVERDUE_FIX_MS, REPORT_OVERDUE_ACCEPT_MS } from '../../../shared/passability.js';
-import { AI_MOCK, CATEGORIES, summarizeCity } from '../ai.js';
+import { AI_MOCK, CATEGORIES, summarizeCityWithMeta } from '../ai.js';
 import { db, HANDLED_UPDATE_TYPES_SQL, type IssueRow } from '../db.js';
-import { now } from '../lib/http.js';
+import { clientIp, now, rateLimit } from '../lib/http.js';
 import { ISSUE_SELECT, publicIssue } from '../lib/issues.js';
 
 export const reportRoutes = new Hono();
@@ -43,41 +43,48 @@ reportRoutes.get('/api/stats', (c) => {
         (SELECT COUNT(*) FROM issues WHERE hidden = 0) AS issues,
         (SELECT COUNT(*) FROM issues WHERE hidden = 0 AND status = 'processing') AS processing,
         (SELECT COUNT(*) FROM issues WHERE hidden = 0 AND status = 'fixed') AS fixed,
-        (SELECT COUNT(*) FROM issues WHERE hidden = 0 AND user_verified_at IS NOT NULL) AS userVerified,
+        (SELECT COUNT(*) FROM issues WHERE hidden = 0 AND status = 'fixed' AND user_verified_at IS NOT NULL) AS userVerified,
         (SELECT COUNT(*) FROM confirmations c JOIN issues i ON i.id = c.issue_id WHERE i.hidden = 0) AS confirmations,
         (SELECT COUNT(*) FROM updates up JOIN issues i ON i.id = up.issue_id WHERE up.type IN ('passable','still_blocked') AND i.hidden = 0) AS passChecks,
         (SELECT COUNT(DISTINCT city) FROM issues WHERE hidden = 0 AND city <> '') AS cities,
-        (SELECT COUNT(*) FROM users WHERE is_guest = 0 AND id <> 'system_admin') AS users`,
+        (SELECT COUNT(*) FROM users WHERE is_guest = 0 AND id NOT IN ('system_admin', 'deleted_user')) AS users`,
     )
     .get();
   return c.json(s);
 });
 
-/** 排行榜：使用预聚合 CTE 与 POINTS_SQL 保持严格一致，城市榜同时纳入该城标记与参与处理的活跃体检官 */
+/** 排行榜：使用预聚合 CTE 与 POINTS_SQL 保持严格一致（安全通行确认与走通确认不计分，访客确认不加分，上报每日上限 5 条） */
 reportRoutes.get('/api/leaderboard', (c) => {
   const city = c.req.query('city') || '';
   const users = db
     .prepare(
       `WITH
+        issue_daily AS (
+          SELECT user_id, CAST((created_at + 28800000) / 86400000 AS INTEGER) AS d, COUNT(*) AS day_cnt
+          FROM issues
+          WHERE hidden = 0 AND COALESCE(review_status, 'approved') = 'approved'
+          GROUP BY user_id, d
+        ),
         issue_pts AS (
-          SELECT user_id, COUNT(*) AS all_cnt,
-                 SUM(CASE WHEN @city = '' OR city = @city THEN 1 ELSE 0 END) AS city_cnt
-          FROM issues WHERE hidden = 0 GROUP BY user_id
+          SELECT i.user_id,
+                 COALESCE((SELECT SUM(MIN(day_cnt, 5)) FROM issue_daily id WHERE id.user_id = i.user_id), 0) AS capped_cnt,
+                 SUM(CASE WHEN @city = '' OR i.city = @city THEN 1 ELSE 0 END) AS city_cnt
+          FROM issues i
+          WHERE i.hidden = 0 AND COALESCE(i.review_status, 'approved') = 'approved'
+          GROUP BY i.user_id
         ),
         confirm_pts AS (
           SELECT i.user_id, COUNT(*) AS cnt
-          FROM confirmations c JOIN issues i ON i.id = c.issue_id
-          WHERE i.hidden = 0 GROUP BY i.user_id
+          FROM confirmations c
+          JOIN issues i ON i.id = c.issue_id
+          JOIN users cu ON cu.id = c.user_id
+          WHERE i.hidden = 0 AND cu.is_guest = 0
+          GROUP BY i.user_id
         ),
         report_pts AS (
           SELECT up.user_id, COUNT(DISTINCT up.issue_id) AS cnt
           FROM updates up JOIN issues i ON i.id = up.issue_id
           WHERE up.type = 'reported' AND i.hidden = 0 GROUP BY up.user_id
-        ),
-        pass_pts AS (
-          SELECT up.user_id, COUNT(DISTINCT up.issue_id) AS cnt
-          FROM updates up JOIN issues i ON i.id = up.issue_id
-          WHERE up.type IN ('passable','still_blocked') AND i.user_id <> up.user_id AND i.hidden = 0 GROUP BY up.user_id
         ),
         handle_pts AS (
           SELECT up.user_id, COUNT(DISTINCT up.issue_id) AS cnt
@@ -89,11 +96,6 @@ reportRoutes.get('/api/leaderboard', (c) => {
           FROM updates up JOIN issues i ON i.id = up.issue_id
           WHERE up.type IN ('fixed','recheck','fixed_claim') AND i.hidden = 0 GROUP BY up.user_id
         ),
-        walkthrough_pts AS (
-          SELECT up.user_id, COUNT(DISTINCT up.issue_id) AS cnt
-          FROM updates up JOIN issues i ON i.id = up.issue_id
-          WHERE up.type = 'user_verified' AND i.hidden = 0 GROUP BY up.user_id
-        ),
         handled_city AS (
           SELECT up.user_id, COUNT(DISTINCT up.issue_id) AS cnt
           FROM updates up JOIN issues i ON i.id = up.issue_id
@@ -103,27 +105,23 @@ reportRoutes.get('/api/leaderboard', (c) => {
           GROUP BY up.user_id
         )
        SELECT u.id, u.nickname,
-              COALESCE(ip.all_cnt, 0) * 10
+              COALESCE(ip.capped_cnt, 0) * 10
                 + COALESCE(cp.cnt, 0) * 2
                 + COALESCE(rp.cnt, 0) * 5
-                + COALESCE(pp.cnt, 0) * 3
                 + COALESCE(hp.cnt, 0) * 10
-                + COALESCE(rc.cnt, 0) * 20
-                + COALESCE(wt.cnt, 0) * 25 AS points,
+                + COALESCE(rc.cnt, 0) * 20 AS points,
               COALESCE(ip.city_cnt, 0) AS issues,
               COALESCE(hc.cnt, 0) AS handled
        FROM users u
        LEFT JOIN issue_pts ip ON ip.user_id = u.id
        LEFT JOIN confirm_pts cp ON cp.user_id = u.id
        LEFT JOIN report_pts rp ON rp.user_id = u.id
-       LEFT JOIN pass_pts pp ON pp.user_id = u.id
        LEFT JOIN handle_pts hp ON hp.user_id = u.id
        LEFT JOIN recheck_pts rc ON rc.user_id = u.id
-       LEFT JOIN walkthrough_pts wt ON wt.user_id = u.id
        LEFT JOIN handled_city hc ON hc.user_id = u.id
-       WHERE u.is_guest = 0 AND u.id <> 'system_admin'
+       WHERE u.is_guest = 0 AND u.id NOT IN ('system_admin', 'deleted_user')
          AND (@city = '' OR COALESCE(ip.city_cnt, 0) > 0 OR COALESCE(hc.cnt, 0) > 0)
-         AND (COALESCE(ip.all_cnt, 0) * 10 + COALESCE(cp.cnt, 0) * 2 + COALESCE(rp.cnt, 0) * 5 + COALESCE(pp.cnt, 0) * 3 + COALESCE(hp.cnt, 0) * 10 + COALESCE(rc.cnt, 0) * 20 + COALESCE(wt.cnt, 0) * 25) > 0
+         AND (COALESCE(ip.capped_cnt, 0) * 10 + COALESCE(cp.cnt, 0) * 2 + COALESCE(rp.cnt, 0) * 5 + COALESCE(hp.cnt, 0) * 10 + COALESCE(rc.cnt, 0) * 20) > 0
        ORDER BY points DESC
        LIMIT 50`,
     )
@@ -139,8 +137,9 @@ reportRoutes.get('/api/leaderboard', (c) => {
   return c.json({ users, cities });
 });
 
-// 同一份统计的并发请求共用生成任务。数据变化后即使旧请求较晚完成，也只会写入旧键。
+// 同一份统计的并发请求共用生成任务。数据变化后即使旧请求较晚完成，也只会写入旧键；短暂失败冷却 60 秒防止上游抖动时雪崩重试。
 const pendingSummaries = new Map<string, Promise<string>>();
+const recentSummaryFallback = new Map<string, { summary: string; until: number }>();
 
 async function reportSummary(city: string, district: string, scope: string, stats: object) {
   const mode = AI_MOCK ? 'mock' : process.env.QWEN_TEXT_MODEL || 'qwen-plus';
@@ -148,17 +147,29 @@ async function reportSummary(city: string, district: string, scope: string, stat
   const cached = db.prepare('SELECT summary FROM report_cache WHERE key = ? AND created_at >= ?')
     .get(key, now() - 86400_000) as { summary: string } | undefined;
   if (cached) return cached.summary;
+  const fb = recentSummaryFallback.get(key);
+  if (fb && fb.until > now()) return fb.summary;
   const pending = pendingSummaries.get(key);
   if (pending) return pending;
-  const task = summarizeCity(scope, stats).then(summary => {
-    db.prepare('INSERT OR REPLACE INTO report_cache (key, summary, created_at) VALUES (?, ?, ?)').run(key, summary, now());
-    return summary;
-  }).finally(() => pendingSummaries.delete(key));
+  const task = summarizeCityWithMeta(scope, stats)
+    .then(({ summary, isFallback }) => {
+      if (!isFallback) {
+        recentSummaryFallback.delete(key);
+        db.prepare('INSERT OR REPLACE INTO report_cache (key, summary, created_at) VALUES (?, ?, ?)').run(key, summary, now());
+      } else {
+        recentSummaryFallback.set(key, { summary, until: now() + 60_000 });
+      }
+      return summary;
+    })
+    .finally(() => pendingSummaries.delete(key));
   pendingSummaries.set(key, task);
   return task;
 }
 
 reportRoutes.get('/api/report', async (c) => {
+  if (!rateLimit(`report:ip:${clientIp(c)}`, 60, 600_000)) {
+    return c.json({ error: '报告查询过于频繁，请稍后再试' }, 429);
+  }
   const city = c.req.query('city') || '';
   const district = c.req.query('district') || '';
   const where = ['hidden = 0'];
@@ -200,7 +211,7 @@ reportRoutes.get('/api/report', async (c) => {
            WHEN status = 'reported' AND reported_at IS NOT NULL AND reported_at <= ? THEN 1
            WHEN status = 'processing' AND (
              (expected_fix_at IS NOT NULL AND expected_fix_at < ?)
-             OR (handled_at IS NOT NULL AND handled_at <= ?)
+             OR (expected_fix_at IS NULL AND handled_at IS NOT NULL AND handled_at <= ?)
            ) THEN 1
            ELSE 0
          END), 0) AS overdue

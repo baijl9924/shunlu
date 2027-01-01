@@ -43,6 +43,9 @@ export default function Splash() {
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="顺路启动欢迎页"
       onClick={() => setPhase('gone')}
       className={`fixed inset-0 z-[1200] flex flex-col items-center justify-between overflow-hidden bg-surface px-6 py-16 transition-opacity duration-300 ease-out ${
         phase === 'fade' ? 'pointer-events-none opacity-0' : 'opacity-100'
@@ -61,9 +64,9 @@ export default function Splash() {
       <div className="relative flex flex-col items-center text-center">
         <img src="/logo.svg" alt="" width={84} height={84} className="splash-logo rounded-[22px] border border-slate-200/80 shadow-sm" />
 
-        <h1 className="splash-text font-splash-brush mt-5 text-[44px] font-normal leading-none tracking-[0.18em] text-ink" style={{ animationDelay: '120ms' }}>
+        <p className="splash-text font-splash-brush mt-5 text-[44px] font-normal leading-none tracking-[0.18em] text-ink" style={{ animationDelay: '120ms' }}>
           顺路
-        </h1>
+        </p>
         <p className="splash-text font-splash-tagline mt-3 text-[16px] tracking-[0.16em] text-slate-600" style={{ animationDelay: '200ms' }}>
           让每条路都顺
         </p>

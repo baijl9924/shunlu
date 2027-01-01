@@ -1,6 +1,10 @@
 import {
-  buildRouteSummary, classifyObstacleForProfile, compareAlongRoute, isFreshRoutePass, isTrustedPassableForRoute,
-  shouldIncludeFixedOnRoute,
+  getValidVerifiedProfiles,
+  type VerifiedProfileRecord,
+} from '../../../shared/passability.js';
+import {
+  buildRouteSummary, classifyObstacleForProfile, compareAlongRoute, hasVerifiedClearOnCorridor,
+  isCorridorRelevantIssue, isFreshRoutePass, isTrustedPassableForRoute, shouldIncludeFixedOnRoute,
   type LatLng, type MobilityProfile, type RouteAccessibilityReport, type RouteCandidateIssue,
   type RouteObstacle, type WalkingRoute,
 } from '../../../shared/route.js';
@@ -196,7 +200,11 @@ export function projectPointToRoute(point: LatLng, polyline: LatLng[]): { offset
  * 将沿途同一位置且同类型的重复上报聚合成单条代表点位（保留最严重/最新记录并汇总上报次数），
  * 不同类型的独立隐患绝不互相吞并，实时通行状态按保守原则聚合（任一仍挡道则报挡道，全部近期确认可通行才报可通行）。
  */
-export function mergeDuplicateRouteObstacles(raw: RouteObstacle[], nowMs = Date.now()): RouteObstacle[] {
+export function mergeDuplicateRouteObstacles(
+  raw: RouteObstacle[],
+  nowMs = Date.now(),
+  profile: MobilityProfile = 'all',
+): RouteObstacle[] {
   if (raw.length === 0) return [];
   const groups: RouteObstacle[][] = [];
 
@@ -241,28 +249,57 @@ export function mergeDuplicateRouteObstacles(raw: RouteObstacle[], nowMs = Date.
       const allFreshPassable = g.every((x) => isTrustedPassableForRoute(x, nowMs));
       // 整组可通行只在最早一条确认仍有效时成立。
       const earliestPassable = allFreshPassable
-        ? g.reduce((a, b) => (a.passAt || 0) <= (b.passAt || 0) ? a : b)
+        ? g.reduce((a, b) => ((a.passAt || 0) <= (b.passAt || 0) ? a : b))
         : undefined;
       const pickedPass = freshBlocked || earliestPassable;
       const latestHandledAt = g.reduce((max, x) => Math.max(max, x.handledAt || 0), 0) || null;
+      const latestCreatedAt = g.reduce((max, x) => Math.max(max, x.createdAt || 0), 0) || best.createdAt;
+      // 若同组任一已整改点位尚未经某人群实测，保守取各点位有效实测人群的交集（并取最早实测时间），防止遮蔽待实测隐患
+      const anyUnverifiedFixed = best.status === 'fixed' && g.some((x) => !x.userVerifiedAt);
+      let mergedVerifiedProfiles: VerifiedProfileRecord[] | undefined;
+      if (best.status === 'fixed') {
+        const perItem = g.map((x) => getValidVerifiedProfiles(x, nowMs));
+        if (perItem.length === 1) {
+          mergedVerifiedProfiles = perItem[0];
+        } else if (perItem.every((list) => list.length > 0)) {
+          const common: VerifiedProfileRecord[] = [];
+          for (const rec of perItem[0]) {
+            const matchedAcross = perItem.map((list) => list.find((item) => item.profile === rec.profile));
+            if (matchedAcross.every((m): m is VerifiedProfileRecord => !!m)) {
+              const earliestAt = matchedAcross.reduce((min, m) => Math.min(min, m.at), Infinity);
+              common.push({ profile: rec.profile, at: earliestAt });
+            }
+          }
+          mergedVerifiedProfiles = common;
+        } else {
+          mergedVerifiedProfiles = [];
+        }
+      }
 
-      return {
+      const merged: RouteObstacle = {
         ...best,
         alongMeters: earliestAlong,
         confirmCount: totalConfirm,
         reportCount: g.length,
+        createdAt: latestCreatedAt,
         handledAt: latestHandledAt,
+        userVerifiedAt: anyUnverifiedFixed ? null : best.userVerifiedAt,
+        userVerifiedProfile: anyUnverifiedFixed ? '' : best.userVerifiedProfile,
+        verifiedProfiles: mergedVerifiedProfiles,
+        aiVerifiedFixed: anyUnverifiedFixed ? g.every((x) => !!x.aiVerifiedFixed) : best.aiVerifiedFixed,
         passStatus: pickedPass?.passStatus ?? '',
         passAt: pickedPass?.passAt ?? null,
         passBy: pickedPass?.passBy ?? '',
         passNearby: pickedPass?.passNearby ?? false,
         passIsGuest: pickedPass?.passIsGuest ?? false,
       };
+      const cls = classifyObstacleForProfile(merged, profile, nowMs);
+      return { ...merged, ...cls };
     })
     .sort(compareAlongRoute);
 }
 
-/** 端到端分析沿途未整改路障及近期再次受阻的已整改点位，合并同位置重复上报，按行走顺序排序并生成播报文案 */
+/** 端到端分析沿途未整改路障、结构性整改待对应人群走通点位及近期现场确认信号，返回完整走廊候选集供前端切换人群时无损重算 */
 export function analyzeRouteAccessibility(
   route: WalkingRoute,
   candidates: RouteCandidateIssue[],
@@ -270,13 +307,13 @@ export function analyzeRouteAccessibility(
   bufferMeters = 50,
   nowMs = Date.now(),
 ): RouteAccessibilityReport {
-  const rawObstacles: RouteObstacle[] = [];
+  const rawCorridor: RouteObstacle[] = [];
   for (const item of candidates) {
-    if (!shouldIncludeFixedOnRoute(item, nowMs)) continue;
+    if (!isCorridorRelevantIssue(item, nowMs)) continue;
     const { offsetMeters, alongMeters } = projectPointToRoute(item, route.polyline);
     if (offsetMeters <= bufferMeters) {
-      const { priority, focusReason } = classifyObstacleForProfile(item, profile, nowMs);
-      rawObstacles.push({
+      const { priority, focusReason } = classifyObstacleForProfile(item, 'all', nowMs);
+      rawCorridor.push({
         ...item,
         alongMeters: Math.round(alongMeters),
         offsetMeters: Math.round(offsetMeters),
@@ -287,8 +324,13 @@ export function analyzeRouteAccessibility(
     }
   }
 
-  rawObstacles.sort(compareAlongRoute);
-  const obstacles = mergeDuplicateRouteObstacles(rawObstacles, nowMs);
+  rawCorridor.sort(compareAlongRoute);
+  const corridorCandidates = mergeDuplicateRouteObstacles(rawCorridor, nowMs, 'all');
+  const obstacles = corridorCandidates
+    .filter((o) => shouldIncludeFixedOnRoute(o, nowMs, profile))
+    .map((o) => ({ ...o, ...classifyObstacleForProfile(o, profile, nowMs) }))
+    .sort(compareAlongRoute);
+  const hasRecentClear = hasVerifiedClearOnCorridor(corridorCandidates, profile, nowMs);
 
   const distance = Math.round(route.distanceMeters);
   const duration = Math.max(1, Math.round(route.durationMinutes));
@@ -299,6 +341,7 @@ export function analyzeRouteAccessibility(
     profile,
     nowMs,
     route.estimated,
+    hasRecentClear,
   );
 
   return {
@@ -312,8 +355,9 @@ export function analyzeRouteAccessibility(
     summary,
     speechText,
     totalCount: obstacles.length,
-    rawReportCount: rawObstacles.length,
+    rawReportCount: obstacles.reduce((sum, o) => sum + (o.reportCount || 1), 0),
     criticalCount,
     obstacles,
+    corridorCandidates,
   };
 }

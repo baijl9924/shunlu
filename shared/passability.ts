@@ -5,6 +5,15 @@ export const DYNAMIC_STALE_MS = 48 * 3600_000;
 export const FRESH_DISCOVERY_MS = 24 * 3600_000;
 export const REPORT_OVERDUE_ACCEPT_MS = 3 * 86400_000;
 export const HANDLE_OVERDUE_FIX_MS = 7 * 86400_000;
+/** 现场确认「现在可以走了」及实测走通的定位半径阈值（米）：兼顾校园/城市楼宇 GPS 漂移与防远程误标 */
+export const ONSITE_VERIFY_RADIUS_M = 300;
+/** 实测走通有效期：无障碍电梯 7 天，坡道/盲道等其余结构性设施 180 天 */
+export const WALKTHROUGH_ELEVATOR_VALID_MS = 7 * 86400_000;
+export const WALKTHROUGH_STRUCTURAL_VALID_MS = 180 * 86400_000;
+
+export function walkthroughValidMs(category?: string): number {
+  return category === '无障碍电梯故障' ? WALKTHROUGH_ELEVATOR_VALID_MS : WALKTHROUGH_STRUCTURAL_VALID_MS;
+}
 
 export function isPassabilityFresh(passAt?: number | null, nowMs = Date.now(), windowMs = PASSABILITY_FRESH_MS): boolean {
   if (!passAt || !Number.isFinite(passAt)) return false;
@@ -105,6 +114,11 @@ export const REPORT_CHANNELS = [
 
 export type ReportChannelOption = (typeof REPORT_CHANNELS)[number];
 
+export type VerifiedProfileRecord = {
+  profile: VerifierProfile;
+  at: number;
+};
+
 type PassSignal = {
   category: string;
   severity: number;
@@ -114,44 +128,148 @@ type PassSignal = {
   passNearby?: boolean;
 };
 
+/** 仅当在现场确认过「现在可以走了」且处于时效窗口内，才可作为安全放行信号（禁止所有非现场人员远程宣称可通行） */
 export function isTrustedPassableForSafety(
   issue: PassSignal,
   windowMs = PASSABILITY_FRESH_MS,
   nowMs = Date.now(),
 ): boolean {
   if (issue.passStatus !== 'passable' || !isPassabilityFresh(issue.passAt, nowMs, windowMs)) return false;
-  const isRemoteGuest = !!issue.passIsGuest && !issue.passNearby;
-  if (isRemoteGuest && (issue.severity >= 3 || STRUCTURAL_HAZARDS.has(issue.category))) return false;
-  return true;
+  return !!issue.passNearby;
 }
 
-/** 结构性物理破损已标为整改但尚未经轮椅/视障等实际使用者走通时（无论是否经过 AI 照片初审），路线排查仍须保留谨慎提醒 */
-export function isAiOnlyStructuralUnverified(issue: {
-  status: string;
-  category: string;
-  aiVerifiedFixed?: boolean;
-  userVerifiedAt?: number | null;
-}): boolean {
-  return issue.status === 'fixed' && !issue.userVerifiedAt && isStructuralHazard(issue.category);
+/** 提取某问题点当前仍处于有效期内的实测人群记录 */
+export function getValidVerifiedProfiles(
+  issue: {
+    category?: string;
+    userVerifiedAt?: number | null;
+    userVerifiedProfile?: string;
+    verifiedProfiles?: VerifiedProfileRecord[];
+  },
+  nowMs = Date.now(),
+): VerifiedProfileRecord[] {
+  const ttl = walkthroughValidMs(issue.category);
+  const raw: VerifiedProfileRecord[] = [];
+  if (Array.isArray(issue.verifiedProfiles) && issue.verifiedProfiles.length > 0) {
+    raw.push(...issue.verifiedProfiles);
+  } else if (issue.userVerifiedAt) {
+    const p = normalizeVerifierProfile(issue.userVerifiedProfile);
+    if (p) raw.push({ profile: p, at: issue.userVerifiedAt });
+  }
+  const latestByProfile = new Map<VerifierProfile, number>();
+  for (const r of raw) {
+    if (!Number.isFinite(r.at)) continue;
+    const age = nowMs - r.at;
+    if (age < -60_000 || age > ttl) continue;
+    const prev = latestByProfile.get(r.profile) ?? 0;
+    if (r.at > prev) latestByProfile.set(r.profile, r.at);
+  }
+  return [...latestByProfile.entries()].map(([profile, at]) => ({ profile, at }));
+}
+
+/** 提取某问题点曾实测通过过但已超出有效期的最新记录，便于提示“实测已过期请留意” */
+export function hasExpiredWalkthrough(
+  issue: {
+    category?: string;
+    userVerifiedAt?: number | null;
+    userVerifiedProfile?: string;
+    verifiedProfiles?: VerifiedProfileRecord[];
+  },
+  nowMs = Date.now(),
+): boolean {
+  const hasAny =
+    (Array.isArray(issue.verifiedProfiles) && issue.verifiedProfiles.length > 0) || !!issue.userVerifiedAt;
+  return hasAny && getValidVerifiedProfiles(issue, nowMs).length === 0;
+}
+
+/**
+ * 判断该结构性隐患的实测结果是否足以对指定出行人群安全放行：
+ * - 轮椅：必须由轮椅用户本人实测走通
+ * - 视障：必须由视障用户本人实测走通
+ * - 婴儿车：婴儿车或轮椅用户走通均可算数
+ * - 通用（all）：不直接静默放行，保留提醒并写明是谁走通过
+ */
+export function isWalkthroughValidForProfile(
+  issue: {
+    status?: string;
+    category?: string;
+    userVerifiedAt?: number | null;
+    userVerifiedProfile?: string;
+    verifiedProfiles?: VerifiedProfileRecord[];
+  },
+  profile: 'all' | 'wheelchair' | 'blind' | 'stroller',
+  nowMs = Date.now(),
+): boolean {
+  if (issue.status !== 'fixed') return false;
+  const valid = getValidVerifiedProfiles(issue, nowMs);
+  if (valid.length === 0) return false;
+  if (profile === 'wheelchair') return valid.some((v) => v.profile === 'wheelchair');
+  if (profile === 'blind') return valid.some((v) => v.profile === 'blind');
+  if (profile === 'stroller') return valid.some((v) => v.profile === 'stroller' || v.profile === 'wheelchair');
+  return false;
+}
+
+/** 结构性物理破损已标为整改，但尚未针对当前出行人群在有效期内走通（或处于通用模式需注明谁走通过） */
+export function isAiOnlyStructuralUnverified(
+  issue: {
+    status: string;
+    category: string;
+    aiVerifiedFixed?: boolean;
+    userVerifiedAt?: number | null;
+    userVerifiedProfile?: string;
+    verifiedProfiles?: VerifiedProfileRecord[];
+  },
+  profile: 'all' | 'wheelchair' | 'blind' | 'stroller' = 'all',
+  nowMs = Date.now(),
+): boolean {
+  if (issue.status !== 'fixed' || !isStructuralHazard(issue.category)) return false;
+  if (profile === 'all') {
+    return getValidVerifiedProfiles(issue, nowMs).length === 0;
+  }
+  return !isWalkthroughValidForProfile(issue, profile, nowMs);
 }
 
 const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-/** 将日期输入（YYYY-MM-DD 或时间戳）按中国标准时间当日 23:59:59.999 解析，避免选当天即触发“处理超期” */
-export function parseDateEndOfDayCST(raw: unknown, nowMs = Date.now()): number | null {
+function startOfDayCST(ts: number): number {
+  const shifted = new Date(ts + 8 * 3600_000);
+  return Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) - 8 * 3600_000;
+}
+
+/** 将日期输入（YYYY-MM-DD 或时间戳）按中国标准时间当日 23:59:59.999 解析，拒绝非法溢出日期与默认过去日期 */
+export function parseDateEndOfDayCST(
+  raw: unknown,
+  nowMs = Date.now(),
+  opts: { allowPast?: boolean } = {},
+): number | null {
   if (raw === undefined || raw === null || raw === '') return null;
+  const minAllowed = opts.allowPast ? nowMs - 365 * 86400_000 : startOfDayCST(nowMs);
+  const maxAllowed = nowMs + 365 * 86400_000;
   if (typeof raw === 'number') {
-    return Number.isFinite(raw) && raw > nowMs - 365 * 86400_000 && raw < nowMs + 365 * 86400_000 ? Math.round(raw) : null;
+    return Number.isFinite(raw) && raw >= minAllowed && raw <= maxAllowed ? Math.round(raw) : null;
   }
   const s = String(raw).trim();
   if (!s) return null;
   if (/^\d{12,15}$/.test(s)) {
     const n = Number(s);
-    return Number.isFinite(n) && n > nowMs - 365 * 86400_000 && n < nowMs + 365 * 86400_000 ? Math.round(n) : null;
+    return Number.isFinite(n) && n >= minAllowed && n <= maxAllowed ? Math.round(n) : null;
   }
   const m = DATE_ONLY_RE.exec(s);
-  const parsed = m ? Date.parse(`${m[1]}-${m[2]}-${m[3]}T23:59:59.999+08:00`) : Date.parse(s);
-  if (Number.isFinite(parsed) && parsed > nowMs - 365 * 86400_000 && parsed < nowMs + 365 * 86400_000) {
+  let parsed: number;
+  if (m) {
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    const day = Number(m[3]);
+    if (mo < 1 || mo > 12 || day < 1 || day > 31) return null;
+    const probe = new Date(Date.UTC(y, mo - 1, day));
+    if (probe.getUTCFullYear() !== y || probe.getUTCMonth() + 1 !== mo || probe.getUTCDate() !== day) {
+      return null;
+    }
+    parsed = Date.parse(`${m[1]}-${m[2]}-${m[3]}T23:59:59.999+08:00`);
+  } else {
+    parsed = Date.parse(s);
+  }
+  if (Number.isFinite(parsed) && parsed >= minAllowed && parsed <= maxAllowed) {
     return parsed;
   }
   return null;
@@ -210,16 +328,19 @@ export function computeSlaStatus(
     };
   }
   if (issue.status === 'processing') {
-    if (issue.expectedFixAt && nowMs > issue.expectedFixAt) {
-      return {
-        slaStatus: 'overdue_fix',
-        overdueDays: Math.max(1, Math.ceil((nowMs - issue.expectedFixAt) / 86400_000)),
-      };
+    if (issue.expectedFixAt) {
+      if (nowMs > issue.expectedFixAt) {
+        return {
+          slaStatus: 'overdue_fix',
+          overdueDays: Math.max(1, Math.ceil((nowMs - issue.expectedFixAt) / 86400_000)),
+        };
+      }
+      return { slaStatus: 'normal', overdueDays: 0 };
     }
     if (issue.handledAt && nowMs - issue.handledAt >= HANDLE_OVERDUE_FIX_MS) {
       return {
         slaStatus: 'overdue_fix',
-        overdueDays: Math.max(1, Math.floor((nowMs - issue.handledAt) / 86400_000)),
+        overdueDays: Math.max(1, Math.ceil((nowMs - (issue.handledAt + HANDLE_OVERDUE_FIX_MS)) / 86400_000)),
       };
     }
   }

@@ -18,7 +18,9 @@ import {
   Search,
   Share2,
   ShieldAlert,
+  Trash2,
   Trophy,
+  Type,
   UserCheck,
   Wrench,
 } from 'lucide-react';
@@ -39,7 +41,7 @@ type MeData = {
   hasPassword: boolean;
   isGuest: boolean;
   guestQuota: { dailyIssueLimit: number; todayIssues: number; analyzeHourlyLimit: number } | null;
-  stats: { points: number; issues: number; fixed: number; confirmed: number; helped: number; rechecks: number; handled?: number; cities: number };
+  stats: { points: number; issues: number; fixed: number; confirmed: number; helped: number; helpTrips?: number; rechecks: number; handled?: number; cities: number };
   level: { name: string; index: number; next: { name: string; need: number } | null };
   badges: { id: string; name: string; desc: string; got: boolean }[];
   issues: Issue[];
@@ -59,7 +61,7 @@ const BADGE_ICON: Record<string, React.ComponentType<{ className?: string }>> = 
 };
 
 export default function Me() {
-  const { loggedIn, isGuest, enterAsGuest, openAuth, logout, toast, setNickname, markHasPassword, profile, saveProfile } = useApp();
+  const { loggedIn, isGuest, largeText, setLargeText, enterAsGuest, openAuth, logout, deleteAccount, toast, setNickname, markHasPassword, profile, saveProfile } = useApp();
   const [me, setMe] = useState<MeData | null>(null);
   const [poster, setPoster] = useState(false);
   const [editName, setEditName] = useState(false);
@@ -68,6 +70,9 @@ export default function Me() {
   const [pwdOpen, setPwdOpen] = useState(false);
   const [oldPwd, setOldPwd] = useState('');
   const [newPwd, setNewPwd] = useState('');
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePwd, setDeletePwd] = useState('');
+  const [deleteMode, setDeleteMode] = useState<'anonymize' | 'delete_all'>('anonymize');
   const [listTab, setListTab] = useState<'mine' | 'handled'>('mine');
   const [selectedBadgeId, setSelectedBadgeId] = useState<string | null>(null);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
@@ -107,12 +112,12 @@ export default function Me() {
           <div className="flex items-center gap-3">
             <img src="/logo.svg" width={48} height={48} alt="" className="rounded-xl" />
             <div>
-              <h1 className="text-[19px] font-bold tracking-tight text-ink">顺路无障碍体检</h1>
-              <p className="mt-0.5 text-[13px] text-slate-600">免注册即可体验，登录可同步记录并参与排行</p>
+              <h1 className="text-xl font-bold tracking-tight text-ink">顺路无障碍体检</h1>
+              <p className="mt-0.5 text-sm text-slate-600">免注册即可体验，登录可同步记录并参与排行</p>
             </div>
           </div>
 
-          <ul className="mt-4 space-y-2 border-y border-slate-100 py-3.5 text-[13.5px] text-slate-700">
+          <ul className="mt-4 space-y-2 border-y border-slate-100 py-3.5 text-sm text-slate-700">
             <li className="flex items-center gap-2">
               <Camera className="h-4 w-4 shrink-0 text-brand" />
               随手拍自动识别路障、人脸车牌打码与生成 12345 文本
@@ -134,7 +139,7 @@ export default function Me() {
                 const ok = await enterAsGuest();
                 if (ok) toast('已开启游客体验');
               }}
-              className="inline-flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-brand text-[15px] font-semibold text-white active:bg-brand-dark"
+              className="inline-flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-brand text-base font-semibold text-white active:bg-brand-dark"
             >
               <Compass className="h-4 w-4" />
               一键游客体验
@@ -143,7 +148,7 @@ export default function Me() {
               <button
                 type="button"
                 onClick={() => openAuth('login')}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-[14px] font-semibold text-ink hover:bg-slate-50"
+                className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-base font-semibold text-ink hover:bg-slate-50"
               >
                 <LogIn className="h-4 w-4 text-brand" />
                 登录账号
@@ -151,7 +156,7 @@ export default function Me() {
               <button
                 type="button"
                 onClick={() => openAuth('register')}
-                className="min-h-11 w-full rounded-xl border border-slate-200 bg-white text-[14px] font-semibold text-ink hover:bg-slate-50"
+                className="min-h-11 w-full rounded-xl border border-slate-200 bg-white text-base font-semibold text-ink hover:bg-slate-50"
               >
                 注册新账号
               </button>
@@ -160,6 +165,26 @@ export default function Me() {
         </section>
 
         <div className="mt-3.5 space-y-2.5">
+          {/* 无障碍大字模式开关（未登录也可立即开启） */}
+          <div className="flex min-h-14 items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+              <Type className="h-4 w-4" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-semibold text-ink">大字模式（125%）</span>
+              <span className="block text-xs text-slate-600">放大全站文字，更适合长者与低视力者阅读</span>
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={largeText}
+              aria-label="切换大字模式"
+              onClick={() => setLargeText(!largeText)}
+              className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition ${largeText ? 'bg-brand' : 'bg-slate-300'}`}
+            >
+              <span className={`inline-block h-6 w-6 transform rounded-full bg-white shadow transition ${largeText ? 'translate-x-7' : 'translate-x-1'}`} />
+            </button>
+          </div>
           <Link
             to="/pilot"
             className="flex min-h-14 items-center gap-3 rounded-2xl border border-emerald-200 bg-white px-4 py-3 active:bg-slate-50"
@@ -168,8 +193,8 @@ export default function Me() {
               <Flag className="h-4 w-4" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[14px] font-semibold text-ink">校园无障碍闭环试点</span>
-              <span className="block text-[12px] text-slate-600">吉林大学前卫南区五步真实闭环样板</span>
+              <span className="block text-base font-semibold text-ink">校园无障碍闭环试点</span>
+              <span className="block text-sm text-slate-600">吉林大学前卫南区五步真实闭环样板</span>
             </span>
             <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
           </Link>
@@ -181,8 +206,8 @@ export default function Me() {
               <Trophy className="h-4 w-4" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[14px] font-semibold text-ink">体检官与城市排行榜</span>
-              <span className="block text-[12px] text-slate-600">查看各地公益贡献与城市整改排行</span>
+              <span className="block text-base font-semibold text-ink">体检官与城市排行榜</span>
+              <span className="block text-sm text-slate-600">查看各地公益贡献与城市整改排行</span>
             </span>
             <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
           </Link>
@@ -266,14 +291,14 @@ export default function Me() {
                 }
               }}
               maxLength={16}
-              className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-surface px-3 text-[15px] text-ink outline-none focus:border-brand focus:bg-white"
+              className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
               aria-label="昵称"
               autoFocus
             />
             <button
               type="submit"
               disabled={saving}
-              className="min-h-11 rounded-xl bg-brand px-4 text-[14px] font-semibold text-white disabled:opacity-50"
+              className="min-h-11 rounded-xl bg-brand px-4 text-base font-semibold text-white disabled:opacity-50"
             >
               保存
             </button>
@@ -283,7 +308,7 @@ export default function Me() {
                 setName(me.nickname);
                 setEditName(false);
               }}
-              className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-[14px] font-medium text-slate-700"
+              className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-base font-medium text-slate-700"
             >
               取消
             </button>
@@ -296,25 +321,30 @@ export default function Me() {
               className="inline-flex min-h-11 min-w-0 items-center gap-2 text-left"
               aria-label={me.isGuest ? '升级正式账号并修改昵称' : '修改昵称'}
             >
-              <span className="truncate text-[21px] font-bold tracking-tight text-ink">{me.nickname}</span>
+              <span className="truncate text-2xl font-bold tracking-tight text-ink">{me.nickname}</span>
               <Pencil className="h-4 w-4 shrink-0 text-slate-500" />
             </button>
             <div className="flex shrink-0 items-center gap-1.5">
               {me.isGuest ? (
-                <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[12px] font-semibold text-amber-900">访客</span>
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-sm font-semibold text-amber-900">访客</span>
               ) : (
-                <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[12px] font-semibold tabular-nums text-brand">第 {me.seq} 号体检官</span>
+                <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-sm font-semibold tabular-nums text-brand">第 {me.seq} 号体检官</span>
               )}
               {me.role === 'admin' && (
-                <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[12px] font-semibold text-amber-900">管理员</span>
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-sm font-semibold text-amber-900">管理员</span>
               )}
             </div>
           </div>
         )}
 
-        <p className="mt-1 inline-flex items-center gap-1.5 text-[13.5px] font-medium tabular-nums text-slate-700">
-          <Award className="h-4 w-4 text-brand" />
-          {me.isGuest ? `${stats.points} 积分 · 暂不入榜` : `${level.name} · ${stats.points} 积分`}
+        <p className="mt-1 inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-medium tabular-nums text-slate-700">
+          <span className="inline-flex items-center gap-1">
+            <Award className="h-4 w-4 text-brand" />
+            {me.isGuest ? `${stats.points} 积分 · 暂不入榜` : `${level.name} · ${stats.points} 积分`}
+          </span>
+          {(stats.helpTrips ?? 0) > 0 && (
+            <span className="text-emerald-800">· 已帮助 {stats.helpTrips} 次出行</span>
+          )}
         </p>
 
         {!me.isGuest && (
@@ -322,7 +352,7 @@ export default function Me() {
             <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
               <div className="h-full rounded-full bg-brand" style={{ width: `${progress}%` }} />
             </div>
-            <p className="mt-1.5 text-[12px] tabular-nums text-slate-600">
+            <p className="mt-1.5 text-sm tabular-nums text-slate-600">
               {level.next ? `再得 ${level.next.need} 积分升级为「${level.next.name}」` : '已达到最高等级，感谢同行'}
             </p>
           </>
@@ -330,37 +360,58 @@ export default function Me() {
       </section>
 
       <div className="space-y-3.5 p-4">
+        {/* 无障碍大字模式开关 */}
+        <section className="flex min-h-14 items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3" aria-label="显示与阅读设置">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+            <Type className="h-4 w-4" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-base font-semibold text-ink">大字模式（125%）</p>
+            <p className="text-xs text-slate-600">放大全站文字与按钮标签，适配长者及低视力阅读</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={largeText}
+            aria-label="切换大字模式"
+            onClick={() => setLargeText(!largeText)}
+            className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition ${largeText ? 'bg-brand' : 'bg-slate-300'}`}
+          >
+            <span className={`inline-block h-6 w-6 transform rounded-full bg-white shadow transition ${largeText ? 'translate-x-7' : 'translate-x-1'}`} />
+          </button>
+        </section>
+
         {me.isGuest ? (
           <section className="flex items-center gap-3 rounded-2xl border border-brand/25 bg-white px-4 py-3.5">
             <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
               <UserCheck className="h-4 w-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[14px] font-bold text-ink">转正保留记录与积分</p>
-              <p className="text-[12px] tabular-nums text-slate-600">
+              <p className="text-base font-bold text-ink">转正保留记录与积分</p>
+              <p className="text-sm tabular-nums text-slate-600">
                 今日发布 {me.guestQuota?.todayIssues ?? 0}/{me.guestQuota?.dailyIssueLimit ?? 3} · 设昵称即可入榜
               </p>
             </div>
             <button
               type="button"
               onClick={() => openAuth('upgrade')}
-              className="min-h-10 shrink-0 rounded-xl bg-brand px-3.5 text-[13px] font-semibold text-white active:bg-brand-dark"
+              className="min-h-10 shrink-0 rounded-xl bg-brand px-3.5 text-sm font-semibold text-white active:bg-brand-dark"
             >
               去转正
             </button>
           </section>
         ) : (
           !me.hasPassword && (
-            <section className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-[13px] text-amber-950">
+            <section className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-950">
               <div className="flex items-start gap-2.5">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
                 <div className="flex-1">
                   <p className="font-semibold">建议立即设置登录密码</p>
-                  <p className="mt-0.5 text-[12.5px] text-amber-900">你使用的是旧版免密账号，设置密码后即可跨设备安全找回所有记录。</p>
+                  <p className="mt-0.5 text-sm text-amber-900">你使用的是旧版免密账号，设置密码后即可跨设备安全找回所有记录。</p>
                   <button
                     type="button"
                     onClick={() => setPwdOpen(true)}
-                    className="mt-2.5 min-h-10 rounded-xl bg-amber-700 px-3.5 text-[12.5px] font-semibold text-white"
+                    className="mt-2.5 min-h-10 rounded-xl bg-amber-700 px-3.5 text-sm font-semibold text-white"
                   >
                     现在设置密码
                   </button>
@@ -383,8 +434,8 @@ export default function Me() {
               <Flag className="h-4 w-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[14px] font-semibold text-ink">校园无障碍闭环试点</p>
-              <p className="text-[12px] text-slate-600">查看吉林大学前卫南区发现、工单受理到实测走通全过程</p>
+              <p className="text-base font-semibold text-ink">校园无障碍闭环试点</p>
+              <p className="text-sm text-slate-600">查看吉林大学前卫南区发现、工单受理到实测走通全过程</p>
             </div>
             <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
           </Link>
@@ -393,8 +444,8 @@ export default function Me() {
               <Trophy className="h-4 w-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[14px] font-semibold text-ink">体检官与城市排行榜</p>
-              <p className="text-[12px] text-slate-600">查看全国/同城体检官积分与城市整改率</p>
+              <p className="text-base font-semibold text-ink">体检官与城市排行榜</p>
+              <p className="text-sm text-slate-600">查看全国/同城体检官积分与城市整改率</p>
             </div>
             <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
           </Link>
@@ -403,8 +454,8 @@ export default function Me() {
               <Wrench className="h-4 w-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[14px] font-semibold text-ink">问题处理台与顺手确认</p>
-              <p className="text-[12px] text-slate-600">认领待处理路障、帮视障朋友确认现在能不能走</p>
+              <p className="text-base font-semibold text-ink">问题处理台与顺手确认</p>
+              <p className="text-sm text-slate-600">认领待处理路障、帮视障朋友确认现在能不能走</p>
             </div>
             <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
           </Link>
@@ -414,8 +465,8 @@ export default function Me() {
                 <ClipboardCheck className="h-4 w-4" />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-[14px] font-semibold text-ink">管理员处置工作台</p>
-                <p className="text-[12px] text-slate-600">统一受理问题、上传整改凭证、管理用户与权限</p>
+                <p className="text-base font-semibold text-ink">管理员处置工作台</p>
+                <p className="text-sm text-slate-600">统一受理问题、上传整改凭证、管理用户与权限</p>
               </div>
               <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
             </Link>
@@ -424,7 +475,7 @@ export default function Me() {
 
         {!me.isGuest && (
           <section className="rounded-2xl border border-slate-200 bg-white p-4">
-            <p className="text-[14px] leading-relaxed tabular-nums text-slate-700">
+            <p className="text-base leading-relaxed tabular-nums text-slate-700">
               {stats.issues > 0 ? (
                 <>
                   你标记的问题已获得 <b className="text-brand">{stats.confirmed}</b> 次确认，推动 <b className="text-emerald-700">{stats.fixed}</b> 处整改
@@ -446,7 +497,7 @@ export default function Me() {
             <button
               type="button"
               onClick={() => setPoster(true)}
-              className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-brand text-[14px] font-semibold text-white active:bg-brand-dark"
+              className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-brand text-base font-semibold text-white active:bg-brand-dark"
             >
               <Share2 className="h-4 w-4" />
               生成体检官分享海报
@@ -456,14 +507,14 @@ export default function Me() {
 
         <section className="rounded-2xl border border-slate-200 bg-white p-4">
           <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="text-[15px] font-bold text-ink">成就勋章</h2>
+            <h2 className="text-base font-bold text-ink">成就勋章</h2>
             {me.isGuest ? (
-              <button type="button" onClick={() => openAuth('upgrade')} className="inline-flex min-h-9 items-center gap-1 text-[12.5px] font-semibold text-brand">
+              <button type="button" onClick={() => openAuth('upgrade')} className="inline-flex min-h-9 items-center gap-1 text-sm font-semibold text-brand">
                 <Lock className="h-3.5 w-3.5" />
                 {earnedBadgeCount > 0 ? `${earnedBadgeCount} 枚待解锁` : '转正解锁'}
               </button>
             ) : (
-              <span className="text-[12px] tabular-nums text-slate-600">
+              <span className="text-sm tabular-nums text-slate-600">
                 已获 {earnedBadgeCount}/{me.badges.length} · 点击查看条件
               </span>
             )}
@@ -494,7 +545,7 @@ export default function Me() {
                     >
                       <Icon className="h-5 w-5" />
                     </div>
-                    <p className="mt-1.5 text-[12px] font-medium text-ink">{b.name}</p>
+                    <p className="mt-1.5 text-sm font-medium text-ink">{b.name}</p>
                     <span className="sr-only">
                       {unlocked ? '已获得' : '未解锁'}：{b.desc}
                     </span>
@@ -504,21 +555,21 @@ export default function Me() {
             })}
           </ul>
           {selectedBadge && !me.isGuest && (
-            <p className="mt-3 border-t border-slate-100 pt-2.5 text-[12.5px] text-slate-700" role="status">
+            <p className="mt-3 border-t border-slate-100 pt-2.5 text-sm text-slate-700" role="status">
               <b className="text-ink">{selectedBadge.name}</b>（{selectedBadge.got ? '已获得' : '未解锁'}）：{selectedBadge.desc}
             </p>
           )}
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-4">
-          <h2 className="text-[15px] font-bold text-ink">举报资料卡</h2>
-          <p className="mb-3 mt-0.5 text-[12.5px] text-slate-600">生成 12345 反映文本时自动填入，仅保存在本机。</p>
+          <h2 className="text-base font-bold text-ink">举报资料卡</h2>
+          <p className="mb-3 mt-0.5 text-sm text-slate-600">生成 12345 反映文本时自动填入，仅保存在本机。</p>
           <div className="flex gap-2">
             <input
               value={p.name}
               onChange={(e) => setP({ ...p, name: e.target.value })}
               placeholder="姓名"
-              className="min-h-11 w-1/3 rounded-xl border border-slate-200 bg-surface px-3 text-[14px] text-ink outline-none focus:border-brand focus:bg-white"
+              className="min-h-11 w-1/3 rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
               aria-label="姓名"
             />
             <input
@@ -526,7 +577,7 @@ export default function Me() {
               onChange={(e) => setP({ ...p, phone: e.target.value })}
               placeholder="联系电话"
               inputMode="tel"
-              className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-surface px-3 text-[14px] text-ink outline-none focus:border-brand focus:bg-white"
+              className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
               aria-label="联系电话"
             />
           </div>
@@ -536,20 +587,20 @@ export default function Me() {
               saveProfile(p);
               toast('已保存到本机');
             }}
-            className="mt-2.5 min-h-11 w-full rounded-xl border border-brand bg-white text-[14px] font-semibold text-brand active:bg-brand-soft"
+            className="mt-2.5 min-h-11 w-full rounded-xl border border-brand bg-white text-base font-semibold text-brand active:bg-brand-soft"
           >
             保存资料
           </button>
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-4">
-          <h2 className="text-[15px] font-bold text-ink">账号与安全</h2>
+          <h2 className="text-base font-bold text-ink">账号与安全</h2>
           <div className="mt-3 flex gap-2.5">
             {me.isGuest ? (
               <button
                 type="button"
                 onClick={() => openAuth('login')}
-                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-[13.5px] font-semibold text-ink"
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-ink"
               >
                 <LogIn className="h-4 w-4 text-brand" />
                 登录已有账号
@@ -558,7 +609,7 @@ export default function Me() {
               <button
                 type="button"
                 onClick={() => setPwdOpen((v) => !v)}
-                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-[13.5px] font-semibold text-ink"
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-ink"
               >
                 <KeyRound className="h-4 w-4 text-brand" />
                 {me.hasPassword ? '修改密码' : '设置密码'}
@@ -570,7 +621,7 @@ export default function Me() {
                 if (me.isGuest || !me.hasPassword) setLogoutConfirmOpen(true);
                 else void doLogout();
               }}
-              className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 text-[13.5px] font-semibold text-red-700"
+              className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 text-sm font-semibold text-red-700"
             >
               <LogOut className="h-4 w-4" />
               {me.isGuest ? '退出访客' : '退出登录'}
@@ -583,26 +634,117 @@ export default function Me() {
                   type="password"
                   value={oldPwd}
                   onChange={(e) => setOldPwd(e.target.value)}
+                  aria-label="当前密码"
                   placeholder="当前密码"
-                  className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-[14px] text-ink outline-none focus:border-brand focus:bg-white"
+                  className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
                 />
               )}
               <input
                 type="password"
                 value={newPwd}
                 onChange={(e) => setNewPwd(e.target.value)}
+                aria-label="新密码（至少 6 位）"
                 placeholder="新密码（至少 6 位）"
-                className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-[14px] text-ink outline-none focus:border-brand focus:bg-white"
+                className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
               />
               <button
                 type="submit"
                 disabled={saving}
-                className="min-h-11 w-full rounded-xl bg-brand text-[14px] font-semibold text-white disabled:opacity-50"
+                className="min-h-11 w-full rounded-xl bg-brand text-base font-semibold text-white disabled:opacity-50"
               >
                 确认保存密码
               </button>
             </form>
           )}
+
+          {/* 账号注销入口 */}
+          <div className="mt-3 border-t border-slate-100 pt-3">
+            {!deleteOpen ? (
+              <button
+                type="button"
+                onClick={() => setDeleteOpen(true)}
+                className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-red-700"
+              >
+                <Trash2 className="h-4 w-4" />
+                注销账号与清除个人数据
+              </button>
+            ) : (
+              <div className="space-y-2.5 rounded-xl border border-red-200 bg-red-50/50 p-3">
+                <p className="text-sm font-semibold text-red-900">确认注销当前账号？</p>
+                <p className="text-xs leading-relaxed text-red-900/90">
+                  注销后将立即清除你的昵称、密码与所有登录会话，无法恢复。请选择如何处理你发布过的公开路障记录：
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    aria-pressed={deleteMode === 'anonymize'}
+                    onClick={() => setDeleteMode('anonymize')}
+                    className={`min-h-10 rounded-xl border px-3 text-xs font-semibold ${
+                      deleteMode === 'anonymize'
+                        ? 'border-brand bg-brand text-white'
+                        : 'border-slate-200 bg-white text-slate-700'
+                    }`}
+                  >
+                    公开记录保留并匿名
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={deleteMode === 'delete_all'}
+                    onClick={() => setDeleteMode('delete_all')}
+                    className={`min-h-10 rounded-xl border px-3 text-xs font-semibold ${
+                      deleteMode === 'delete_all'
+                        ? 'border-red-600 bg-red-600 text-white'
+                        : 'border-slate-200 bg-white text-slate-700'
+                    }`}
+                  >
+                    本人记录一并删除（7 天后彻底清除）
+                  </button>
+                </div>
+                {!me.isGuest && me.hasPassword && (
+                  <input
+                    type="password"
+                    value={deletePwd}
+                    onChange={(e) => setDeletePwd(e.target.value)}
+                    aria-label="输入当前密码确认注销"
+                    placeholder="输入当前密码以确认注销"
+                    className="min-h-11 w-full rounded-xl border border-red-200 bg-white px-3 text-sm text-ink outline-none focus:border-red-600"
+                  />
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={async () => {
+                      setSaving(true);
+                      try {
+                        await deleteAccount({ password: deletePwd || undefined, mode: deleteMode });
+                        setDeleteOpen(false);
+                        setDeletePwd('');
+                        toast('账号已注销，个人登录信息已清除');
+                      } catch (err) {
+                        toast((err as Error).message);
+                      } finally {
+                        setSaving(false);
+                      }
+                    }}
+                    className="min-h-11 flex-1 rounded-xl bg-red-600 text-sm font-semibold text-white disabled:opacity-50"
+                  >
+                    确认永久注销
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteOpen(false);
+                      setDeletePwd('');
+                    }}
+                    className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700"
+                  >
+                    取消
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </section>
 
         <section>
@@ -612,7 +754,7 @@ export default function Me() {
               role="tab"
               aria-selected={listTab === 'mine'}
               onClick={() => setListTab('mine')}
-              className={`min-h-10 rounded-full border px-3.5 text-[13px] font-semibold tabular-nums transition ${
+              className={`min-h-10 rounded-full border px-3.5 text-sm font-semibold tabular-nums transition ${
                 listTab === 'mine' ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white text-slate-700'
               }`}
             >
@@ -623,7 +765,7 @@ export default function Me() {
               role="tab"
               aria-selected={listTab === 'handled'}
               onClick={() => setListTab('handled')}
-              className={`min-h-10 rounded-full border px-3.5 text-[13px] font-semibold tabular-nums transition ${
+              className={`min-h-10 rounded-full border px-3.5 text-sm font-semibold tabular-nums transition ${
                 listTab === 'handled' ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white text-slate-700'
               }`}
             >
@@ -633,7 +775,7 @@ export default function Me() {
           {listTab === 'mine' ? (
             <div className="space-y-2.5">
               {me.issues.length === 0 && (
-                <p className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-[13.5px] text-slate-600">还没有标记，去随手拍下第一处吧</p>
+                <p className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">还没有标记，去随手拍下第一处吧</p>
               )}
               {me.issues.map((i) => (
                 <div key={i.id} className="cv-issue-card">
@@ -644,7 +786,7 @@ export default function Me() {
           ) : (
             <div className="space-y-2.5">
               {(!me.handledIssues || me.handledIssues.length === 0) && (
-                <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-[13.5px] text-slate-600">
+                <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">
                   <p>还没有处理或顺手确认记录</p>
                   <Link to="/tasks" className="mt-2 inline-block font-semibold text-brand">
                     去问题处理台认领或顺手确认 →
@@ -697,8 +839,8 @@ export default function Me() {
 function Stat({ n, label }: { n: number; label: string }) {
   return (
     <div className="px-1">
-      <p className="text-[22px] font-bold tracking-tight text-ink">{n}</p>
-      <p className="mt-0.5 text-[12px] text-slate-600">{label}</p>
+      <p className="text-2xl font-bold tracking-tight text-ink">{n}</p>
+      <p className="mt-0.5 text-sm text-slate-600">{label}</p>
     </div>
   );
 }

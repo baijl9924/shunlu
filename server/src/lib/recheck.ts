@@ -2,24 +2,29 @@ import {
   isPassabilityFresh,
   isTrustedPassableForSafety,
   normalizeVerifierProfile,
+  ONSITE_VERIFY_RADIUS_M,
   PASSABILITY_ROUTE_MS,
   VERIFIER_PROFILES,
   type VerifierProfile,
 } from '../../../shared/passability.js';
-export { isPassabilityFresh, PASSABILITY_FRESH_MS, PASSABILITY_ROUTE_MS } from '../../../shared/passability.js';
+export { isPassabilityFresh, ONSITE_VERIFY_RADIUS_M, PASSABILITY_FRESH_MS, PASSABILITY_ROUTE_MS } from '../../../shared/passability.js';
 import type { IssueStatus, PassStatus } from '../db.js';
 import type { PrivacyBox } from '../image.js';
 
 export type AiVerdict = 'fixed' | 'not_fixed' | 'uncertain';
 
-export const HANDLER_ROLES = [
-  '热心路人',
-  '高校志愿者',
-  '校园后勤·物业',
-  '社区网格员',
-  '市政/城管联动',
-] as const;
+/** 普通市民与志愿者可直接使用的跟进身份 */
+export const PUBLIC_HANDLER_ROLES = ['热心路人', '高校志愿者'] as const;
+/** 官方/物业/网格等单位认证身份，须由管理员核实授权后方可使用 */
+export const OFFICIAL_HANDLER_ROLES = ['校园后勤·物业', '社区网格员', '市政/城管联动'] as const;
+
+export const HANDLER_ROLES = [...PUBLIC_HANDLER_ROLES, ...OFFICIAL_HANDLER_ROLES] as const;
 export type HandlerRole = (typeof HANDLER_ROLES)[number];
+
+export function isOfficialHandlerRole(raw: unknown): boolean {
+  const s = String(raw || '').trim();
+  return (OFFICIAL_HANDLER_ROLES as readonly string[]).includes(s) || s === '平台管理员';
+}
 
 export function normalizeHandlerRole(raw: unknown): HandlerRole {
   const s = String(raw || '').trim();
@@ -40,7 +45,10 @@ export type RecheckDecisionInput = {
   type: 'reported' | 'fixed' | 'recheck';
   currentStatus: IssueStatus;
   isGuest: boolean;
-  isOwnerOrAdmin: boolean;
+  /** 是否为管理员（发布者本人与普通用户一样，AI 拿不准时须等另一位正式用户确认，不能自审结案） */
+  isAdmin?: boolean;
+  /** @deprecated 兼容保留，不再单独用于绕过二次复核 */
+  isOwnerOrAdmin?: boolean;
   priorFormalClaims: number;
   priorAiVerifiedClaim?: boolean;
   priorAiVerifyNote?: string;
@@ -62,8 +70,8 @@ export type RecheckDecision =
 /**
  * 复查与 AI 前后对比核验的核心策略模块（纯函数，无 I/O）：
  * 1. 过滤不相关图片、非同一场景、以及 AI 确认障碍仍在的刷分请求
- * 2. 正式市民 + AI 高置信度核验清理 => 立即标为「已整改」并授予「AI 核验已整改」徽章
- * 3. AI 结论不确定（如弱光/角度偏差/模拟同图）=> 平滑回退到「发布者/管理员或 2 位正式市民确认」
+ * 2. 正式市民 + AI 高置信度核验清理 => 标为「看照片已清理」，待实际使用者实地走通
+ * 3. AI 结论不确定（如弱光/角度偏差/模拟同图）=> 仅管理员或 2 位正式用户确认后结案（发布者不能自审结案）
  * 4. 访客严禁触发自动结案，保持分层防刷安全边界
  */
 export function decideRecheckOutcome(input: RecheckDecisionInput): RecheckDecision {
@@ -71,43 +79,32 @@ export function decideRecheckOutcome(input: RecheckDecisionInput): RecheckDecisi
     type,
     currentStatus,
     isGuest,
-    isOwnerOrAdmin,
+    isAdmin = false,
     priorFormalClaims,
     priorAiVerifiedClaim,
     priorAiVerifyNote,
-    isFirstRewardForIssue = true,
     aiCompare,
   } = input;
 
   if (type === 'reported') {
-    const ptsMsg = isFirstRewardForIssue
-      ? isGuest
-        ? '已记录反映进度（已累计 +5 公益分，升级正式账号后入榜并永久保存）'
-        : '已记录，积分 +5'
-      : '已记录反映进度';
     return {
       accepted: true,
       storedType: 'reported',
       nextStatus: currentStatus === 'pending' ? 'reported' : currentStatus,
       markAiVerified: false,
       aiVerifyNote: '',
-      message: ptsMsg,
+      message: isGuest ? '已记录反映进度（升级正式账号后永久保存）' : '已记录反映进度',
     };
   }
 
   if (type === 'recheck') {
-    const ptsMsg = isFirstRewardForIssue
-      ? isGuest
-        ? '已记录现场复查（已累计 +20 公益分，升级正式账号后永久保存）'
-        : '感谢复查，积分 +20'
-      : '已记录现场复查';
     return {
       accepted: true,
       storedType: 'recheck',
       nextStatus: currentStatus,
       markAiVerified: false,
       aiVerifyNote: '',
-      message: ptsMsg,
+      message: isGuest ? '已记录现场复查（升级正式账号后永久保存）' : '已记录现场复查，感谢反馈',
     };
   }
 
@@ -162,21 +159,20 @@ export function decideRecheckOutcome(input: RecheckDecisionInput): RecheckDecisi
       storedType: 'fixed',
       nextStatus: 'fixed',
       markAiVerified: true,
-      aiVerifyNote: aiCompare.summary || 'AI 照片初审确认画面障碍已移除，待轮椅/视障使用者实地走通验收',
-      message: isFirstRewardForIssue
-        ? 'AI 照片初审通过！已标记待实际使用者实测验收，积分 +20'
-        : 'AI 照片初审通过！已标记待实际使用者实测验收',
+      aiVerifyNote: aiCompare.summary || '看照片已清理，还需轮椅或视障用户实地走通确认',
+      message: '看照片已清理，已标为待实际使用者走通确认',
     };
   }
 
-  if (isOwnerOrAdmin || priorFormalClaims >= 1) {
+  // 仅管理员或已有另一位正式市民确认时才可直接标为「已整改」；发布者不能在 AI 拿不准时单人结案
+  if (isAdmin || priorFormalClaims >= 1) {
     return {
       accepted: true,
       storedType: 'fixed',
       nextStatus: 'fixed',
       markAiVerified: !!priorAiVerifiedClaim,
-      aiVerifyNote: priorAiVerifiedClaim ? priorAiVerifyNote || '经 AI 前后对比与市民复查确认已整改完成' : '',
-      message: isFirstRewardForIssue ? '已核实整改完成，积分 +20' : '已核实整改完成',
+      aiVerifyNote: priorAiVerifiedClaim ? priorAiVerifyNote || '经前后照片核对与市民复查确认已清理' : '',
+      message: '已核实整改完成',
     };
   }
 
@@ -186,9 +182,7 @@ export function decideRecheckOutcome(input: RecheckDecisionInput): RecheckDecisi
     nextStatus: currentStatus,
     markAiVerified: false,
     aiVerifyNote: '',
-    message: isFirstRewardForIssue
-      ? '已记录整改复查凭证（积分 +20），AI 建议人工二次复核，再有 1 位正式市民或发布者确认后将正式标为「已整改」'
-      : '已记录整改复查凭证，AI 建议人工二次复核，再有 1 位正式市民或发布者确认后将正式标为「已整改」',
+    message: '已记录复查照片，AI 建议人工二次复核，再有 1 位正式用户确认后将标为「已整改」',
   };
 }
 
@@ -197,6 +191,8 @@ export type HandleActionInput = {
   currentStatus: IssueStatus;
   isGuest: boolean;
   isAdmin: boolean;
+  /** 是否具备经管理员核实授权的官方/物业/网格处置资格 */
+  isVerifiedOfficial?: boolean;
   isOwner?: boolean;
   isAiVerifiedFixed?: boolean;
   isAdminResolved?: boolean;
@@ -222,10 +218,10 @@ export type HandleActionDecision =
     };
 
 /**
- * 问题处理流转核心策略（认领处理 / 更新处理进展 / 复发重开）：
- * 1. 允许游客与正式市民顺手认领待处理问题并推进到「处理中」，降低公益参与门槛；
- * 2. 若已由正式市民/物业/管理员认领处理，其他路人提交进展时追加记录而不覆盖原处理人；
- * 3. 问题复发重新开启仅开放给正式账号或管理员，且要求提供具体说明（若原结案经 AI 核验且非发布者/管理员，还需附现场照防恶意刷回）。
+ * 问题处理流转核心策略（我来跟进 / 更新进展 / 复发重开）：
+ * 1. 普通用户与访客仅可使用「热心路人」「高校志愿者」跟进，记录为“有人在跟进”，不将状态改为官方“处理中”；
+ * 2. 只有经管理员授权的单位身份或管理员本人，才可选用物业/网格/城管等单位身份并将状态推进为「处理中」；
+ * 3. 问题复发重新开启仅开放给正式账号或管理员，且要求提供具体说明。
  */
 export function decideHandleAction(input: HandleActionInput): HandleActionDecision {
   const {
@@ -233,66 +229,76 @@ export function decideHandleAction(input: HandleActionInput): HandleActionDecisi
     currentStatus,
     isGuest,
     isAdmin,
+    isVerifiedOfficial = isAdmin,
     isOwner = false,
     isAiVerifiedFixed = false,
     isAdminResolved = false,
     hasLockedHandler = false,
-    isFirstClaimByUser = true,
     hasPhoto = false,
   } = input;
   const note = String(input.note || '').trim().slice(0, 200);
-  const roleLabel = isAdmin && input.roleLabel === '平台管理员' ? '平台管理员' : normalizeHandlerRole(input.roleLabel);
+  const rawRole = String(input.roleLabel || '').trim();
+  const hasOfficialAuthority = isAdmin || isVerifiedOfficial;
+  if ((action === 'claim' || action === 'progress') && !hasOfficialAuthority && isOfficialHandlerRole(rawRole)) {
+    return {
+      accepted: false,
+      httpStatus: 403,
+      error: `「${rawRole}」为单位认证身份，需经管理员核实授权后使用；普通用户可选择「热心路人」或「高校志愿者」跟进`,
+    };
+  }
+  const roleLabel = isAdmin && rawRole === '平台管理员' ? '平台管理员' : normalizeHandlerRole(rawRole);
 
   if (action === 'claim') {
     if (currentStatus === 'fixed') {
       return { accepted: false, httpStatus: 400, error: '该问题已标为「已整改」；如现场复发请点击「问题复发·重开」' };
     }
+    const nextStatus: IssueStatus = hasOfficialAuthority ? 'processing' : currentStatus;
     if (hasLockedHandler && !isAdmin) {
       if (!note && !hasPhoto) {
-        return { accepted: false, httpStatus: 400, error: '该问题已有专人正在处理中，请填写补充进展说明或上传现场照片协同跟进' };
+        return { accepted: false, httpStatus: 400, error: '该问题已有专人正在跟进，请填写补充说明或上传现场照片协同跟进' };
       }
       return {
         accepted: true,
         storedType: 'processing',
-        nextStatus: 'processing',
+        nextStatus,
         updateHandler: false,
         roleLabel,
-        note: note || '补充了现场协同处理照片',
-        message: '已补充协同处理进展（保留原处理人记录）',
+        note: note || '补充了现场协同跟进照片',
+        message: '已补充协同跟进记录（保留原跟进人记录）',
       };
     }
-    const finalNote = note || `已以「${roleLabel}」身份认领，正在推进现场清理或对接整改`;
-    const ptsText = !isOwner && isFirstClaimByUser ? '（积分 +10）' : '';
+    const finalNote = note || (hasOfficialAuthority ? `已由「${roleLabel}」正式受理，正在推进整改` : `已由「${roleLabel}」标记跟进，正在协助对接或现场查看`);
     return {
       accepted: true,
       storedType: 'claimed',
-      nextStatus: 'processing',
+      nextStatus,
       updateHandler: true,
       roleLabel,
       note: finalNote,
-      message: isGuest
-        ? `已认领并标为「处理中」${!isOwner && isFirstClaimByUser ? '（累计 +10 公益分，升级正式账号后入榜）' : ''}`
-        : `已认领处理，状态已更新为「处理中」${ptsText}`,
+      message: hasOfficialAuthority
+        ? '已正式受理，状态已更新为「处理中」'
+        : '已登记「有人在跟进」（官方「处理中」状态由已授权责任单位更新）',
     };
   }
 
   if (action === 'progress') {
     if (currentStatus === 'fixed') {
-      return { accepted: false, httpStatus: 400, error: '该问题已结案，无需继续提交处理中进展' };
+      return { accepted: false, httpStatus: 400, error: '该问题已结案，无需继续提交处理进展' };
     }
     if (note.length < 4 && !hasPhoto) {
-      return { accepted: false, httpStatus: 400, error: '请填写具体的处理进展说明（至少 4 个字）或上传现场照片' };
+      return { accepted: false, httpStatus: 400, error: '请填写具体的跟进说明（至少 4 个字）或上传现场照片' };
     }
+    const nextStatus: IssueStatus = hasOfficialAuthority ? 'processing' : currentStatus;
     return {
       accepted: true,
       storedType: 'processing',
-      nextStatus: 'processing',
+      nextStatus,
       updateHandler: !hasLockedHandler || isAdmin,
       roleLabel,
-      note: note || '已上传现场处理进展照片',
+      note: note || '已上传现场跟进照片',
       message: isGuest
-        ? '已更新处理进展（升级正式账号后永久保存）'
-        : '已记录最新处理进展',
+        ? '已更新跟进记录（升级正式账号后永久保存）'
+        : '已记录最新跟进进展',
     };
   }
 
@@ -400,6 +406,14 @@ export type WalkthroughInput = {
   note: string;
   isGuest: boolean;
   isAdmin: boolean;
+  isOwner?: boolean;
+  isSelfResolver?: boolean;
+  alreadyVerified?: boolean;
+  alreadyVerifiedSameProfile?: boolean;
+  isAiVerifiedFixed?: boolean;
+  isAdminResolved?: boolean;
+  isNearby?: boolean;
+  hasPhoto?: boolean;
   hasHandler: boolean;
   isFirstWalkthroughByUser: boolean;
 };
@@ -422,8 +436,8 @@ export type WalkthroughDecision =
  * 实际使用者实地走通验收策略（纯函数）：
  * - 仅允许对已整改（status === 'fixed'）点位提交实测验收，防止绕过照片前后对比直接把未处理高危隐患关单；
  * - 强制声明实测视角（轮椅 / 视障 / 婴儿车 / 助行器），拒绝笼统「看起来行」；
- * - 实测通过需至少勾选 1 项对应视角的通行核查项（如坡度平缓、净宽足够、盲道连贯），正式账号/管理员可正式加盖「实测可通行」闭环印章；
- * - 实测不通过（例如东西清了但坡道仍过陡或通道仍太窄）需填写至少 4 字原因，并按处理人/已反映状态退回（不丢失原工单 SLA）。
+ * - 禁止处置办结人自测验收自己办结的点位，禁止无凭证重复刷已实测点位；
+ * - 实测不通过始终要求至少 4 字原因（忽略正向勾选），对已核验/已实测/管理员办结记录非发布者/非管理员退回时需附现场定位或现场照。
  */
 export function decideWalkthroughVerification(input: WalkthroughInput): WalkthroughDecision {
   if (input.currentStatus !== 'fixed') {
@@ -440,21 +454,47 @@ export function decideWalkthroughVerification(input: WalkthroughInput): Walkthro
   const spec = VERIFIER_PROFILES.find((p) => p.id === profile)!;
   const allowedChecks = new Set(spec.checks);
   const rawChecks = Array.isArray(input.checks) ? input.checks : [];
-  const checks = [...new Set(rawChecks.map((x) => String(x || '').trim()).filter((x) => allowedChecks.has(x)))];
+  const checks = input.passed
+    ? [...new Set(rawChecks.map((x) => String(x || '').trim()).filter((x) => allowedChecks.has(x)))]
+    : [];
   const note = String(input.note || '').trim().slice(0, 200);
 
   if (input.passed) {
-    if (checks.length === 0) {
-      return { accepted: false, httpStatus: 400, error: '请至少勾选 1 项实地通行核查项，再确认实测通过' };
+    if (checks.length < spec.checks.length) {
+      return {
+        accepted: false,
+        httpStatus: 400,
+        error: `请逐项核对并勾选全部 ${spec.checks.length} 项实地通行核查项，再确认已走通`,
+      };
     }
     if (input.isGuest && !input.isAdmin) {
       return {
         accepted: false,
         httpStatus: 403,
-        error: '实测可通行验收涉及出行安全，请先升级为正式账号后再提交实测验收（可先使用上方「现在可以走了」顺手反馈）',
+        error: '走通确认涉及出行安全，请先升级为正式账号后再提交',
       };
     }
-    const pts = input.isFirstWalkthroughByUser ? '，积分 +25' : '';
+    if (input.isSelfResolver && !input.isAdmin) {
+      return {
+        accepted: false,
+        httpStatus: 403,
+        error: '整改处置人不能自测验收自己办结的点位，请邀请其他轮椅或视障实际使用者实地走通确认',
+      };
+    }
+    if (!input.isNearby && !input.isAdmin) {
+      return {
+        accepted: false,
+        httpStatus: 400,
+        error: `确认「已走通」需在现场 ${ONSITE_VERIFY_RADIUS_M} 米内开启定位提交，防止远程误判影响他人出行安全`,
+      };
+    }
+    if (input.alreadyVerified && !input.isAdmin && input.alreadyVerifiedSameProfile) {
+      return {
+        accepted: false,
+        httpStatus: 400,
+        error: '该点位已由相同出行视角走通确认；如现场出现退化或复发，请切换「仍不便·退回整改」',
+      };
+    }
     return {
       accepted: true,
       profile,
@@ -464,11 +504,11 @@ export function decideWalkthroughVerification(input: WalkthroughInput): Walkthro
       storedType: 'user_verified',
       nextStatus: 'fixed',
       applyVerifiedStamp: true,
-      message: `已完成「${spec.shortLabel}」闭环验收！该点位现已标注实测可通行${pts}`,
+      message: `已完成「${spec.shortLabel}」走通确认！感谢你为后续出行者把关`,
     };
   }
 
-  if (note.length < 4 && checks.length === 0) {
+  if (note.length < 4) {
     return { accepted: false, httpStatus: 400, error: '请简要说明实地通行仍遇到的困难（至少 4 个字，如坡道太陡或宽度不够）' };
   }
   if (input.isGuest && !input.isAdmin) {
@@ -478,12 +518,20 @@ export function decideWalkthroughVerification(input: WalkthroughInput): Walkthro
       error: '退回整改需要正式账号记录责任留痕，请先升级正式账号（或先点上方「目前仍挡道」立即提醒绕行）',
     };
   }
+  const hasHighTrustClosure = !!(input.alreadyVerified || input.isAiVerifiedFixed || input.isAdminResolved);
+  if (hasHighTrustClosure && !input.isOwner && !input.isAdmin && !input.isNearby && !input.hasPhoto) {
+    return {
+      accepted: false,
+      httpStatus: 400,
+      error: '该点位已通过核验或管理员办结，退回整改请开启现场定位（500 米内）或附一张最新现场照片作为凭证',
+    };
+  }
   return {
     accepted: true,
     profile,
     passed: false,
-    checks,
-    note: note || `${spec.shortLabel}发现现场仍不便通过，需进一步整改`,
+    checks: [],
+    note,
     storedType: 'walkthrough_failed',
     nextStatus: input.hasHandler ? 'processing' : input.hasReportedAt ? 'reported' : 'pending',
     applyVerifiedStamp: false,

@@ -4,24 +4,32 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>顺路：城市无障碍路障记录、避障路线与地图</title>
-    <meta name="description" content="出门前先查这一路顺不顺；拍下被占盲道或破损坡道，顺路用视觉模型识别 9 类问题、50 米防重复、自动打码人脸车牌、生成 12345/12315 反映文本并支持 AI 前后对比验真。" />
+    <meta name="description" content="出门前先查这一路顺不顺；拍下被占盲道或破损坡道，顺路用视觉模型识别 9 类问题、50 米防重复、自动打码人脸车牌、登记 12345/后勤工单台账，并由轮椅/视障实际使用者实测验收。" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="顺路：城市无障碍路障记录、避障路线与地图" />
-    <meta property="og:description" content="AI 青年行 · 2026 高校好事计划入选潜力支持项目。免费免注册，支持出门路线排查、自动打码与 AI 对比验真。" />
+    <meta property="og:description" content="AI 青年行 · 2026 高校好事计划入选潜力支持项目。支持出门路线排查、自动隐私打码、可追踪工单台账与轮椅/视障实测闭环。" />
     <meta property="og:image" content="https://www.shunlu.org/share.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/logo.svg" type="image/svg+xml" />
     <meta name="theme-color" content="#f6f7f9" />
-    <link rel="canonical" href="https://www.shunlu.org/" />
     <meta name="site-kind" content="software" />
     <meta name="page-type" content="software" />
     <script>
       (function () {
         var h = location.hostname || '';
-        var p = location.pathname || '/';
+        var rawPath = location.pathname || '/';
+        var p = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
         var isApp = h.indexOf('app.') === 0 || !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-        var isSite = p === '/site' || p === '/download' || (!isApp && (p === '/' || p === '/index.html'));
-        if (!isSite) return;
+        var isKnownAppRoute = /^\/(app|capture|issue|me|rank|report|tasks|pilot|admin)(\/|$)/.test(p);
+        var isSite = p === '/site' || p === '/download' || p.indexOf('/site/') === 0 || p.indexOf('/download/') === 0 || (!isApp && !isKnownAppRoute);
+        if (!isSite) {
+          try {
+            if (localStorage.getItem('shunlu.largeText') === '1') {
+              document.documentElement.classList.add('large-text');
+            }
+          } catch (e) {}
+          return;
+        }
         var d = document.documentElement;
         d.setAttribute('data-type', 'software');
         d.setAttribute('data-radius', 'soft');
@@ -57,7 +65,7 @@
         }
         var st = document.createElement('style');
         st.textContent =
-          'html[data-type="software"]{--p-bg:#f6f7f9;--p-surface:#ebedf2;--p-ink:#111318;--p-muted:#65676c;--p-accent:#0e5fd8;--p-accent-ink:#f6f7f9;--p-action:#0e5fd8;--p-action-ink:#f6f7f9;--p-inv-bg:#111318;--p-inv-surface:#1e2025;--p-inv-ink:#f6f7f9;--p-inv-muted:#95979b;--p-inv-accent:#0e5fd8;--p-inv-accent-ink:#f6f7f9;--p-inv-action:#0e5fd8;--p-inv-action-ink:#f6f7f9;--font-display:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;--font-text:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;--display-weight:500;--display-tracking:-0.03em;--display-tracking-xl:-0.04em;--ly-scale:1}html[data-type="software"] #root{display:contents}';
+          'html[data-type="software"]{--p-bg:#f6f7f9;--p-surface:#ebedf2;--p-ink:#111318;--p-muted:#575b61;--p-accent:#0e5fd8;--p-accent-ink:#f6f7f9;--p-action:#0e5fd8;--p-action-ink:#f6f7f9;--p-inv-bg:#111318;--p-inv-surface:#1e2025;--p-inv-ink:#f6f7f9;--p-inv-muted:#a3a6ac;--p-inv-accent:#60a5fa;--p-inv-accent-ink:#0b1220;--p-inv-action:#60a5fa;--p-inv-action-ink:#0b1220;--font-display:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;--font-text:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;--display-weight:500;--display-tracking:-0.03em;--display-tracking-xl:-0.04em;--ly-scale:1}html[data-type="software"] #root{display:contents}';
         head.appendChild(st);
         var bgScript = document.createElement('script');
         bgScript.src = '/assets/backgrounds/backgrounds.js';

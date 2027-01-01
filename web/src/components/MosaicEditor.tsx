@@ -221,9 +221,10 @@ const MosaicEditor = forwardRef<MosaicHandle, { src: string }>(function MosaicEd
         onPointerCancel={finishStroke}
         onLostPointerCapture={finishStroke}
       />
-      <div className="mt-2.5 flex flex-wrap gap-2 text-[13px]">
+      <div className="mt-2.5 flex flex-wrap gap-2 text-sm">
         <button
           type="button"
+          aria-pressed={editing}
           onClick={() => setEditing((v) => !v)}
           className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 font-semibold transition ${
             editing ? 'bg-brand text-white' : 'border border-slate-200 bg-white text-ink hover:bg-slate-50'
@@ -253,7 +254,7 @@ const MosaicEditor = forwardRef<MosaicHandle, { src: string }>(function MosaicEd
           </button>
         )}
       </div>
-      {editing && <p className="mt-1.5 text-[12px] text-slate-600">用手指在照片上涂抹需要遮挡的人脸或车牌</p>}
+      {editing && <p className="mt-1.5 text-sm text-slate-600">用手指在照片上涂抹需要遮挡的人脸或车牌</p>}
     </div>
   );
 });

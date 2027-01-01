@@ -1,9 +1,15 @@
 import {
-  isAiOnlyStructuralUnverified,
+  getValidVerifiedProfiles,
+  hasExpiredWalkthrough,
   isPassabilityFresh,
   isStaleDynamicIssue,
+  isStructuralHazard,
   isTrustedPassableForSafety,
+  isWalkthroughValidForProfile,
   PASSABILITY_ROUTE_MS,
+  verifierProfileLabel,
+  walkthroughValidMs,
+  type VerifiedProfileRecord,
 } from './passability.js';
 
 export type LatLng = { lat: number; lng: number };
@@ -14,7 +20,7 @@ export type WalkingRoute = {
   distanceMeters: number;
   durationMinutes: number;
   polyline: LatLng[];
-  source: 'tencent' | 'osrm' | 'straight';
+  source: 'tencent' | 'straight';
   estimated: boolean;
 };
 
@@ -40,6 +46,7 @@ export type RouteCandidateIssue = {
   aiVerifiedFixed?: boolean;
   userVerifiedAt?: number | null;
   userVerifiedProfile?: string;
+  verifiedProfiles?: VerifiedProfileRecord[];
   recurrenceCount?: number;
   handlerName?: string;
   handledAt?: number | null;
@@ -62,7 +69,7 @@ export type RouteAccessibilityReport = {
   source: WalkingRoute['source'];
   estimated: boolean;
   polyline: LatLng[];
-  rating: 'smooth' | 'caution' | 'warning';
+  rating: 'smooth' | 'unknown' | 'caution' | 'warning';
   summary: string;
   speechText: string;
   totalCount: number;
@@ -70,6 +77,8 @@ export type RouteAccessibilityReport = {
   rawReportCount: number;
   criticalCount: number;
   obstacles: RouteObstacle[];
+  /** 沿途走廊全量候选点（供切换出行人群时前端重算，不丢失其他人群仍需提醒的已修好结构性点位及近期现场确认信号） */
+  corridorCandidates?: RouteObstacle[];
 };
 
 type ProfileConfig = {
@@ -119,6 +128,12 @@ export function normalizeMobilityProfile(raw: unknown): MobilityProfile {
   return 'all';
 }
 
+function formatVerifiedWho(issue: Pick<RouteCandidateIssue, 'category' | 'userVerifiedAt' | 'userVerifiedProfile' | 'verifiedProfiles'>, nowMs: number): string {
+  const valid = getValidVerifiedProfiles(issue, nowMs);
+  if (valid.length === 0) return '';
+  return valid.map((v) => verifierProfileLabel(v.profile)).join('、');
+}
+
 export function classifyObstacleForProfile(
   issue: Pick<RouteCandidateIssue, 'category' | 'severity'> & {
     status?: RouteCandidateIssue['status'];
@@ -126,35 +141,50 @@ export function classifyObstacleForProfile(
     passAt?: number | null;
     aiVerifiedFixed?: boolean;
     userVerifiedAt?: number | null;
+    userVerifiedProfile?: string;
+    verifiedProfiles?: VerifiedProfileRecord[];
   },
   profile: MobilityProfile,
   nowMs = Date.now(),
 ): { priority: 'critical' | 'normal'; focusReason: string } {
   const cfg = PROFILE_CONFIG[profile];
   if (issue.status === 'fixed') {
-    // 近期路人明确确认「仍挡道」的复发告警优先级最高，绝不能被「照片初审待实测」降级
+    // 近期路人明确确认「仍挡道」的复发告警优先级最高
     const freshBlocked = issue.passStatus === 'blocked' && isPassabilityFresh(issue.passAt, nowMs, PASSABILITY_ROUTE_MS);
     if (freshBlocked) {
       const focus = profile === 'all' ? issue.severity >= 3 : cfg.focusCategories.has(issue.category);
-      return { priority: focus ? 'critical' : 'normal', focusReason: '此前已整改，近期再次收到受阻反馈' };
+      return { priority: focus ? 'critical' : 'normal', focusReason: '此前已修好，近期又有人反馈还挡着' };
     }
-    if (
-      isAiOnlyStructuralUnverified({
-        status: issue.status,
-        category: issue.category,
-        aiVerifiedFixed: issue.aiVerifiedFixed,
-        userVerifiedAt: issue.userVerifiedAt,
-      })
-    ) {
+    if (isStructuralHazard(issue.category) && !isWalkthroughValidForProfile(issue, profile, nowMs)) {
+      const who = formatVerifiedWho(issue, nowMs);
+      if (who) {
+        if (profile === 'all') {
+          return {
+            priority: 'normal',
+            focusReason: `已有${who}走通，其他出行需求仍请留意现场情况`,
+          };
+        }
+        return {
+          priority: cfg.focusCategories.has(issue.category) ? 'critical' : 'normal',
+          focusReason: `已有${who}走通，但还没有${PROFILE_CONFIG[profile].label}用户走过，请留意坡度与宽度`,
+        };
+      }
+      if (hasExpiredWalkthrough(issue, nowMs)) {
+        const days = Math.round(walkthroughValidMs(issue.category) / 86400_000);
+        return {
+          priority: 'normal',
+          focusReason: `上次走通确认已超 ${days} 天，现场设施状态可能已变化，请留意`,
+        };
+      }
       return {
         priority: 'normal',
         focusReason: issue.aiVerifiedFixed
-          ? '仅 AI 照片初审通过，尚未经轮椅/视障用户实测，请留意坡度与宽度'
-          : '已标记整改，尚未经轮椅/视障用户实测，请留意坡度与宽度',
+          ? '看照片已清理，但还没人走过，请留意坡度与宽度'
+          : '已标为修好，但还没人走过，请留意坡度与宽度',
       };
     }
     const focus = profile === 'all' ? issue.severity >= 3 : cfg.focusCategories.has(issue.category);
-    return { priority: focus ? 'critical' : 'normal', focusReason: '此前已整改，近期再次收到受阻反馈' };
+    return { priority: focus ? 'critical' : 'normal', focusReason: '此前已修好，近期又有人反馈还挡着' };
   }
   if (profile === 'all') {
     return issue.severity >= 3
@@ -194,14 +224,46 @@ function formatPassAgeZh(ts: number, nowMs: number): string {
   return `${Math.floor(hrs / 24)} 天前`;
 }
 
-export function shouldIncludeFixedOnRoute(o: RouteCandidateIssue, nowMs: number): boolean {
+/** 走廊上是否值得保留进候选集合（供后续按任意出行人群重算，以及判断路段是否存在近期现场确认） */
+export function isCorridorRelevantIssue(o: RouteCandidateIssue, nowMs: number): boolean {
   if (o.status !== 'fixed') return true;
   if (o.passStatus === 'blocked' && isFreshRoutePass(o, nowMs)) return true;
-  if (isAiOnlyStructuralUnverified(o)) return true;
+  if (isStructuralHazard(o.category)) return true;
+  if (isTrustedPassableForRoute(o, nowMs)) return true;
+  if (getValidVerifiedProfiles(o, nowMs).length > 0) return true;
   return false;
 }
 
-/** 首次排查与切换出行需求共用排序。先播报仍有风险的点位，明确提示超 48 小时未复核的旧动态信息及仅照片初审待实测点位。 */
+export function shouldIncludeFixedOnRoute(
+  o: RouteCandidateIssue,
+  nowMs: number,
+  profile: MobilityProfile = 'all',
+): boolean {
+  if (o.status !== 'fixed') return true;
+  if (o.passStatus === 'blocked' && isFreshRoutePass(o, nowMs)) return true;
+  if (isStructuralHazard(o.category) && !isWalkthroughValidForProfile(o, profile, nowMs)) return true;
+  return false;
+}
+
+/** 判断走廊上是否存在对当前人群有效的近期现场通行确认（无障碍物且有近期现场确认才可评为绿色 smooth） */
+export function hasVerifiedClearOnCorridor(
+  corridor: RouteCandidateIssue[],
+  profile: MobilityProfile,
+  nowMs: number,
+): boolean {
+  return corridor.some((o) => {
+    if (o.passStatus === 'blocked' && isFreshRoutePass(o, nowMs)) return false;
+    if (o.status === 'fixed') {
+      if (isStructuralHazard(o.category)) {
+        return isWalkthroughValidForProfile(o, profile, nowMs);
+      }
+      return isTrustedPassableForRoute(o, nowMs) || getValidVerifiedProfiles(o, nowMs).length > 0;
+    }
+    return isTrustedPassableForRoute(o, nowMs);
+  });
+}
+
+/** 首次排查与切换出行需求共用排序。没有记录的路线返回 unknown（灰色），仅当沿途有近期现场确认且无未解决路障时才给绿色 smooth。 */
 export function buildRouteSummary(
   distanceMetersValue: number,
   durationMinutes: number,
@@ -209,24 +271,35 @@ export function buildRouteSummary(
   profile: MobilityProfile,
   nowMs = Date.now(),
   estimated = false,
+  hasRecentClearConfirm = false,
 ): Pick<RouteAccessibilityReport, 'rating' | 'summary' | 'speechText' | 'criticalCount'> {
   const distText = formatMetersZh(distanceMetersValue);
   const prefix = estimated ? '未取得步行路线，以下为直线估算，实际路况可能不同。' : '';
   if (!obstacles.length) {
-    const summary = estimated
-      ? `${prefix}约 ${distText}，附近暂无路障记录，无法判断实际道路能否通行。`
-      : `全程 ${distText}（约步行 ${durationMinutes} 分钟），沿途暂未发现未整改路障，请留意实际路况。`;
-    return { rating: estimated ? 'caution' : 'smooth', summary, speechText: summary, criticalCount: 0 };
+    if (estimated) {
+      const summary = `${prefix}约 ${distText}，这条路还没有人记录过，无法判断实际道路能否通行。`;
+      return { rating: 'unknown', summary, speechText: summary, criticalCount: 0 };
+    }
+    if (hasRecentClearConfirm) {
+      const summary = `全程 ${distText}（约步行 ${durationMinutes} 分钟），沿途点位近期已有现场确认可通行，暂未发现阻碍。`;
+      return { rating: 'smooth', summary, speechText: summary, criticalCount: 0 };
+    }
+    const summary = `全程 ${distText}（约步行 ${durationMinutes} 分钟），这条路还没有人记录过，不代表没有障碍，请留意实际路况。`;
+    return { rating: 'unknown', summary, speechText: summary, criticalCount: 0 };
   }
 
   const criticalCount = obstacles.filter((o) => o.priority === 'critical').length;
   const blocked = (o: RouteObstacle) => o.passStatus === 'blocked' && isFreshRoutePass(o, nowMs);
-  const aiOnlyCaution = (o: RouteObstacle) => isAiOnlyStructuralUnverified(o) && !blocked(o);
+  const structuralCaution = (o: RouteObstacle) =>
+    o.status === 'fixed' &&
+    isStructuralHazard(o.category) &&
+    !isWalkthroughValidForProfile(o, profile, nowMs) &&
+    !blocked(o);
   const urgent = (o: RouteObstacle) => o.priority === 'critical' || o.severity >= 3 || blocked(o);
   const passable: RouteObstacle[] = [];
   const active: RouteObstacle[] = [];
   for (const o of obstacles) {
-    if (aiOnlyCaution(o)) {
+    if (structuralCaution(o)) {
       passable.push(o);
     } else if (isTrustedPassableForRoute(o, nowMs)) {
       passable.push(o);
@@ -247,31 +320,41 @@ export function buildRouteSummary(
   const countText = `${obstacles.length} 处${hasRecurrenceOrCaution ? '路况提醒' : '未整改路障'}`;
   const focus = profile !== 'all' && criticalCount ? `（${criticalCount} 处与${PROFILE_CONFIG[profile].label}相关）` : '';
   const countBlocked = blockedItems.length;
-  const aiCautionCount = passable.filter(aiOnlyCaution).length;
-  const recentPassCount = passable.length - aiCautionCount;
+  const cautionItems = passable.filter(structuralCaution);
+  const cautionCount = cautionItems.length;
+  const recentPassCount = passable.length - cautionCount;
   const staleCount = active.filter((o) => isStaleDynamicIssue(o, nowMs)).length;
-  const passHint = recentPassCount ? `，其中 ${recentPassCount} 处近期有路人确认现在可以走了` : '';
-  const blockHint = countBlocked ? `，${countBlocked} 处近期有路人反馈仍挡道` : '';
-  const aiHint = aiCautionCount ? `，${aiCautionCount} 处仅通过照片初审待实测` : '';
+  const passHint = recentPassCount ? `，其中 ${recentPassCount} 处近期有现场确认现在可以走了` : '';
+  const blockHint = countBlocked ? `，${countBlocked} 处近期有人反馈还挡着` : '';
+  const aiHint = cautionCount ? `，${cautionCount} 处尚未经当前出行人群走通` : '';
   const staleHint = !countBlocked && staleCount > 0 && staleCount === active.length ? '（均超过 48 小时未复核，现场可能已变化）' : '';
   const context = `${prefix}全程约 ${distText}，沿途有 ${countText}${focus}`;
 
   const summary = active.length
     ? `${context}${blockHint}${passHint}${aiHint}${staleHint}。${formatMetersZh(lead.alongMeters)}处${lead.title}，建议提前绕行。`
-    : aiCautionCount > 0 && recentPassCount === 0
-      ? `${context}，已通过照片初审但尚未经实际使用者实测，通行时请留意坡度与宽度。`
-      : `${context}，均有路人在近 24 小时内确认现在可以走了${aiHint}，通行时仍请留意。`;
+    : cautionCount > 0 && recentPassCount === 0
+      ? `${context}，尚未经当前出行人群走通，通行时请留意坡度与宽度。`
+      : cautionCount > 0
+        ? `${context}，其中 ${recentPassCount} 处近期有现场确认现在可以走了，${cautionCount} 处尚未经当前出行人群走通，通行时仍请留意。`
+        : `${context}，均有现场路人在近 24 小时内确认现在可以走了，通行时仍请留意。`;
 
   const highlights = ordered
     .slice(0, 3)
     .map((o) => {
       const dup = o.reportCount > 1 ? `，共${o.reportCount}次上报` : '';
       let note = '';
-      if (aiOnlyCaution(o)) {
-        note = o.aiVerifiedFixed ? '，仅AI照片初审通过，尚未经实际使用者实测' : '，已标记整改，尚未经实际使用者实测';
+      if (structuralCaution(o)) {
+        const who = formatVerifiedWho(o, nowMs);
+        note = who
+          ? `，已有${who}走通，其他人群请留意`
+          : hasExpiredWalkthrough(o, nowMs)
+            ? '，上次实测已过期，请留意现场变化'
+            : o.aiVerifiedFixed
+              ? '，看照片已清理，还没人走过'
+              : '，已标为修好，还没人走过';
       } else if (o.passAt && (blocked(o) || isTrustedPassableForRoute(o, nowMs))) {
         const who = o.passNearby ? '附近路人' : '路人';
-        const signal = blocked(o) ? '目前仍挡道' : '现在可以走了';
+        const signal = blocked(o) ? '目前还挡着' : '现在可以走了';
         note = `，${formatPassAgeZh(o.passAt, nowMs)}${who}确认${signal}`;
       } else if (isStaleDynamicIssue(o, nowMs)) {
         note = `，${formatPassAgeZh(o.createdAt, nowMs)}发现，超48小时无人复核可能已变化`;
@@ -281,7 +364,12 @@ export function buildRouteSummary(
     .join('；');
   const ending = active.length ? '建议提前规划绕行。' : '通行时仍请小心留意实际路况。';
   const speechText = `顺路出行提醒：${context}${blockHint}，预计步行 ${durationMinutes} 分钟。请注意：${highlights}。${ending}`;
-  return { rating: active.some(urgent) ? 'warning' : 'caution', summary, speechText, criticalCount };
+  const rating: RouteAccessibilityReport['rating'] = active.some(urgent)
+    ? 'warning'
+    : active.length === 0 && cautionCount === 0 && recentPassCount > 0 && !estimated
+      ? 'smooth'
+      : 'caution';
+  return { rating, summary, speechText, criticalCount };
 }
 
 export function recomputeRouteForProfile(
@@ -289,16 +377,19 @@ export function recomputeRouteForProfile(
   profile: MobilityProfile,
   nowMs = Date.now(),
 ): RouteAccessibilityReport {
-  const obstacles = base.obstacles
-    .filter((o) => shouldIncludeFixedOnRoute(o, nowMs))
+  const sourcePool = base.corridorCandidates ?? base.obstacles;
+  const obstacles = sourcePool
+    .filter((o) => shouldIncludeFixedOnRoute(o, nowMs, profile))
     .map((o) => ({ ...o, ...classifyObstacleForProfile(o, profile, nowMs) }))
     .sort(compareAlongRoute);
+  const hasRecentClear = hasVerifiedClearOnCorridor(sourcePool, profile, nowMs);
   return {
     ...base,
     profile,
     obstacles,
+    corridorCandidates: sourcePool,
     totalCount: obstacles.length,
     rawReportCount: obstacles.reduce((sum, o) => sum + (o.reportCount || 1), 0),
-    ...buildRouteSummary(base.distanceMeters, base.durationMinutes, obstacles, profile, nowMs, base.estimated),
+    ...buildRouteSummary(base.distanceMeters, base.durationMinutes, obstacles, profile, nowMs, base.estimated, hasRecentClear),
   };
 }

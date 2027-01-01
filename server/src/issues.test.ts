@@ -52,8 +52,8 @@ it('keeps a fresh recurrence visible on the route without reopening a closed tic
   assert.equal(report.obstacles[0].status, 'fixed');
   assert.doesNotMatch(report.obstacles[0].focusReason, /未整改/);
   assert.equal(report.rating, 'warning');
-  assert.match(report.summary, /仍挡道/);
-  assert.match(report.speechText, /仍挡道/);
+  assert.match(report.summary, /还挡着/);
+  assert.match(report.speechText, /还挡着/);
   assert.doesNotMatch(report.summary, /未整改路障/);
   assert.equal(queryActionableIssues({}).counts.fixed, 3);
   const afterExpiry = recomputeRouteForProfile(report, 'wheelchair', now + day);
@@ -63,10 +63,11 @@ it('keeps a fresh recurrence visible on the route without reopening a closed tic
 
 it('speaks active obstacles before a priority obstacle reported clear', () => {
   issue('单车已移走', { pass: 'passable', at: now });
+  db.exec("UPDATE issues SET pass_nearby = 1 WHERE id = '单车已移走'");
   issue('电梯停用', { category: '无障碍电梯故障', lat: 39.905, pass: 'blocked', at: now });
   const report = checkRoute();
   assert.match(report.summary, /电梯停用/);
-  assert.match(report.speechText, /电梯停用.*仍挡道/);
+  assert.match(report.speechText, /电梯停用.*还挡着/);
   assert.ok(report.speechText.indexOf('电梯停用') < report.speechText.indexOf('单车已移走'));
 });
 
@@ -82,7 +83,7 @@ it('keeps structural damage in quick checks after an unlocated guest reports a c
 
 it('warns about a straight-line estimate even with no reports', () => {
   const report = checkRoute(true);
-  assert.equal(report.rating, 'caution');
+  assert.equal(report.rating, 'unknown');
   assert.match(report.summary, /直线估算/);
   assert.match(report.speechText, /直线估算/);
   assert.doesNotMatch(report.speechText, /可以顺路出行/);
@@ -106,8 +107,9 @@ it('uses the same alerts on the server and after switching mobility profiles', (
 it('expires a merged passable signal with the earliest contributing confirmation', () => {
   issue('较早确认', { pass: 'passable', at: now - day + 60_000 });
   issue('刚刚确认', { pass: 'passable', at: now });
+  db.exec('UPDATE issues SET pass_nearby = 1');
   const base = checkRoute();
-  assert.equal(base.rating, 'caution');
+  assert.equal(base.rating, 'smooth');
   assert.equal(base.obstacles[0].reportCount, 2);
   const later = recomputeRouteForProfile(base, 'blind', now + 120_000);
   assert.equal(later.rating, 'warning');

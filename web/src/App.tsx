@@ -26,19 +26,29 @@ export const isAppEntryHost = () => Capacitor.isNativePlatform() || window.locat
 export const appHomePath = () => (isAppEntryHost() ? '/' : '/app');
 
 const PageFallback = (
-  <div className="safe-top grid min-h-[50vh] place-items-center text-[14px] text-slate-600">加载中…</div>
+  <div
+    className="safe-top grid min-h-[50vh] place-items-center text-base text-slate-600"
+    style={{ minHeight: '50vh', display: 'grid', placeItems: 'center', color: '#475569', fontSize: 14 }}
+  >
+    加载中…
+  </div>
 );
+
+const KNOWN_APP_ROUTE_RE = /^\/(app|capture|issue|me|rank|report|tasks|pilot|admin)(\/|$)/;
 
 export default function App() {
   const { toast } = useApp();
   const loc = useLocation();
   const nav = useNavigate();
   const appHost = isAppEntryHost();
-  const isAdmin = loc.pathname.startsWith('/admin');
+  const normPath = loc.pathname.length > 1 ? loc.pathname.replace(/\/+$/, '') : loc.pathname;
+  const isAdmin = normPath === '/admin' || normPath.startsWith('/admin/');
   const isSite =
-    loc.pathname.startsWith('/site') ||
-    loc.pathname.startsWith('/download') ||
-    (!appHost && (loc.pathname === '/' || loc.pathname === '/index.html'));
+    normPath === '/site' ||
+    normPath.startsWith('/site/') ||
+    normPath === '/download' ||
+    normPath.startsWith('/download/') ||
+    (!appHost && !KNOWN_APP_ROUTE_RE.test(normPath));
   const isFullPage = isAdmin || isSite;
   const showNav =
     !isFullPage &&
@@ -114,8 +124,6 @@ export default function App() {
               <Route path="/" element={appHost ? <Home /> : <Landing />} />
               <Route path="/index.html" element={appHost ? <Home /> : <Landing />} />
               <Route path="/app" element={<Home />} />
-              <Route path="/site" element={<Landing />} />
-              <Route path="/download" element={<Landing />} />
               <Route path="/capture" element={<Capture />} />
               <Route path="/issue/:id" element={<IssuePage />} />
               <Route path="/me" element={<Me />} />
@@ -124,7 +132,7 @@ export default function App() {
               <Route path="/tasks" element={<Tasks />} />
               <Route path="/pilot" element={<Pilot />} />
               <Route path="/admin" element={<Admin />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
+              <Route path="*" element={<Navigate to={appHomePath()} replace />} />
             </Routes>
           </Suspense>
         </ErrorBoundary>

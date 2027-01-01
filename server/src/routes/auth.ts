@@ -12,6 +12,8 @@ import {
   validNickname,
 } from '../lib/http.js';
 import { computeBadges, ISSUE_SELECT, levelOf, publicIssue } from '../lib/issues.js';
+import { removeUploadQuietly } from '../lib/media.js';
+import { moderatePublicText } from '../lib/moderation.js';
 import { createSession, getUser } from '../lib/session.js';
 
 export const authRoutes = new Hono();
@@ -20,6 +22,8 @@ async function registerFormalAccount(c: Context, opts: { pwdError: string; dupEr
   const body = await c.req.json().catch(() => ({}));
   const check = validNickname(body.nickname);
   if (!check.ok) return c.json({ error: check.error }, 400);
+  const nickMod = moderatePublicText(check.value, { fieldLabel: '昵称' });
+  if (!nickMod.ok) return c.json({ error: nickMod.error }, 400);
   const password = String(body.password || '');
   if (password.length < 6 || password.length > 64) return c.json({ error: opts.pwdError }, 400);
   if (!rateLimit(`reg:${clientIp(c)}`, 15, 3600_000)) return c.json({ error: opts.limitError }, 429);
@@ -73,7 +77,7 @@ authRoutes.post('/api/auth/login', async (c) => {
   }
 
   const user = db.prepare('SELECT * FROM users WHERE LOWER(nickname) = LOWER(?)').get(name) as User | undefined;
-  if (!user || user.id === 'system_admin') return c.json({ error: '昵称或密码错误' }, 401);
+  if (!user || user.id === 'system_admin' || user.id === 'deleted_user') return c.json({ error: '昵称或密码错误' }, 401);
   if (user.is_guest) {
     return c.json({ error: '该昵称是临时访客账号，请在原设备点击「升级正式账号」设置昵称与密码' }, 400);
   }
@@ -83,7 +87,16 @@ authRoutes.post('/api/auth/login', async (c) => {
   if (!verifyPassword(password, user.password_hash)) return c.json({ error: '昵称或密码错误' }, 401);
 
   const sessionToken = createSession(user.id);
-  return c.json({ id: user.id, token: sessionToken, nickname: user.nickname, role: user.role, hasPassword: true, isGuest: false });
+  return c.json({
+    id: user.id,
+    token: sessionToken,
+    nickname: user.nickname,
+    role: user.role,
+    verifiedRole: user.verified_role || '',
+    verifiedOrg: user.verified_org || '',
+    hasPassword: true,
+    isGuest: false,
+  });
 });
 
 authRoutes.post('/api/auth/guest', (c) => {
@@ -129,6 +142,8 @@ authRoutes.post('/api/auth/upgrade', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const check = validNickname(body.nickname);
   if (!check.ok) return c.json({ error: check.error }, 400);
+  const upgradeNickMod = moderatePublicText(check.value, { fieldLabel: '昵称' });
+  if (!upgradeNickMod.ok) return c.json({ error: upgradeNickMod.error }, 400);
   const password = String(body.password || '');
   if (password.length < 6 || password.length > 64) return c.json({ error: '请设置 6–64 位登录密码' }, 400);
   if (!rateLimit(`reg:${clientIp(c)}`, 15, 3600_000)) return c.json({ error: '操作太频繁，请稍后再试' }, 429);
@@ -178,6 +193,7 @@ authRoutes.get('/api/me', (c) => {
         (SELECT COUNT(*) FROM confirmations c JOIN issues i ON i.id = c.issue_id WHERE c.user_id = u.id AND i.hidden = 0) AS helped,
         (SELECT COUNT(*) FROM updates up JOIN issues i ON i.id = up.issue_id WHERE up.user_id = u.id AND up.type IN ('fixed','recheck','fixed_claim') AND i.hidden = 0) AS rechecks,
         (SELECT COUNT(DISTINCT up.issue_id) FROM updates up JOIN issues i ON i.id = up.issue_id WHERE up.user_id = u.id AND up.type = 'user_verified' AND i.hidden = 0) AS walkthroughs,
+        (SELECT COUNT(*) FROM updates up JOIN issues i ON i.id = up.issue_id WHERE up.user_id = u.id AND up.type IN ('passable','still_blocked','user_verified') AND i.hidden = 0) AS helpTrips,
         (SELECT COUNT(*) FROM issues i WHERE i.hidden = 0 AND (
           i.handler_user_id = u.id OR EXISTS (
             SELECT 1 FROM updates up
@@ -215,7 +231,7 @@ authRoutes.get('/api/me', (c) => {
     ? 0
     : (
         db
-          .prepare("SELECT COUNT(*) AS n FROM users WHERE is_guest = 0 AND id <> 'system_admin' AND (created_at < ? OR (created_at = ? AND id <= ?))")
+          .prepare("SELECT COUNT(*) AS n FROM users WHERE is_guest = 0 AND id NOT IN ('system_admin', 'deleted_user') AND (created_at < ? OR (created_at = ? AND id <= ?))")
           .get(user.created_at, user.created_at, user.id) as { n: number }
       ).n;
 
@@ -232,6 +248,8 @@ authRoutes.get('/api/me', (c) => {
     seq,
     nickname: user.nickname,
     role: user.role,
+    verifiedRole: user.verified_role || '',
+    verifiedOrg: user.verified_org || '',
     hasPassword: !!user.password_hash,
     isGuest: !!user.is_guest,
     guestQuota: user.is_guest ? { dailyIssueLimit: GUEST_DAILY_ISSUES, todayIssues, analyzeHourlyLimit: GUEST_ANALYZE_HOURLY } : null,
@@ -251,6 +269,8 @@ authRoutes.patch('/api/me', async (c) => {
   const { nickname } = await c.req.json().catch(() => ({}));
   const check = validNickname(nickname);
   if (!check.ok) return c.json({ error: check.error }, 400);
+  const renameMod = moderatePublicText(check.value, { fieldLabel: '昵称' });
+  if (!renameMod.ok) return c.json({ error: renameMod.error }, 400);
   const dup = db.prepare('SELECT id FROM users WHERE LOWER(nickname) = LOWER(?) AND id <> ?').get(check.value, user.id);
   if (dup) return c.json({ error: '该昵称已被其他用户使用，请换一个', code: 'NICKNAME_TAKEN' }, 409);
   const syncRename = db.transaction(() => {
@@ -288,4 +308,49 @@ authRoutes.post('/api/me/password', async (c) => {
   });
   updatePwd();
   return c.json({ ok: true });
+});
+
+/** 注销账号：清除昵称、密码与所有会话，并按用户选择匿名保留公开记录或将本人记录一并标记 7 天后彻底删除 */
+authRoutes.post('/api/me/delete', async (c) => {
+  const user = getUser(c);
+  if (!user) return c.json({ error: '未登录' }, 401);
+  if (user.id === 'system_admin' || user.id === 'deleted_user') {
+    return c.json({ error: '内置系统账号不可注销' }, 403);
+  }
+  const body = await c.req.json().catch(() => ({}));
+  const mode = body.mode === 'delete_all' ? 'delete_all' : 'anonymize';
+  if (!user.is_guest && user.password_hash) {
+    const pwd = String(body.password || '');
+    if (!pwd || pwd.length > 64 || !verifyPassword(pwd, user.password_hash)) {
+      return c.json({ error: '请输入正确的当前密码以确认注销' }, 400);
+    }
+  }
+  const draftPhotos = (db.prepare('SELECT photo FROM drafts WHERE user_id = ?').all(user.id) as { photo: string }[]).map(
+    (d) => d.photo,
+  );
+  const ts = now();
+  const purgeAccount = db.transaction(() => {
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
+    db.prepare('DELETE FROM drafts WHERE user_id = ?').run(user.id);
+    if (mode === 'delete_all') {
+      db.prepare('UPDATE issues SET hidden = 1, deleted_at = ?, updated_at = ? WHERE user_id = ? AND hidden = 0').run(
+        ts,
+        ts,
+        user.id,
+      );
+    }
+    db.prepare("UPDATE issues SET user_id = 'deleted_user' WHERE user_id = ?").run(user.id);
+    db.prepare("UPDATE issues SET handler_user_id = 'deleted_user', handler_name = '已注销用户' WHERE handler_user_id = ?").run(user.id);
+    db.prepare("UPDATE issues SET pass_user_id = 'deleted_user', pass_by = '已注销用户' WHERE pass_user_id = ?").run(user.id);
+    db.prepare("UPDATE issues SET user_verified_user_id = 'deleted_user', user_verified_by = '已注销用户' WHERE user_verified_user_id = ?").run(user.id);
+    db.prepare("UPDATE issues SET report_submitted_user_id = 'deleted_user', report_submitted_by = '已注销用户' WHERE report_submitted_user_id = ?").run(user.id);
+    db.prepare("UPDATE updates SET user_id = 'deleted_user', actor_name = CASE WHEN actor_name <> '' THEN '已注销用户' ELSE '' END WHERE user_id = ?").run(user.id);
+    db.prepare("INSERT OR IGNORE INTO confirmations (issue_id, user_id, created_at) SELECT issue_id, 'deleted_user', created_at FROM confirmations WHERE user_id = ?").run(user.id);
+    db.prepare('DELETE FROM confirmations WHERE user_id = ?').run(user.id);
+    db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
+    db.prepare('DELETE FROM report_cache').run();
+  });
+  purgeAccount();
+  for (const p of draftPhotos) await removeUploadQuietly(p);
+  return c.json({ ok: true, mode });
 });

@@ -11,6 +11,7 @@ type Props = { nickname: string; seq?: number; level: string; issues: number; ha
 /** 生成分享海报（Canvas 绘制） */
 export default function Poster({ nickname, seq, level, issues, handled = 0, confirmed, fixed, onClose }: Props) {
   const [url, setUrl] = useState('');
+  const [genError, setGenError] = useState('');
   const { toast } = useApp();
   const mode = useMemo(getShareMode, []);
   const [sharing, setSharing] = useState(false);
@@ -55,83 +56,94 @@ export default function Poster({ nickname, seq, level, issues, handled = 0, conf
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    setGenError('');
     (async () => {
-      const W = 750;
-      const H = 1200;
-      const c = document.createElement('canvas');
-      c.width = W;
-      c.height = H;
-      const ctx = c.getContext('2d')!;
-      const g = ctx.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, '#2563eb');
-      g.addColorStop(1, '#0e5fd8');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
+      try {
+        const W = 750;
+        const H = 1200;
+        const c = document.createElement('canvas');
+        c.width = W;
+        c.height = H;
+        const ctx = c.getContext('2d');
+        if (!ctx) throw new Error('当前环境不支持生成海报');
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, '#2563eb');
+        g.addColorStop(1, '#0e5fd8');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
 
-      // 装饰：盲道圆点
-      ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      for (let x = 40; x < W; x += 60) for (let y = 40; y < 300; y += 60) (ctx.beginPath(), ctx.arc(x, y, 10, 0, Math.PI * 2), ctx.fill());
+        // 装饰：盲道圆点
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        for (let x = 40; x < W; x += 60) for (let y = 40; y < 300; y += 60) (ctx.beginPath(), ctx.arc(x, y, 10, 0, Math.PI * 2), ctx.fill());
 
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold 76px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText('顺路', 60, 150);
-      ctx.font = '32px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText('随手拍，让每条路都顺', 60, 210);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 76px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.fillText('顺路', 60, 150);
+        ctx.font = '32px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.fillText('随手拍，让每条路都顺', 60, 210);
 
-      // 卡片
-      ctx.fillStyle = '#fff';
-      roundRect(ctx, 50, 300, W - 100, 600, 36);
-      ctx.fill();
-      ctx.fillStyle = '#0f172a';
-      ctx.font = 'bold 44px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText(nickname, 100, 390);
-      ctx.fillStyle = '#0e5fd8';
-      ctx.font = '30px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText(seq ? `第 ${seq} 号顺路体检官 · ${level}` : level, 100, 445);
-
-      const items = [
-        [issues, '标记问题'],
-        [handled, '参与处理'],
-        [fixed, '推动整改'],
-      ] as const;
-      items.forEach(([n, label], i) => {
-        const x = 100 + i * 190;
+        // 卡片
+        ctx.fillStyle = '#fff';
+        roundRect(ctx, 50, 300, W - 100, 600, 36);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 44px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.fillText(nickname, 100, 390);
         ctx.fillStyle = '#0e5fd8';
-        ctx.font = 'bold 72px "PingFang SC", "Microsoft YaHei", sans-serif';
-        ctx.fillText(String(n), x, 580);
-        ctx.fillStyle = '#64748b';
-        ctx.font = '28px "PingFang SC", "Microsoft YaHei", sans-serif';
-        ctx.fillText(label, x, 625);
-      });
+        ctx.font = '30px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.fillText(seq ? `第 ${seq} 号顺路体检官 · ${level}` : level, 100, 445);
 
-      ctx.fillStyle = '#334155';
-      ctx.font = '30px "PingFang SC", "Microsoft YaHei", sans-serif';
-      const summaryLine =
-        issues > 0 && handled > 0
-          ? `我在顺路标记了 ${issues} 处无障碍问题，并参与处理确认了 ${handled} 处路障，帮视障和轮椅朋友提前避开障碍。`
-          : handled > 0
-            ? `我在顺路顺手处理并确认了 ${handled} 处无障碍路况，帮准备出门的视障和轮椅朋友少走弯路。`
-            : `我在顺路标记了 ${issues} 个无障碍问题，获得 ${confirmed} 次市民确认，帮出行不便的朋友提前避开路障。`;
-      wrap(ctx, summaryLine, 100, 720, W - 200, 46);
+        const items = [
+          [issues, '标记问题'],
+          [handled, '参与处理'],
+          [fixed, '推动整改'],
+        ] as const;
+        items.forEach(([n, label], i) => {
+          const x = 100 + i * 190;
+          ctx.fillStyle = '#0e5fd8';
+          ctx.font = 'bold 72px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.fillText(String(n), x, 580);
+          ctx.fillStyle = '#64748b';
+          ctx.font = '28px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.fillText(label, x, 625);
+        });
 
-      // 二维码
-      const qr = await QRCode.toDataURL(location.origin, { margin: 1, width: 220, color: { dark: '#0f172a', light: '#ffffff' } });
-      const img = new Image();
-      img.src = qr;
-      await img.decode();
-      ctx.fillStyle = '#fff';
-      roundRect(ctx, 60, 950, 200, 200, 20);
-      ctx.fill();
-      ctx.drawImage(img, 70, 960, 180, 180);
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold 36px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText('扫码一起体检', 300, 1030);
-      ctx.font = '26px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillStyle = 'rgba(255,255,255,0.8)';
-      ctx.fillText('看到路障，拍一张就是做好事', 300, 1080);
+        ctx.fillStyle = '#334155';
+        ctx.font = '30px "PingFang SC", "Microsoft YaHei", sans-serif';
+        const summaryLine =
+          issues > 0 && handled > 0
+            ? `我在顺路标记了 ${issues} 处无障碍问题，并参与处理确认了 ${handled} 处路障，帮视障和轮椅朋友提前避开障碍。`
+            : handled > 0
+              ? `我在顺路顺手处理并确认了 ${handled} 处无障碍路况，帮准备出门的视障和轮椅朋友少走弯路。`
+              : `我在顺路标记了 ${issues} 个无障碍问题，获得 ${confirmed} 次市民确认，帮出行不便的朋友提前避开路障。`;
+        wrap(ctx, summaryLine, 100, 720, W - 200, 46);
 
-      setUrl(c.toDataURL('image/png'));
+        // 二维码
+        const qr = await QRCode.toDataURL(location.origin, { margin: 1, width: 220, color: { dark: '#0f172a', light: '#ffffff' } });
+        const img = new Image();
+        img.src = qr;
+        await img.decode();
+        if (cancelled) return;
+        ctx.fillStyle = '#fff';
+        roundRect(ctx, 60, 950, 200, 200, 20);
+        ctx.fill();
+        ctx.drawImage(img, 70, 960, 180, 180);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 36px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.fillText('扫码一起体检', 300, 1030);
+        ctx.font = '26px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,0.8)';
+        ctx.fillText('看到路障，拍一张就是做好事', 300, 1080);
+
+        setUrl(c.toDataURL('image/png'));
+      } catch (e) {
+        if (!cancelled) setGenError((e as Error)?.message || '海报生成失败，请稍后重试');
+      }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [nickname, seq, level, issues, handled, confirmed, fixed]);
 
   // 通过 Portal 挂到 body：页面容器带有入场动画 transform，会让 fixed 弹窗相对容器定位并被裁切
@@ -164,10 +176,12 @@ export default function Poster({ nickname, seq, level, issues, handled = 0, conf
             style={{ maxHeight: 'calc(100dvh - var(--sat, 0px) - var(--sab, 0px) - 200px)' }}
             onClick={(e) => e.stopPropagation()}
           />
+        ) : genError ? (
+          <p role="alert" className="rounded-xl bg-white/15 px-4 py-3 text-base text-white">{genError}</p>
         ) : (
           <p className="text-white">生成中…</p>
         )}
-        <p className="mt-4 text-[14px] text-white/85">{mode === 'native' ? '保存到相册，或直接分享给微信好友' : '长按图片保存或分享'}</p>
+        <p className="mt-4 text-base text-white/85">{mode === 'native' ? '保存到相册，或直接分享给微信好友' : '长按图片保存或分享'}</p>
         {url && (
           <div className="mt-3 flex flex-wrap items-center justify-center gap-3">
             {mode === 'native' && (

@@ -77,7 +77,7 @@ export default function Landing() {
             title: item.title,
             address: [item.address || item.city, item.category].filter(Boolean).join(' · '),
             status: item.status,
-            thumb: idx === 0 && item.photo ? assetUrl(item.photo) : '',
+            thumb: item.photo ? assetUrl(item.photo) : '',
             color: ['#dce6f5', '#e8dfd0', '#dfe7dd', '#e5e7eb'][idx % 4],
           }))
         : FALLBACK_HERO_ROWS,
@@ -85,10 +85,12 @@ export default function Landing() {
   );
 
   const proofLine = stats
-    ? `线上已标记 ${stats.issues} 处路障，核实整改 ${stats.fixed} 处，累计 ${stats.confirmations} 次市民确认，覆盖 ${stats.cities} 座城市。`
-    : '打开地图查看市民上报和最新处理进展。';
+    ? stats.issues < 20
+      ? '正在征集第一批现场记录，欢迎拍下身边的无障碍路障。'
+      : `地图现有 ${stats.issues} 处记录，其中已标修好 ${stats.fixed} 处、经实际使用者走通 ${stats.userVerified ?? 0} 处，覆盖 ${stats.cities} 座城市。`
+    : '打开地图查看市民现场记录与最新通行状况。';
 
-  const versionLabel = ver ? `v${ver.version}` : 'v1.5.0';
+  const versionLabel = ver ? `v${ver.version}` : 'v1.5.1';
 
   return (
     <>

@@ -118,10 +118,10 @@ describe('spatial module', () => {
     assert.equal(wheelReport.obstacles[1].priority, 'critical', '轮椅模式应重点高亮缺少坡道/坡道损坏');
     assert.ok(wheelReport.summary.includes('路口缘石坡道破损'));
 
-    const smoothReport = analyzeRouteAccessibility(route, [], 'all', 50);
-    assert.equal(smoothReport.rating, 'smooth');
-    assert.equal(smoothReport.totalCount, 0);
-    assert.ok(smoothReport.summary.includes('暂未发现未整改路障'));
+    const unknownReport = analyzeRouteAccessibility(route, [], 'all', 50);
+    assert.equal(unknownReport.rating, 'unknown');
+    assert.equal(unknownReport.totalCount, 0);
+    assert.ok(unknownReport.summary.includes('还没有人记录过'));
 
     const box = boundingBox(39.9, 116.4, 50);
     assert.ok(box.maxLat > 39.9 && box.minLat < 39.9);
@@ -263,7 +263,7 @@ describe('recheck AI verification policy', () => {
 });
 
 describe('issue handling & live passability policy', () => {
-  it('allows claiming into processing, validates progress notes, and blocks guest reopen', () => {
+  it('allows ordinary users to follow up without faking official processing, allows authorized units to set processing, validates progress notes, and blocks guest reopen', () => {
     const claimed = decideHandleAction({
       action: 'claim',
       currentStatus: 'reported',
@@ -274,8 +274,33 @@ describe('issue handling & live passability policy', () => {
     });
     assert.equal(claimed.accepted, true);
     assert.equal(claimed.storedType, 'claimed');
-    assert.equal(claimed.nextStatus, 'processing');
+    assert.equal(claimed.nextStatus, 'reported', '普通/访客跟进不伪造官方处理中状态');
     assert.equal(claimed.roleLabel, '高校志愿者');
+
+    // 未授权用户选择政府/物业官方身份必须被 403 拦截
+    const spoofOfficial = decideHandleAction({
+      action: 'claim',
+      currentStatus: 'reported',
+      isGuest: true,
+      isAdmin: false,
+      roleLabel: '市政/城管联动',
+      note: '假装城管',
+    });
+    assert.equal(spoofOfficial.accepted, false);
+    assert.equal(spoofOfficial.httpStatus, 403);
+
+    // 管理员核实授权的官方单位可推进为 processing
+    const verifiedOfficial = decideHandleAction({
+      action: 'claim',
+      currentStatus: 'reported',
+      isGuest: false,
+      isAdmin: false,
+      isVerifiedOfficial: true,
+      roleLabel: '校园后勤·物业',
+      note: '已安排维修班整改',
+    });
+    assert.equal(verifiedOfficial.accepted, true);
+    assert.equal(verifiedOfficial.nextStatus, 'processing');
 
     const emptyProgress = decideHandleAction({
       action: 'progress',
@@ -446,6 +471,7 @@ describe('issue handling & live passability policy', () => {
         createdAt: nowMs - 3600_000,
         passAt: nowMs - 600_000,
         passStatus: 'passable',
+        passNearby: true,
       },
       3000,
       nowMs,
@@ -493,7 +519,7 @@ describe('issue handling & live passability policy', () => {
     };
 
     const report = analyzeRouteAccessibility(route, [freshPassableCandidate], 'blind', 50);
-    assert.equal(report.rating, 'caution', '沿途障碍均刚被确认可通行时应给出温和提示而非红色高危告警');
+    assert.equal(report.rating, 'smooth', '沿途点位均有近期现场确认可通行且无阻碍时可评为绿色 smooth');
     assert.ok(report.summary.includes('现在可以走了'), `summary=${report.summary}`);
     assert.ok(report.speechText.includes('附近路人确认现在可以走了'), `speech=${report.speechText}`);
 

@@ -5,6 +5,7 @@ import { HTTPException } from 'hono/http-exception';
 import { serveStatic } from '@hono/node-server/serve-static';
 import fs from 'node:fs';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { db } from './db.js';
 import { pruneGeoCaches } from './geo.js';
 import { UPLOAD_DIR } from './image.js';
@@ -38,7 +39,22 @@ function decodeUploadRelativePath(reqPath: string): string | null {
   return rel;
 }
 
-export function createApp(opts: { webDistDir?: string } = {}): Hono {
+const CSP_HEADER = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'self'",
+  "form-action 'self'",
+  "img-src 'self' data: blob: https://*.qq.com https://*.gtimg.com https://*.map.gtimg.com",
+  "font-src 'self' data:",
+  "style-src 'self' 'unsafe-inline'",
+  "worker-src 'self' blob:",
+  "child-src 'self' blob:",
+  "connect-src 'self' https://*.qq.com https://*.gtimg.com https://*.map.gtimg.com https://www.shunlu.org https://app.shunlu.org https://www.shunlu.cc.cd https://app.shunlu.cc.cd",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://map.qq.com https://mapapi.qq.com https://*.qq.com https://*.gtimg.com https://*.map.gtimg.com",
+].join('; ');
+
+export function createApp(opts: { webDistDir?: string; apkFilePath?: string } = {}): Hono {
   const app = new Hono();
 
   // 全局异常兜底：统一返回 JSON 格式错误，避免未捕获异常泄露纯文本或内部堆栈
@@ -50,13 +66,14 @@ export function createApp(opts: { webDistDir?: string } = {}): Hono {
     return c.json({ error: '服务暂时异常，请稍后重试' }, 500);
   });
 
-  // 基础安全响应头（兼容腾讯地图外链脚本与首页按需加载脚本）
+  // 基础安全响应头（兼容腾讯地图 GL 外链脚本/Worker 与首页按需加载样式）
   app.use('*', async (c, next) => {
     await next();
     c.header('x-content-type-options', 'nosniff');
     c.header('x-frame-options', 'SAMEORIGIN');
     c.header('referrer-policy', 'strict-origin-when-cross-origin');
     c.header('permissions-policy', 'geolocation=(self), camera=(self), microphone=()');
+    c.header('content-security-policy', CSP_HEADER);
   });
 
   // 限制 API 单次请求体体积（最大 16MB），防止超大 multipart 恶意撑爆内存
@@ -105,7 +122,7 @@ export function createApp(opts: { webDistDir?: string } = {}): Hono {
       return c.json({ error: '文件不存在' }, 404);
     }
     await next();
-    if (c.res.status === 200) {
+    if (c.res.status === 200 || c.res.status === 206) {
       c.header('cache-control', hiddenRecord ? 'private, no-store' : 'public, max-age=3600');
     }
   });
@@ -116,6 +133,113 @@ export function createApp(opts: { webDistDir?: string } = {}): Hono {
   });
 
   const WEB_DIST = opts.webDistDir ? path.resolve(opts.webDistDir) : path.resolve(import.meta.dirname, '../../web/dist');
+  const DEFAULT_APK_PATH = path.resolve(import.meta.dirname, '../../releases/shunlu.apk');
+
+  // 独立 APK 分发端点：基于已打开文件句柄原子 stat + 支持断点续传 Range，文件缺失时返回 404 绝不回退 HTML
+  app.on(['GET', 'HEAD'], '/shunlu.apk', async (c) => {
+    const candidates = [
+      opts.apkFilePath ? path.resolve(opts.apkFilePath) : null,
+      process.env.APK_FILE_PATH?.trim() ? path.resolve(process.env.APK_FILE_PATH.trim()) : null,
+      DEFAULT_APK_PATH,
+      path.join(WEB_DIST, 'shunlu.apk'),
+    ].filter((p): p is string => !!p);
+
+    let fh: fs.promises.FileHandle | null = null;
+    let stat: fs.Stats | null = null;
+    for (const candidate of candidates) {
+      try {
+        const opened = await fs.promises.open(candidate, 'r');
+        const st = await opened.stat();
+        if (st.isFile() && st.size > 0) {
+          fh = opened;
+          stat = st;
+          break;
+        }
+        await opened.close();
+      } catch {
+        // try next candidate
+      }
+    }
+
+    if (!fh || !stat) {
+      c.header('cache-control', 'no-store');
+      return c.json({ error: '安装包暂不可用，请稍后重试或前往 GitHub Release 下载' }, 404);
+    }
+
+    const totalSize = stat.size;
+    const baseHeaders: Record<string, string> = {
+      'content-type': 'application/vnd.android.package-archive',
+      'content-disposition': 'attachment; filename="shunlu.apk"',
+      'accept-ranges': 'bytes',
+      'last-modified': stat.mtime.toUTCString(),
+      'cache-control': 'no-cache',
+      'x-content-type-options': 'nosniff',
+      'x-frame-options': 'SAMEORIGIN',
+      'referrer-policy': 'strict-origin-when-cross-origin',
+      'permissions-policy': 'geolocation=(self), camera=(self), microphone=()',
+      'content-security-policy': CSP_HEADER,
+    };
+
+    if (c.req.method === 'HEAD') {
+      await fh.close().catch(() => {});
+      return new Response(null, {
+        status: 200,
+        headers: { ...baseHeaders, 'content-length': String(totalSize) },
+      });
+    }
+
+    const rangeHeader = c.req.header('range');
+    let start = 0;
+    let end = totalSize - 1;
+    let status = 200;
+
+    if (rangeHeader) {
+      const m = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+      if (!m || (m[1] === '' && m[2] === '')) {
+        await fh.close().catch(() => {});
+        return new Response(null, {
+          status: 416,
+          headers: { ...baseHeaders, 'content-range': `bytes */${totalSize}` },
+        });
+      }
+      if (m[1] === '') {
+        const suffix = Number(m[2]);
+        if (!Number.isSafeInteger(suffix) || suffix <= 0) {
+          await fh.close().catch(() => {});
+          return new Response(null, {
+            status: 416,
+            headers: { ...baseHeaders, 'content-range': `bytes */${totalSize}` },
+          });
+        }
+        start = Math.max(0, totalSize - suffix);
+      } else {
+        start = Number(m[1]);
+        end = m[2] === '' ? totalSize - 1 : Math.min(totalSize - 1, Number(m[2]));
+      }
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= totalSize || start > end) {
+        await fh.close().catch(() => {});
+        return new Response(null, {
+          status: 416,
+          headers: { ...baseHeaders, 'content-range': `bytes */${totalSize}` },
+        });
+      }
+      status = 206;
+    }
+
+    const chunkLen = end - start + 1;
+    const headers: Record<string, string> = {
+      ...baseHeaders,
+      'content-length': String(chunkLen),
+      ...(status === 206 ? { 'content-range': `bytes ${start}-${end}/${totalSize}` } : {}),
+    };
+    const nodeStream = fh.createReadStream({ start, end, autoClose: true });
+    nodeStream.on('error', () => {
+      void fh?.close().catch(() => {});
+    });
+    const stream = Readable.toWeb(nodeStream) as ReadableStream;
+    return new Response(stream, { status, headers });
+  });
+
   if (fs.existsSync(WEB_DIST)) {
     const root = path.relative(process.cwd(), WEB_DIST);
     // 仅对带 Vite 内容哈希的构建产物启用一年 immutable 强缓存；无哈希公共资源禁用强缓存；缺失资源直接返回 404
@@ -150,13 +274,28 @@ export function createApp(opts: { webDistDir?: string } = {}): Hono {
   return app;
 }
 
-/** 定时清理过期草稿、过期会话、限流桶、地理缓存与超期无活跃记录的僵尸游客 */
-export function runMaintenanceCleanup(): void {
-  const t = now();
+/** 定时清理过期草稿、满 7 天已删除记录及照片、过期会话、限流桶、地理缓存与超期无活跃记录的僵尸游客 */
+export function runMaintenanceCleanup(nowMs = now()): void {
+  const t = nowMs;
   const old = db.prepare('SELECT id, photo FROM drafts WHERE created_at < ?').all(t - 86400_000) as { id: string; photo: string }[];
   for (const d of old) {
     fs.rmSync(path.join(UPLOAD_DIR, d.photo), { force: true });
     db.prepare('DELETE FROM drafts WHERE id = ?').run(d.id);
+  }
+  // 彻底清理删除已满 7 天的记录及其关联照片文件（含主图、回执图及全部时间线附图）
+  const expiredDeleted = db
+    .prepare('SELECT id, photo, report_receipt_photo FROM issues WHERE hidden = 1 AND deleted_at IS NOT NULL AND deleted_at <= ?')
+    .all(t - 7 * 86400_000) as { id: string; photo: string; report_receipt_photo: string }[];
+  for (const iss of expiredDeleted) {
+    const upPhotos = db
+      .prepare("SELECT photo FROM updates WHERE issue_id = ? AND photo IS NOT NULL AND photo <> ''")
+      .all(iss.id) as { photo: string }[];
+    db.prepare('DELETE FROM issues WHERE id = ?').run(iss.id);
+    for (const rel of [iss.photo, iss.report_receipt_photo, ...upPhotos.map((u) => u.photo)]) {
+      if (rel && !rel.includes('..')) {
+        fs.rmSync(path.join(UPLOAD_DIR, rel), { force: true });
+      }
+    }
   }
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(t);
   db.prepare('DELETE FROM report_cache WHERE created_at < ?').run(t - 86400_000);
@@ -167,6 +306,8 @@ export function runMaintenanceCleanup(): void {
        AND NOT EXISTS (SELECT 1 FROM issues i WHERE i.user_id = users.id)
        AND NOT EXISTS (SELECT 1 FROM issues ih WHERE ih.handler_user_id = users.id)
        AND NOT EXISTS (SELECT 1 FROM issues ip WHERE ip.pass_user_id = users.id)
+       AND NOT EXISTS (SELECT 1 FROM issues iv WHERE iv.user_verified_user_id = users.id)
+       AND NOT EXISTS (SELECT 1 FROM issues ir WHERE ir.report_submitted_user_id = users.id)
        AND NOT EXISTS (SELECT 1 FROM drafts d WHERE d.user_id = users.id)
        AND NOT EXISTS (SELECT 1 FROM confirmations c WHERE c.user_id = users.id)
        AND NOT EXISTS (SELECT 1 FROM updates up WHERE up.user_id = users.id)`,

@@ -208,7 +208,7 @@ export default function MapSearchPanel({
 
       {/* 顶部模式切换栏 */}
       <div className="flex items-center justify-between gap-2 border-b border-slate-100 pl-3.5 pr-1.5 py-2">
-        <div className="relative grid grid-cols-2 rounded-xl bg-slate-100 p-0.5 text-[13px]" role="tablist" aria-label="搜索模式">
+        <div className="relative grid grid-cols-2 rounded-xl bg-slate-100 p-0.5 text-sm" role="tablist" aria-label="搜索模式">
           <span
             aria-hidden
             className="pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-[10px] bg-white shadow-xs transition-transform duration-200 ease-out"
@@ -244,7 +244,7 @@ export default function MapSearchPanel({
         <button
           type="button"
           onClick={onClose}
-          className="min-h-11 rounded-xl px-3.5 text-[13.5px] font-medium text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
+          className="min-h-11 rounded-xl px-3.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
         >
           取消
         </button>
@@ -283,7 +283,7 @@ export default function MapSearchPanel({
                     }
                   }}
                   placeholder="我的位置 / 输入起点"
-                  className="min-w-0 flex-1 bg-transparent text-[14px] font-medium text-ink outline-none placeholder:font-normal placeholder:text-slate-500"
+                  className="min-w-0 flex-1 bg-transparent text-base font-medium text-ink outline-none placeholder:font-normal placeholder:text-slate-600"
                   aria-label="出发地"
                 />
                 <button
@@ -336,7 +336,7 @@ export default function MapSearchPanel({
                     }
                   }}
                   placeholder="输入目的地（医院、商场、地铁站）"
-                  className="min-w-0 flex-1 bg-transparent text-[14px] font-medium text-ink outline-none placeholder:font-normal placeholder:text-slate-500"
+                  className="min-w-0 flex-1 bg-transparent text-base font-medium text-ink outline-none placeholder:font-normal placeholder:text-slate-600"
                   aria-label="目的地"
                 />
                 {destInput && (
@@ -374,7 +374,7 @@ export default function MapSearchPanel({
 
           {/* 4 等分出行视角栏 */}
           <div className="mt-3">
-            <div className="relative grid grid-cols-4 rounded-xl bg-slate-100 p-0.5 text-[12.5px]" role="radiogroup" aria-label="出行需求">
+            <div className="relative grid grid-cols-4 rounded-xl bg-slate-100 p-0.5 text-sm" role="radiogroup" aria-label="出行需求">
               <span
                 aria-hidden
                 className="pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(25%-1px)] rounded-[10px] bg-white shadow-xs transition-transform duration-200 ease-out"
@@ -400,11 +400,11 @@ export default function MapSearchPanel({
             </div>
           </div>
 
-          {routeError && <p role="alert" className="mt-3 text-[13.5px] text-rose-700">{routeError}</p>}
+          {routeError && <p role="alert" className="mt-3 text-sm text-rose-700">{routeError}</p>}
 
           {(routeSuggestLoading || routeSuggestions.length > 0) && (
             <div className="mt-3 max-h-[34vh] overflow-y-auto border-t border-slate-100 pt-2.5">
-              <p className="mb-1 flex items-center gap-1.5 text-[12px] font-semibold text-slate-600">
+              <p className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-slate-600">
                 选择{activeField === 'origin' ? '起点' : '目的地'}
                 {routeSuggestLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-brand" />}
               </p>
@@ -420,8 +420,8 @@ export default function MapSearchPanel({
                         <MapPin className="h-4 w-4" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[14px] font-semibold text-ink">{p.title}</p>
-                        <p className="truncate text-[12px] text-slate-600">{p.address || `${p.city}${p.district}`}</p>
+                        <p className="truncate text-base font-semibold text-ink">{p.title}</p>
+                        <p className="truncate text-sm text-slate-600">{p.address || `${p.city}${p.district}`}</p>
                       </div>
                       <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
                     </button>
@@ -433,7 +433,7 @@ export default function MapSearchPanel({
 
           {origin && !routeSuggestLoading && routeSuggestions.length === 0 && !destInput && !destination && nearbyCandidates.list.length > 0 && (
             <div className="mt-3 border-t border-slate-100 pt-2.5">
-              <p className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-slate-600">
+              <p className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-slate-600">
                 <Compass className="h-3.5 w-3.5 text-brand" />
                 {nearbyCandidates.isLocal ? '附近有记录路段 · 点一下直接排查' : '快速体验路线排查（示例点位）'}
               </p>
@@ -456,17 +456,17 @@ export default function MapSearchPanel({
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          <p className="truncate text-[13.5px] font-medium text-ink">{shortLabel}</p>
+                          <p className="truncate text-sm font-medium text-ink">{shortLabel}</p>
                           {count > 1 && (
-                            <span className="shrink-0 whitespace-nowrap rounded-full bg-brand-soft px-2 py-0.5 text-[12px] font-semibold tabular-nums text-brand">
+                            <span className="shrink-0 whitespace-nowrap rounded-full bg-brand-soft px-2 py-0.5 text-sm font-semibold tabular-nums text-brand">
                               {count}条
                             </span>
                           )}
                         </div>
-                        <p className="truncate text-[12px] text-slate-600">{item.title}</p>
+                        <p className="truncate text-sm text-slate-600">{item.title}</p>
                       </div>
                       {nearbyCandidates.isLocal && (
-                        <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[12px] font-medium tabular-nums text-slate-700">
+                        <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-sm font-medium tabular-nums text-slate-700">
                           {formatDistance(dist)}
                         </span>
                       )}
@@ -482,7 +482,7 @@ export default function MapSearchPanel({
             type="button"
             disabled={!origin || !destination || routeLoading}
             onClick={() => origin && destination && onCheckRoute(origin, destination, profile)}
-            className={`mt-3 flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl text-[14.5px] font-semibold transition active:scale-[0.99] ${
+            className={`mt-3 flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl text-base font-semibold transition active:scale-[0.99] ${
               (origin && destination) || routeLoading
                 ? 'bg-brand text-white'
                 : 'border border-slate-200 bg-slate-100 text-slate-600'
@@ -512,7 +512,7 @@ export default function MapSearchPanel({
                   }
                 }}
                 placeholder="搜索地点、城市或路障关键词…"
-                className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-slate-500"
+                className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-slate-600"
                 aria-label="搜索地点、城市或路障"
               />
               {query && (
@@ -540,26 +540,26 @@ export default function MapSearchPanel({
                     <Route className="h-4 w-4" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[14px] font-semibold text-ink">出门前查一下「这一路顺不顺」</p>
-                    <p className="text-[12px] text-slate-600">画步行路线、高亮沿途路障，支持轮椅/视障语音播报</p>
+                    <p className="text-base font-semibold text-ink">出门前查一下「这一路顺不顺」</p>
+                    <p className="text-sm text-slate-600">画步行路线、高亮沿途路障，支持轮椅/视障语音播报</p>
                   </div>
                   <ChevronRight className="h-4 w-4 shrink-0 text-brand" />
                 </button>
 
                 {dataCities.length > 0 && (
                   <div>
-                    <p className="mb-2 text-[12px] font-semibold text-slate-600">已有记录的城市</p>
+                    <p className="mb-2 text-sm font-semibold text-slate-600">已有记录的城市</p>
                     <div className="flex flex-wrap gap-1.5">
                       {dataCities.slice(0, 12).map((c) => (
                         <button
                           key={c.city}
                           type="button"
                           onClick={() => onSelectPlace({ title: c.city, city: c.city, lat: c.lat, lng: c.lng }, 13)}
-                          className="inline-flex min-h-9 items-center gap-1 rounded-full border border-slate-200 bg-white px-3 text-[12.5px] font-medium text-ink transition active:bg-brand-soft active:text-brand"
+                          className="inline-flex min-h-9 items-center gap-1 rounded-full border border-slate-200 bg-white px-3 text-sm font-medium text-ink transition active:bg-brand-soft active:text-brand"
                         >
                           <MapPin className="h-3.5 w-3.5 text-brand" />
                           {c.city}
-                          <span className="text-[12px] tabular-nums text-slate-600">{c.count}</span>
+                          <span className="text-sm tabular-nums text-slate-600">{c.count}</span>
                         </button>
                       ))}
                     </div>
@@ -568,7 +568,7 @@ export default function MapSearchPanel({
 
                 {dedupedRecentIssues.length > 0 && (
                   <div>
-                    <p className="mb-1.5 text-[12px] font-semibold text-slate-600">路障记录</p>
+                    <p className="mb-1.5 text-sm font-semibold text-slate-600">路障记录</p>
                     <ul className="divide-y divide-slate-100">
                       {dedupedRecentIssues.map(({ item, count }) => (
                         <li key={item.id}>
@@ -580,14 +580,14 @@ export default function MapSearchPanel({
                             <i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: STATUS_COLOR[item.status] }} />
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5">
-                                <p className="truncate text-[13.5px] font-medium text-ink">{item.title}</p>
+                                <p className="truncate text-sm font-medium text-ink">{item.title}</p>
                                 {count > 1 && (
-                                  <span className="shrink-0 whitespace-nowrap rounded-full bg-brand-soft px-2 py-0.5 text-[12px] font-semibold tabular-nums text-brand">
+                                  <span className="shrink-0 whitespace-nowrap rounded-full bg-brand-soft px-2 py-0.5 text-sm font-semibold tabular-nums text-brand">
                                     同处 {count} 次
                                   </span>
                                 )}
                               </div>
-                              <p className="truncate text-[12px] text-slate-600">{item.address || item.city}</p>
+                              <p className="truncate text-sm text-slate-600">{item.address || item.city}</p>
                             </div>
                             <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
                           </button>
@@ -601,7 +601,7 @@ export default function MapSearchPanel({
               <div className="space-y-3">
                 {(matchedCities.length > 0 || places.length > 0 || placeLoading) && (
                   <div>
-                    <p className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-slate-600">
+                    <p className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-slate-600">
                       地点与城市（点右侧直接查顺路）
                       {placeLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-brand" />}
                     </p>
@@ -615,15 +615,15 @@ export default function MapSearchPanel({
                           >
                             <MapPin className="h-4 w-4 shrink-0 text-slate-500" />
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-[13.5px] font-medium text-ink">{p.title}</p>
-                              <p className="truncate text-[12px] text-slate-600">{p.address || `${p.city}${p.district}`}</p>
+                              <p className="truncate text-sm font-medium text-ink">{p.title}</p>
+                              <p className="truncate text-sm text-slate-600">{p.address || `${p.city}${p.district}`}</p>
                             </div>
                           </button>
                           <button
                             type="button"
                             onClick={() => quickCheckToPlace(p)}
                             disabled={routeLoading}
-                            className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl border border-brand/25 bg-brand-soft px-3 text-[12.5px] font-semibold text-brand transition active:scale-95"
+                            className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl border border-brand/25 bg-brand-soft px-3 text-sm font-semibold text-brand transition active:scale-95"
                           >
                             <Route className="h-3.5 w-3.5" />
                             查顺路
@@ -639,8 +639,8 @@ export default function MapSearchPanel({
                           >
                             <Navigation className="h-4 w-4 shrink-0 text-brand" />
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-[13.5px] font-semibold text-ink">{c.city}</p>
-                              <p className="text-[12px] tabular-nums text-slate-600">已有 {c.count} 处无障碍记录</p>
+                              <p className="truncate text-sm font-semibold text-ink">{c.city}</p>
+                              <p className="text-sm tabular-nums text-slate-600">已有 {c.count} 处无障碍记录</p>
                             </div>
                           </button>
                         </li>
@@ -651,7 +651,7 @@ export default function MapSearchPanel({
 
                 {matchedIssues.length > 0 && (
                   <div>
-                    <p className="mb-1.5 text-[12px] font-semibold tabular-nums text-slate-600">相关路障（{matchCount}）</p>
+                    <p className="mb-1.5 text-sm font-semibold tabular-nums text-slate-600">相关路障（{matchCount}）</p>
                     <ul className="divide-y divide-slate-100">
                       {matchedIssues.slice(0, 6).map((item) => (
                         <li key={item.id}>
@@ -662,8 +662,8 @@ export default function MapSearchPanel({
                           >
                             <i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: STATUS_COLOR[item.status] }} />
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-[13.5px] font-semibold text-ink">{item.title}</p>
-                              <p className="truncate text-[12px] text-slate-600">
+                              <p className="truncate text-sm font-semibold text-ink">{item.title}</p>
+                              <p className="truncate text-sm text-slate-600">
                                 {item.category} · {item.address || item.city}
                               </p>
                             </div>
@@ -675,11 +675,11 @@ export default function MapSearchPanel({
                   </div>
                 )}
 
-                {issueLoading && <p role="status" className="py-2 text-center text-[13.5px] text-slate-600">正在搜索路障…</p>}
-                {issueError && <p role="alert" className="text-center text-[13.5px] text-rose-700">{issueError}</p>}
-                {placeError && <p role="alert" className="text-center text-[13.5px] text-rose-700">{placeError}</p>}
+                {issueLoading && <p role="status" className="py-2 text-center text-sm text-slate-600">正在搜索路障…</p>}
+                {issueError && <p role="alert" className="text-center text-sm text-rose-700">{issueError}</p>}
+                {placeError && <p role="alert" className="text-center text-sm text-rose-700">{placeError}</p>}
                 {!issueLoading && !issueError && !placeLoading && !placeError && matchedIssues.length === 0 && matchedCities.length === 0 && places.length === 0 && (
-                  <p className="py-6 text-center text-[13.5px] text-slate-600">未找到相关路障或地点，换个关键词试试</p>
+                  <p className="py-6 text-center text-sm text-slate-600">未找到相关路障或地点，换个关键词试试</p>
                 )}
               </div>
             )}

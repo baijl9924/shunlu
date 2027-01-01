@@ -69,17 +69,17 @@ export default function UpdateBanner() {
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[14px] font-bold text-ink">发现新版本 v{info.version}</p>
+            <p className="text-base font-bold text-ink">发现新版本 v{info.version}</p>
             <button onClick={dismiss} className="-mr-2 -mt-2 grid h-11 w-11 place-items-center rounded-full text-slate-600 hover:bg-slate-100" aria-label="稍后再说">
               <X className="h-4 w-4" />
             </button>
           </div>
-          {info.notes && <p className="mt-0.5 line-clamp-2 text-[12px] text-slate-600">{info.notes}</p>}
+          {info.notes && <p className="mt-0.5 line-clamp-2 text-sm text-slate-600">{info.notes}</p>}
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={openDownload}
-              className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-semibold text-white active:bg-brand-dark"
+              className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-brand px-3.5 py-1.5 text-sm font-semibold text-white active:bg-brand-dark"
             >
               <Download className="h-3.5 w-3.5" />
               {isLegacyShell ? '浏览器下载 APK' : '下载更新 APK'}
@@ -87,12 +87,12 @@ export default function UpdateBanner() {
             <button
               type="button"
               onClick={copyDirectUrl}
-              className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-brand/25 bg-brand-soft/60 px-3 py-1.5 text-[12.5px] font-medium text-brand active:bg-brand-soft"
+              className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-brand/25 bg-brand-soft/60 px-3 py-1.5 text-sm font-medium text-brand active:bg-brand-soft"
             >
               <Copy className="h-3.5 w-3.5" />
               复制官网直链
             </button>
-            <button type="button" onClick={dismiss} className="min-h-10 rounded-lg px-2.5 py-1.5 text-[12.5px] text-slate-600">
+            <button type="button" onClick={dismiss} className="min-h-10 rounded-lg px-2.5 py-1.5 text-sm text-slate-600">
               暂不
             </button>
           </div>

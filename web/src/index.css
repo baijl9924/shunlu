@@ -29,6 +29,17 @@
   --color-muted: #526071;
   --color-surface: #f6f7f9;
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", sans-serif;
+  --text-xs: 0.875rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 2rem;
+}
+
+html.large-text:not([data-type="software"]) {
+  font-size: 125%;
 }
 
 html:not([data-type="software"]),
@@ -45,7 +56,7 @@ html:not([data-type="software"]) body {
   margin: 0;
   background: var(--color-surface);
   color: var(--color-ink);
-  font-size: 15px;
+  font-size: 1rem;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   /* 同时兼容标准 env() 与 Capacitor 8 SystemBars 注入的虚拟按键/手势栏高度 */

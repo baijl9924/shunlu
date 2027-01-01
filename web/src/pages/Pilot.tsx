@@ -40,10 +40,10 @@ function closedLoopStage(item: Issue): number {
 
 const MINI_NODES = [
   { step: 1, label: '发现' },
-  { step: 2, label: '工单' },
-  { step: 3, label: '受理' },
-  { step: 4, label: '照片初审' },
-  { step: 5, label: '实测走通' },
+  { step: 2, label: '反映' },
+  { step: 3, label: '处理中' },
+  { step: 4, label: '看照片清理' },
+  { step: 5, label: '有人走通' },
 ] as const;
 
 export default function Pilot() {
@@ -91,11 +91,11 @@ export default function Pilot() {
 
   const funnelRows = funnel
     ? [
-        { label: '1. 发现并建档', count: funnel.discovered, color: 'bg-red-600' },
+        { label: '1. 发现并记录', count: funnel.discovered, color: 'bg-red-600' },
         { label: '2. 已反映提交', count: funnel.reported, color: 'bg-amber-700' },
-        { label: '3. 明确责任受理', count: funnel.processing, color: 'bg-brand' },
-        { label: '4. 整改照片初审', count: funnel.photoFixed, color: 'bg-teal-700' },
-        { label: '5. 实际使用者走通', count: funnel.userVerified, color: 'bg-emerald-700' },
+        { label: '3. 单位受理中', count: funnel.processing, color: 'bg-brand' },
+        { label: '4. 看照片已清理', count: funnel.photoFixed, color: 'bg-slate-600' },
+        { label: '5. 有人走通确认', count: funnel.userVerified, color: 'bg-emerald-700' },
       ]
     : [];
 
@@ -110,10 +110,10 @@ export default function Pilot() {
         >
           <ChevronLeft className="h-6 w-6" />
         </button>
-        <h1 className="min-w-0 flex-1 truncate text-[17px] font-bold text-ink">校园闭环试点</h1>
+        <h1 className="min-w-0 flex-1 truncate text-lg font-bold text-ink">校园闭环试点</h1>
         <Link
           to="/tasks"
-          className="mr-1 inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-[12.5px] font-semibold text-ink active:bg-slate-50"
+          className="mr-1 inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-ink active:bg-slate-50"
         >
           <Wrench className="h-3.5 w-3.5 text-brand" />
           处理台
@@ -122,19 +122,19 @@ export default function Pilot() {
 
       {/* 试点示范区纸面抬头 */}
       <section className="border-b border-slate-200 bg-white px-4 pb-4 pt-5">
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[12px] font-semibold text-emerald-900">
+        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-sm font-semibold text-emerald-900">
           <Flag className="h-3.5 w-3.5 text-emerald-700" />
           单点做通 · 真实闭环试点区
         </div>
-        <h2 className="mt-2 text-[20px] font-bold leading-snug tracking-tight text-ink">{zone.name}</h2>
-        <p className="mt-1.5 text-[13.5px] font-medium leading-relaxed text-brand">{zone.goal}</p>
-        <p className="mt-1.5 text-[13px] leading-relaxed text-slate-600">{zone.description}</p>
+        <h2 className="mt-2 text-xl font-bold leading-snug tracking-tight text-ink">{zone.name}</h2>
+        <p className="mt-1.5 text-sm font-medium leading-relaxed text-brand">{zone.goal}</p>
+        <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{zone.description}</p>
 
         <div className="mt-3 flex flex-wrap gap-1.5">
           {zone.partners.map((partner) => (
             <span
               key={partner}
-              className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-surface px-2.5 py-0.5 text-[12px] font-medium text-slate-700"
+              className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-surface px-2.5 py-0.5 text-sm font-medium text-slate-700"
             >
               <Building2 className="h-3 w-3 text-slate-500" />
               {partner}
@@ -146,11 +146,11 @@ export default function Pilot() {
       <div className="space-y-3.5 p-4">
         {error && (
           <div className="rounded-2xl border border-rose-200 bg-white p-5 text-center">
-            <p className="text-[14px] font-semibold text-rose-700">{error}</p>
+            <p className="text-base font-semibold text-rose-700">{error}</p>
             <button
               type="button"
               onClick={load}
-              className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand px-4 text-[13.5px] font-semibold text-white"
+              className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand px-4 text-sm font-semibold text-white"
             >
               <RotateCcw className="h-4 w-4" />
               重新加载
@@ -169,18 +169,18 @@ export default function Pilot() {
         {funnel && (
           <section className="rounded-2xl border border-slate-200 bg-white p-4" aria-label="试点区五步闭环漏斗">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-[15px] font-bold text-ink">从「发现」到「真正好走」五步闭环</h3>
-              <span className="text-[12px] font-semibold tabular-nums text-emerald-800">
+              <h3 className="text-base font-bold text-ink">从「发现」到「真正好走」五步闭环</h3>
+              <span className="text-sm font-semibold tabular-nums text-emerald-800">
                 实测闭环 {funnel.discovered > 0 ? Math.round((funnel.userVerified / funnel.discovered) * 100) : 0}%
               </span>
             </div>
-            <p className="mt-1 text-[12.5px] leading-relaxed text-slate-600">
+            <p className="mt-1 text-sm leading-relaxed text-slate-600">
               {data?.scopeNote || '有人上传不等于路真的好走了。试点区逐项追踪工单受理、照片初审与轮椅/视障使用者实测结果。'}
             </p>
 
             <ul className="mt-3.5 space-y-2.5">
               {funnelRows.map((row) => (
-                <li key={row.label} className="flex items-center gap-2.5 text-[13px]">
+                <li key={row.label} className="flex items-center gap-2.5 text-sm">
                   <span className="w-32 shrink-0 font-medium text-slate-700">{row.label}</span>
                   <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-100">
                     <span
@@ -195,16 +195,16 @@ export default function Pilot() {
 
             <div className="mt-4 grid grid-cols-3 divide-x divide-slate-100 border-t border-slate-100 pt-3 text-center tabular-nums">
               <div>
-                <p className="text-[18px] font-bold text-amber-800">{funnel.withTicket}</p>
-                <p className="mt-0.5 text-[12px] text-slate-600">登记工单回执</p>
+                <p className="text-xl font-bold text-amber-800">{funnel.withTicket}</p>
+                <p className="mt-0.5 text-xs text-slate-600">登记工单</p>
               </div>
               <div>
-                <p className="text-[18px] font-bold text-teal-800">{funnel.awaitingVerify}</p>
-                <p className="mt-0.5 text-[12px] text-slate-600">待实测验收</p>
+                <p className="text-xl font-bold text-slate-700">{funnel.awaitingVerify}</p>
+                <p className="mt-0.5 text-xs text-slate-600">还没人走过</p>
               </div>
               <div>
-                <p className="text-[18px] font-bold text-rose-700">{funnel.overdue}</p>
-                <p className="mt-0.5 text-[12px] text-slate-600">超期待督办</p>
+                <p className="text-xl font-bold text-red-700">{funnel.overdue}</p>
+                <p className="mt-0.5 text-xs text-slate-600">超过时限没回应</p>
               </div>
             </div>
           </section>
@@ -213,12 +213,12 @@ export default function Pilot() {
         {/* 试点案例列表与筛选 */}
         {data && (
           <section className="space-y-3" aria-label="试点区路障闭环清单">
-            <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5" role="tablist">
+            <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5" role="tablist" aria-label="按试点闭环阶段筛选">
               {(
                 [
                   ['all', `全部 ${data.items.length}`],
-                  ['verified', `已实测走通 ${funnel?.userVerified || 0}`],
-                  ['awaiting', `待实测验收 ${funnel?.awaitingVerify || 0}`],
+                  ['verified', `已有人走通 ${funnel?.userVerified || 0}`],
+                  ['awaiting', `还没人走过 ${funnel?.awaitingVerify || 0}`],
                   ['active', `推进中 ${data.items.filter((i) => i.status !== 'fixed').length}`],
                 ] as const
               ).map(([id, label]) => (
@@ -228,7 +228,7 @@ export default function Pilot() {
                   role="tab"
                   aria-selected={filter === id}
                   onClick={() => setFilter(id)}
-                  className={`min-h-9 shrink-0 rounded-full border px-3 text-[12.5px] font-semibold tabular-nums transition ${
+                  className={`min-h-9 shrink-0 rounded-full border px-3 text-sm font-semibold tabular-nums transition ${
                     filter === id
                       ? 'border-brand bg-brand text-white'
                       : 'border-slate-200 bg-white text-slate-700'
@@ -244,10 +244,10 @@ export default function Pilot() {
                 <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-emerald-50 text-emerald-700">
                   <Flag className="h-6 w-6" />
                 </div>
-                <p className="mt-3 text-[15px] font-semibold text-ink">
+                <p className="mt-3 text-base font-semibold text-ink">
                   {data.items.length === 0 ? '试点区首批路障建档中' : '当前筛选下暂无试点点位'}
                 </p>
-                <p className="mt-1 text-[13px] leading-relaxed text-slate-600">
+                <p className="mt-1 text-sm leading-relaxed text-slate-600">
                   {data.items.length === 0
                     ? `在${zone.name}范围内拍下无障碍路障时，系统会自动纳入本试点并开启五步闭环追踪。`
                     : '切换到「全部」查看本试点所有闭环进展，或去随手拍补充新点位。'}
@@ -255,7 +255,7 @@ export default function Pilot() {
                 <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-center">
                   <Link
                     to="/capture"
-                    className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-brand px-4 text-[13.5px] font-semibold text-white"
+                    className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-brand px-4 text-sm font-semibold text-white"
                   >
                     <Camera className="h-4 w-4" />
                     去试点区随手拍
@@ -264,7 +264,7 @@ export default function Pilot() {
                     <button
                       type="button"
                       onClick={() => setFilter('all')}
-                      className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-[13.5px] font-semibold text-slate-700"
+                      className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700"
                     >
                       查看试点全部记录
                     </button>
@@ -296,30 +296,34 @@ export default function Pilot() {
                             ) : item.status === 'fixed' && item.aiVerifiedFixed ? (
                               <AiVerifiedBadge compact />
                             ) : item.slaStatus === 'overdue_accept' || item.slaStatus === 'overdue_fix' ? (
-                              <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[12px] font-semibold text-amber-900">
+                              <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-sm font-semibold text-amber-900">
                                 <AlertTriangle className="h-3 w-3 text-amber-700" />
                                 {item.slaStatus === 'overdue_fix' ? '处理超期' : '超期未受理'}
                               </span>
                             ) : null}
-                            <span className="ml-auto shrink-0 text-[12px] tabular-nums text-slate-600">{timeAgo(item.createdAt)}</span>
+                            <span className="ml-auto shrink-0 text-sm tabular-nums text-slate-600">{timeAgo(item.createdAt)}</span>
                           </div>
-                          <h4 className="mt-1.5 line-clamp-2 text-[15px] font-semibold leading-snug text-ink">{item.title}</h4>
-                          <p className="mt-1 flex items-center gap-1 truncate text-[12px] text-slate-600">
+                          <h3 className="mt-1.5 line-clamp-2 text-base font-semibold leading-snug text-ink">{item.title}</h3>
+                          <p className="mt-1 flex items-center gap-1 truncate text-sm text-slate-600">
                             <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-500" />
                             <span className="truncate">{item.address || zone.name}</span>
                           </p>
-                          <p className="mt-0.5 truncate text-[12px] tabular-nums text-slate-600">{freshness.text}</p>
+                          <p className="mt-0.5 truncate text-sm tabular-nums text-slate-600">{freshness.text}</p>
                         </div>
                       </Link>
 
                       {/* 5 节点迷你证据链条 */}
-                      <div className="mt-3 grid grid-cols-5 gap-1 border-t border-slate-100 pt-2.5 text-center">
+                      <ol
+                        aria-label={`五步闭环进度：已完成第 ${stage} 步（${MINI_NODES[stage - 1]?.label || ''}）`}
+                        className="mt-3 grid grid-cols-5 gap-1 border-t border-slate-100 pt-2.5 text-center"
+                      >
                         {MINI_NODES.map((node) => {
                           const done = node.step <= stage;
                           return (
-                            <div key={node.step} className="flex flex-col items-center">
+                            <li key={node.step} className="flex flex-col items-center">
                               <span
-                                className={`grid h-5 w-5 place-items-center rounded-full text-[11px] font-bold ${
+                                aria-hidden
+                                className={`grid h-5 w-5 place-items-center rounded-full text-sm font-bold ${
                                   done
                                     ? node.step === 5
                                       ? 'bg-emerald-700 text-white'
@@ -331,17 +335,18 @@ export default function Pilot() {
                               >
                                 {done ? <Check className="h-3 w-3" /> : node.step}
                               </span>
-                              <span className={`mt-1 text-[12px] ${done ? 'font-semibold text-ink' : 'text-slate-500'}`}>
+                              <span className={`mt-1 text-sm ${done ? 'font-semibold text-ink' : 'text-slate-600'}`}>
                                 {node.label}
+                                <span className="sr-only">{done ? '（已完成）' : '（未完成）'}</span>
                               </span>
-                            </div>
+                            </li>
                           );
                         })}
-                      </div>
+                      </ol>
 
                       {/* 关键责任与回执元数据 */}
                       {(item.reportTicketNo || item.handlerOrg || item.userVerifiedAt) && (
-                        <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[12px] tabular-nums text-slate-700">
+                        <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-sm tabular-nums text-slate-700">
                           {item.reportTicketNo && (
                             <span className="inline-flex items-center gap-1">
                               <ReceiptText className="h-3.5 w-3.5 text-amber-700" />
@@ -367,7 +372,7 @@ export default function Pilot() {
                         {needsWalkthrough ? (
                           <Link
                             to={`/issue/${item.id}?action=walkthrough#walkthrough`}
-                            className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-teal-700 px-3.5 text-[13px] font-semibold text-white active:bg-teal-800"
+                            className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-teal-700 px-3.5 text-sm font-semibold text-white active:bg-teal-800"
                           >
                             <Footprints className="h-4 w-4" />
                             实地走通验收 (+25 分)
@@ -375,7 +380,7 @@ export default function Pilot() {
                         ) : (
                           <Link
                             to={`/issue/${item.id}`}
-                            className="inline-flex min-h-10 items-center gap-0.5 text-[13px] font-semibold text-brand"
+                            className="inline-flex min-h-10 items-center gap-0.5 text-sm font-semibold text-brand"
                           >
                             查看完整证据链
                             <ChevronRight className="h-4 w-4" />
@@ -393,8 +398,10 @@ export default function Pilot() {
         {/* 同区县历史参考点位（仅当校区半径内暂无记录时单独展示，绝不混入本校区闭环漏斗） */}
         {data && !data.matchedInRadius && data.nearbyReferenceItems && data.nearbyReferenceItems.length > 0 && (
           <section className="rounded-2xl border border-slate-200 bg-white p-4" aria-label="周边同区县参考点位">
-            <h3 className="text-[14.5px] font-bold text-ink">周边 {zone.city}{zone.district} 参考点位</h3>
-            <p className="mt-0.5 text-[12px] text-slate-600">以下点位位于试点区 2.2 公里半径外，仅作参考，不计入本校区闭环统计。</p>
+            <h3 className="text-base font-bold text-ink">周边 {zone.city}{zone.district} 参考点位</h3>
+            <p className="mt-0.5 text-sm text-slate-600">
+              以下点位位于试点区 {(zone.radiusMeters / 1000).toFixed(1)} 公里半径外，仅作参考，不计入本校区闭环统计。
+            </p>
             <ul className="mt-2.5 divide-y divide-slate-100">
               {data.nearbyReferenceItems.map((refItem) => (
                 <li key={refItem.id}>
@@ -410,9 +417,9 @@ export default function Pilot() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <StatusBadge status={refItem.status} />
-                        <span className="truncate text-[13.5px] font-semibold text-ink">{refItem.title}</span>
+                        <span className="truncate text-sm font-semibold text-ink">{refItem.title}</span>
                       </div>
-                      <p className="mt-0.5 truncate text-[12px] text-slate-600">{refItem.address}</p>
+                      <p className="mt-0.5 truncate text-sm text-slate-600">{refItem.address}</p>
                     </div>
                     <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
                   </Link>
@@ -426,14 +433,14 @@ export default function Pilot() {
         <div className="grid grid-cols-2 gap-2.5 pt-1">
           <Link
             to="/capture"
-            className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-brand text-[14px] font-semibold text-white active:bg-brand-dark"
+            className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-brand text-base font-semibold text-white active:bg-brand-dark"
           >
             <Camera className="h-4 w-4" />
             试点区随手拍
           </Link>
           <Link
             to={`/tasks?status=awaiting_verify&pilotZone=${encodeURIComponent(zone.id)}`}
-            className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-[14px] font-semibold text-ink active:bg-slate-50"
+            className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-base font-semibold text-ink active:bg-slate-50"
           >
             <Footprints className="h-4 w-4 text-teal-700" />
             去实测验收

@@ -99,3 +99,11 @@
   .dl-card__desc { font-size: 14px; line-height: 1.4; }
   .dl-qr { width: 96px; height: 96px; flex: none; padding: 4px; }
 }
+
+/* 解除 1280px+ 桌面矮屏对 #faq 与 #workflow 的固定 100svh 锁死，彻底消除下一屏标题与问答/流程图重叠 */
+@media (min-width: 1280px) {
+  main > section#faq,
+  main > section#workflow { height: auto; min-height: 100svh; }
+  main > section#faq > .wrap,
+  main > section#workflow > .wrap { height: auto; }
+}

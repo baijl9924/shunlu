@@ -39,17 +39,17 @@ export default function IssueEditModal({ form, categories, busy, onChange, onSub
         className="sheet-up safe-bottom w-full max-w-md space-y-3.5 rounded-t-3xl bg-white px-5 pt-5 shadow-2xl [--sb-pad:1.5rem] sm:rounded-3xl"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-[17px] font-bold text-ink">编辑标记信息</h2>
+          <h2 className="text-lg font-bold text-ink">编辑标记信息</h2>
           <button type="button" onClick={onClose} className="-mr-2 grid h-11 w-11 place-items-center rounded-full text-slate-600 hover:bg-slate-100" aria-label="关闭">
             <X className="h-5 w-5" />
           </button>
         </div>
         <label className="block">
-          <span className="text-[12.5px] font-semibold text-slate-700">问题类型</span>
+          <span className="text-sm font-semibold text-slate-700">问题类型</span>
           <select
             value={form.category}
             onChange={(e) => onChange({ ...form, category: e.target.value })}
-            className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-[14px] text-ink outline-none focus:border-brand focus:bg-white"
+            className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
           >
             {categories.map((c) => (
               <option key={c} value={c}>
@@ -59,14 +59,16 @@ export default function IssueEditModal({ form, categories, busy, onChange, onSub
           </select>
         </label>
         <div>
-          <span className="text-[12.5px] font-semibold text-slate-700">影响程度</span>
-          <div className="mt-1 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1">
+          <span id="edit-severity-label" className="text-sm font-semibold text-slate-700">影响程度</span>
+          <div className="mt-1 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1" role="radiogroup" aria-labelledby="edit-severity-label">
             {[1, 2, 3].map((s) => (
               <button
                 key={s}
                 type="button"
+                role="radio"
+                aria-checked={form.severity === s}
                 onClick={() => onChange({ ...form, severity: s })}
-                className={`min-h-9 rounded-lg text-[13px] font-semibold transition ${
+                className={`min-h-10 rounded-lg text-sm font-semibold transition ${
                   form.severity === s ? 'bg-white text-brand shadow-xs' : 'text-slate-600'
                 }`}
               >
@@ -76,27 +78,27 @@ export default function IssueEditModal({ form, categories, busy, onChange, onSub
           </div>
         </div>
         <label className="block">
-          <span className="text-[12.5px] font-semibold text-slate-700">标题</span>
+          <span className="text-sm font-semibold text-slate-700">标题</span>
           <input
             value={form.title}
             maxLength={20}
             onChange={(e) => onChange({ ...form, title: e.target.value })}
-            className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-[14px] text-ink outline-none focus:border-brand focus:bg-white"
+            className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
           />
         </label>
         <label className="block">
-          <span className="text-[12.5px] font-semibold text-slate-700">现场说明</span>
+          <span className="text-sm font-semibold text-slate-700">现场说明</span>
           <textarea
             value={form.description}
             rows={3}
             maxLength={200}
             onChange={(e) => onChange({ ...form, description: e.target.value })}
-            className="mt-1 w-full rounded-xl border border-slate-200 bg-surface p-3 text-[14px] text-ink outline-none focus:border-brand focus:bg-white"
+            className="mt-1 w-full rounded-xl border border-slate-200 bg-surface p-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
           />
         </label>
         <button
           disabled={busy}
-          className="min-h-12 w-full rounded-xl bg-brand text-[15px] font-semibold text-white disabled:opacity-60"
+          className="min-h-12 w-full rounded-xl bg-brand text-base font-semibold text-white disabled:opacity-60"
         >
           {busy ? '保存中…' : '保存修改并同步更新反映文本'}
         </button>

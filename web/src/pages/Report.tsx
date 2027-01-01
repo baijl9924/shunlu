@@ -114,7 +114,7 @@ export default function Report() {
         <button
           type="button"
           onClick={() => setPickerOpen(true)}
-          className="inline-flex min-h-10 min-w-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-surface px-3 text-[13.5px] font-semibold text-ink transition active:bg-slate-100"
+          className="inline-flex min-h-10 min-w-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-surface px-3 text-sm font-semibold text-ink transition active:bg-slate-100"
         >
           {activeCity ? <MapPin className="h-4 w-4 shrink-0 text-brand" /> : <Globe className="h-4 w-4 shrink-0 text-brand" />}
           <span className="truncate">{activeCity || '全国汇总'}</span>
@@ -125,7 +125,7 @@ export default function Report() {
           <button
             type="button"
             onClick={() => selectCity('')}
-            className="min-h-10 shrink-0 rounded-xl px-2.5 text-[12.5px] font-medium text-slate-600 hover:bg-slate-100"
+            className="min-h-10 shrink-0 rounded-xl px-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100"
           >
             看全国
           </button>
@@ -134,7 +134,7 @@ export default function Report() {
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <Link
             to="/rank"
-            className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-[12.5px] font-semibold text-ink hover:bg-slate-50"
+            className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-ink hover:bg-slate-50"
           >
             <Trophy className="h-3.5 w-3.5 text-brand" />
             排行
@@ -143,7 +143,7 @@ export default function Report() {
             <button
               type="button"
               onClick={() => setPosterOpen(true)}
-              className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-brand px-3 text-[12.5px] font-semibold text-white active:bg-brand-dark"
+              className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-brand px-3 text-sm font-semibold text-white active:bg-brand-dark"
             >
               <ImageDown className="h-3.5 w-3.5" />
               长图
@@ -154,18 +154,19 @@ export default function Report() {
 
       {/* 克制纸面报告抬头的文档感视觉，取代大面积高饱和蓝渐变横幅 */}
       <div className="border-b border-slate-200 bg-white px-4 pb-4 pt-5">
-        <p className="text-[12px] font-semibold tracking-wide text-brand">城市无障碍体检报告</p>
-        <h1 className="mt-1 text-[21px] font-bold leading-snug tracking-tight text-ink [text-wrap:balance]">{titleText}</h1>
-        <p className="mt-1 text-[12px] tabular-nums text-slate-600">
+        <p className="text-sm font-semibold tracking-wide text-brand">城市无障碍体检报告</p>
+        <h1 className="mt-1 text-2xl font-bold leading-snug tracking-tight text-ink [text-wrap:balance]">{titleText}</h1>
+        <p className="mt-1 text-sm tabular-nums text-slate-600">
           统计更新：{data ? formatReportTime(data.generatedAt) : '正在汇总…'}
         </p>
 
         {activeCity && data && data.districtOptions.length > 0 && (
-          <div className="no-print no-scrollbar -mx-4 mt-3.5 flex gap-1.5 overflow-x-auto px-4 pb-0.5">
+          <div className="no-print no-scrollbar -mx-4 mt-3.5 flex gap-1.5 overflow-x-auto px-4 pb-0.5" role="group" aria-label="按区县筛选报告">
             <button
               type="button"
+              aria-pressed={!district}
               onClick={() => setParams({ city: activeCity })}
-              className={`min-h-9 shrink-0 rounded-full border px-3 text-[12.5px] font-semibold transition ${
+              className={`min-h-9 shrink-0 rounded-full border px-3 text-sm font-semibold transition ${
                 !district ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white text-slate-700'
               }`}
             >
@@ -175,8 +176,9 @@ export default function Report() {
               <button
                 type="button"
                 key={d.district}
+                aria-pressed={district === d.district}
                 onClick={() => setParams({ city: activeCity, district: d.district })}
-                className={`min-h-9 shrink-0 rounded-full border px-3 text-[12.5px] font-semibold tabular-nums transition ${
+                className={`min-h-9 shrink-0 rounded-full border px-3 text-sm font-semibold tabular-nums transition ${
                   district === d.district ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white text-slate-700'
                 }`}
               >
@@ -187,7 +189,7 @@ export default function Report() {
         )}
       </div>
 
-      {error && <p role="alert" className="p-6 text-[14px] text-rose-700">{error}</p>}
+      {error && <p role="alert" className="p-6 text-base text-rose-700">{error}</p>}
       {!data && !error && (
         <div className="space-y-3.5 p-4" aria-busy="true" aria-label="正在汇总体检数据">
           <div className="h-36 rounded-2xl border border-slate-200 bg-white p-4">
@@ -206,10 +208,10 @@ export default function Report() {
           <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-soft text-brand">
             <MapPin className="h-7 w-7" />
           </div>
-          <p className="mt-4 text-[16px] font-semibold text-ink">{activeCity ? `${activeCity}${district}暂时还没有记录` : '暂时还没有记录'}</p>
-          <p className="mt-1 text-[13.5px] text-slate-600">拍下身边的第一处无障碍问题，即可点亮本城体检报告</p>
+          <p className="mt-4 text-lg font-semibold text-ink">{activeCity ? `${activeCity}${district}暂时还没有记录` : '暂时还没有记录'}</p>
+          <p className="mt-1 text-sm text-slate-600">拍下身边的第一处无障碍问题，即可点亮本城体检报告</p>
           <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
-            <Link to="/capture" className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-brand px-5 text-[14px] font-semibold text-white">
+            <Link to="/capture" className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-brand px-5 text-base font-semibold text-white">
               <Camera className="h-4 w-4" />
               去拍下第一条
             </Link>
@@ -217,7 +219,7 @@ export default function Report() {
               <button
                 type="button"
                 onClick={() => selectCity('')}
-                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-5 text-[14px] font-semibold text-slate-700"
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-5 text-base font-semibold text-slate-700"
               >
                 <Globe className="h-4 w-4" />
                 查看全国汇总
@@ -229,38 +231,38 @@ export default function Report() {
 
       {data && data.total.n > 0 && health && (
         <div className="space-y-3.5 p-4">
-          <HealthCard total={data.total} />
+          <HealthCard total={data.total} userVerified={data.closedLoop?.userVerified} />
 
-          {/* 闭环可信度透明条：真实区分「照片初审」与「实际使用者实测走通」 */}
+          {/* 透明进度条：明确区分「看照片已清理」与「有人走过」 */}
           {data.closedLoop && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-4" aria-label="闭环可信度指标">
+            <section className="rounded-2xl border border-slate-200 bg-white p-4" aria-label="修好的地方，有没有人走过">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="flex items-center gap-1.5 text-[15px] font-bold text-ink">
+                <h2 className="flex items-center gap-1.5 text-lg font-semibold text-ink">
                   <BadgeCheck className="h-4 w-4 text-emerald-700" />
-                  整改闭环可信度
+                  修好的地方，有没有人走过
                 </h2>
-                <Link to="/pilot" className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-emerald-800 hover:underline">
+                <Link to="/pilot" className="inline-flex items-center gap-1 text-sm font-medium text-emerald-800 hover:underline">
                   <Flag className="h-3.5 w-3.5" />
-                  校园闭环试点
+                  校园试点
                   <ChevronRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
               <div className="mt-3 grid grid-cols-4 divide-x divide-slate-100 border-t border-slate-100 pt-3 text-center tabular-nums">
                 <div>
-                  <p className="text-[18px] font-bold text-emerald-700">{data.closedLoop.userVerified}</p>
-                  <p className="mt-0.5 text-[12px] text-slate-600">实测走通</p>
+                  <p className="text-xl font-bold text-emerald-700">{data.closedLoop.userVerified}</p>
+                  <p className="mt-0.5 text-xs text-slate-600">有人走过</p>
                 </div>
                 <div>
-                  <p className="text-[18px] font-bold text-teal-800">{data.closedLoop.awaitingVerify}</p>
-                  <p className="mt-0.5 text-[12px] text-slate-600">待实测</p>
+                  <p className="text-xl font-bold text-slate-700">{data.closedLoop.awaitingVerify}</p>
+                  <p className="mt-0.5 text-xs text-slate-600">还没人走过</p>
                 </div>
                 <div>
-                  <p className="text-[18px] font-bold text-amber-800">{data.closedLoop.withTicket}</p>
-                  <p className="mt-0.5 text-[12px] text-slate-600">登记工单</p>
+                  <p className="text-xl font-bold text-amber-800">{data.closedLoop.withTicket}</p>
+                  <p className="mt-0.5 text-xs text-slate-600">登记工单</p>
                 </div>
                 <div>
-                  <p className="text-[18px] font-bold text-rose-700">{data.closedLoop.overdue}</p>
-                  <p className="mt-0.5 text-[12px] text-slate-600">超期未办</p>
+                  <p className="text-xl font-bold text-red-700">{data.closedLoop.overdue}</p>
+                  <p className="mt-0.5 text-xs text-slate-600">超时没回应</p>
                 </div>
               </div>
             </section>
@@ -268,7 +270,7 @@ export default function Report() {
 
           <section className="rounded-2xl border border-slate-200 bg-white p-4">
             <div className="mb-2.5 flex items-center justify-between gap-2">
-              <h2 className="flex items-center gap-1.5 text-[15px] font-bold text-ink">
+              <h2 className="flex items-center gap-1.5 text-base font-bold text-ink">
                 <FileText className="h-4 w-4 text-brand" />
                 现状摘要
               </h2>
@@ -277,24 +279,24 @@ export default function Report() {
                 text={`${titleText}。当前无障碍健康度 ${health.score} 分，评级 ${health.grade}，共记录 ${data.total.n} 处问题，已整改 ${data.total.fixed || 0} 处。${data.summary}`}
               />
             </div>
-            <p className="border-t border-slate-100 pt-3 text-[14px] leading-relaxed text-slate-700">
+            <p className="border-t border-slate-100 pt-3 text-base leading-relaxed text-slate-700">
               {parsed.overview || data.summary}
             </p>
           </section>
 
           {parsed.suggestions.length > 0 && (
             <section className="rounded-2xl border border-slate-200 bg-white p-4">
-              <h2 className="mb-2 flex items-center gap-1.5 text-[15px] font-bold text-ink">
+              <h2 className="mb-2 flex items-center gap-1.5 text-base font-bold text-ink">
                 <Lightbulb className="h-4 w-4 text-amber-700" />
                 优先整改建议
               </h2>
               <ol className="divide-y divide-slate-100">
                 {parsed.suggestions.map((item, idx) => (
                   <li key={idx} className="flex items-start gap-3 py-3 first:pt-2 last:pb-0">
-                    <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md bg-brand-soft text-[12px] font-bold tabular-nums text-brand">
+                    <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md bg-brand-soft text-sm font-bold tabular-nums text-brand">
                       0{idx + 1}
                     </span>
-                    <p className="text-[14px] leading-relaxed text-slate-700">{item}</p>
+                    <p className="text-base leading-relaxed text-slate-700">{item}</p>
                   </li>
                 ))}
               </ol>
@@ -302,13 +304,13 @@ export default function Report() {
           )}
 
           <section className="rounded-2xl border border-slate-200 bg-white p-4">
-            <h2 className="mb-3 flex items-center gap-1.5 text-[15px] font-bold text-ink">
+            <h2 className="mb-3 flex items-center gap-1.5 text-base font-bold text-ink">
               <BarChart3 className="h-4 w-4 text-brand" />
               问题类型分布
             </h2>
             <ul className="space-y-3">
               {data.byCategory.map((c) => (
-                <li key={c.category} className="flex items-center gap-2.5 text-[13.5px]">
+                <li key={c.category} className="flex items-center gap-2.5 text-sm">
                   <span className="flex w-32 shrink-0 items-center gap-1.5 truncate text-slate-700">
                     <CategoryIcon category={c.category} className="h-4 w-4 shrink-0 text-slate-500" />
                     <span className="truncate">{c.category}</span>
@@ -324,10 +326,10 @@ export default function Report() {
 
           {data.byDistrict.length > 0 && (
             <section className="rounded-2xl border border-slate-200 bg-white p-4">
-              <h2 className="mb-2 text-[15px] font-bold text-ink">各区县情况</h2>
-              <table className="w-full text-[13.5px] tabular-nums">
+              <h2 className="mb-2 text-base font-bold text-ink">各区县情况</h2>
+              <table className="w-full text-sm tabular-nums">
                 <thead>
-                  <tr className="border-b border-slate-200 text-left text-[12px] text-slate-600">
+                  <tr className="border-b border-slate-200 text-left text-sm text-slate-600">
                     <th className="py-2 font-semibold">区县</th>
                     <th className="py-2 font-semibold">问题数</th>
                     <th className="py-2 font-semibold">已整改</th>
@@ -362,7 +364,7 @@ export default function Report() {
           )}
 
           <section className="rounded-2xl border border-slate-200 bg-white p-4">
-            <h2 className="mb-1 text-[15px] font-bold text-ink">市民最关注的问题</h2>
+            <h2 className="mb-1 text-base font-bold text-ink">市民最关注的问题</h2>
             <ol className="divide-y divide-slate-100">
               {data.top.map((i) => (
                 <li key={i.id}>
@@ -371,10 +373,10 @@ export default function Report() {
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5">
                         <StatusBadge status={i.status} />
-                        <b className="truncate text-[14px] font-semibold text-ink">{i.title}</b>
+                        <b className="truncate text-base font-semibold text-ink">{i.title}</b>
                       </span>
-                      <span className="mt-1 block truncate text-[12.5px] text-slate-600">{i.address}</span>
-                      <span className="mt-0.5 block text-[12px] tabular-nums text-slate-600">{i.confirmCount} 人确认遇到</span>
+                      <span className="mt-1 block truncate text-sm text-slate-600">{i.address}</span>
+                      <span className="mt-0.5 block text-sm tabular-nums text-slate-600">{i.confirmCount} 人确认遇到</span>
                     </span>
                     <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
                   </Link>
@@ -387,7 +389,7 @@ export default function Report() {
             <button
               type="button"
               onClick={() => setPosterOpen(true)}
-              className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-brand text-[14px] font-semibold text-white transition active:scale-[0.98]"
+              className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-brand text-base font-semibold text-white transition active:scale-[0.98]"
             >
               <ImageDown className="h-4 w-4" />
               保存长图分享
@@ -396,7 +398,7 @@ export default function Report() {
               <button
                 type="button"
                 onClick={copyReportLink}
-                className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-[14px] font-semibold text-ink transition active:scale-[0.98]"
+                className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-base font-semibold text-ink transition active:scale-[0.98]"
               >
                 <Copy className="h-4 w-4" />
                 复制链接打 PDF
@@ -405,7 +407,7 @@ export default function Report() {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-[14px] font-semibold text-ink transition active:scale-[0.98]"
+                className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-base font-semibold text-ink transition active:scale-[0.98]"
               >
                 <Printer className="h-4 w-4" />
                 导出 PDF
@@ -413,7 +415,7 @@ export default function Report() {
             )}
           </div>
 
-          <p className="px-1 text-center text-[12px] leading-relaxed text-slate-600">
+          <p className="px-1 text-center text-sm leading-relaxed text-slate-600">
             本报告基于市民通过「顺路」自愿提交的随手拍数据汇总生成，仅供参考。
           </p>
         </div>

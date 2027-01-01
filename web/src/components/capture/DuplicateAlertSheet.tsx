@@ -38,10 +38,10 @@ export default function DuplicateAlertSheet({ items, confirmingId, onConfirmExis
             <AlertCircle className="h-5 w-5" />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 id="dup-dialog-title" className="text-[16.5px] font-bold leading-snug text-slate-900">
+            <h2 id="dup-dialog-title" className="text-lg font-bold leading-snug text-slate-900">
               附近已有标记，是同一处吗？
             </h2>
-            <p className="mt-1 text-[12.5px] leading-relaxed text-slate-500">
+            <p className="mt-1 text-sm leading-relaxed text-slate-500">
               50 米内发现 {items.length} 处未整改记录。点「我也遇到」直接帮它顶上去，集中关注度、地图更清爽。
             </p>
           </div>
@@ -70,17 +70,17 @@ export default function DuplicateAlertSheet({ items, confirmingId, onConfirmExis
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[12px] font-semibold tabular-nums text-amber-900">
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-sm font-semibold tabular-nums text-amber-900">
                         <MapPin className="h-3 w-3" />
                         距此 {Math.max(1, item.distanceMeters)} 米
                       </span>
                       {item.sameCategory && (
-                        <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[12px] font-semibold text-brand">同类问题</span>
+                        <span className="rounded-full bg-brand-soft px-2 py-0.5 text-sm font-semibold text-brand">同类问题</span>
                       )}
                       <StatusBadge status={item.status} />
                     </div>
-                    <h3 className="mt-1 truncate text-[14.5px] font-semibold text-ink">{item.title}</h3>
-                    <p className="mt-0.5 flex items-center gap-2 text-[12px] tabular-nums text-slate-600">
+                    <h3 className="mt-1 truncate text-base font-semibold text-ink">{item.title}</h3>
+                    <p className="mt-0.5 flex items-center gap-2 text-sm tabular-nums text-slate-600">
                       <span className="inline-flex items-center gap-1">
                         <Users className="h-3.5 w-3.5 text-slate-500" />
                         {item.confirmCount} 人也遇到
@@ -95,7 +95,7 @@ export default function DuplicateAlertSheet({ items, confirmingId, onConfirmExis
                   type="button"
                   disabled={!!confirmingId}
                   onClick={() => onConfirmExisting(item)}
-                  className={`mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-[13.5px] font-semibold transition active:scale-[0.99] disabled:opacity-60 ${
+                  className={`mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-semibold transition active:scale-[0.99] disabled:opacity-60 ${
                     item.mine || item.confirmedByMe
                       ? 'border border-brand/30 bg-white text-brand'
                       : 'bg-brand text-white shadow-xs shadow-brand/20'
@@ -128,7 +128,7 @@ export default function DuplicateAlertSheet({ items, confirmingId, onConfirmExis
             type="button"
             disabled={!!confirmingId}
             onClick={onContinueNew}
-            className="w-full rounded-xl border border-slate-200 bg-white py-2.5 text-[13.5px] font-medium text-slate-600 transition active:bg-slate-50"
+            className="w-full rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-medium text-slate-600 transition active:bg-slate-50"
           >
             不是同一处，继续提交新标记
           </button>

@@ -3,12 +3,36 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AI_MOCK, analyzeImage, CATEGORIES, generateReport, type Analysis } from '../ai.js';
 import { db } from '../db.js';
-import { mapBoxToImage, normalize, pixelate, saveImage, toAiCanvas, UPLOAD_DIR } from '../image.js';
+import {
+  computeDHash,
+  DUPLICATE_DHASH_THRESHOLD,
+  hammingDistanceHex,
+  mapBoxToImage,
+  normalize,
+  pixelate,
+  saveImage,
+  toAiCanvas,
+  UPLOAD_DIR,
+} from '../image.js';
 import { clientIp, GUEST_ANALYZE_HOURLY, now, rateLimit, readImage, uid } from '../lib/http.js';
 import { removeUploadQuietly } from '../lib/media.js';
 import { getUser } from '../lib/session.js';
 
 export const draftRoutes = new Hono();
+
+export function findDuplicatePhotoByDHash(dhash: string): { id: string; title: string; distance: number } | null {
+  if (!dhash || dhash.length !== 16) return null;
+  const rows = db
+    .prepare("SELECT id, title, photo_dhash FROM issues WHERE hidden = 0 AND photo_dhash <> '' ORDER BY created_at DESC LIMIT 2000")
+    .all() as { id: string; title: string; photo_dhash: string }[];
+  for (const r of rows) {
+    const dist = hammingDistanceHex(dhash, r.photo_dhash);
+    if (dist <= DUPLICATE_DHASH_THRESHOLD) {
+      return { id: r.id, title: r.title, distance: dist };
+    }
+  }
+  return null;
+}
 
 // ---------- AI 识别（生成私有草稿；支持访客限流体验与示例图试玩预览） ----------
 draftRoutes.post('/api/analyze', async (c) => {
@@ -29,6 +53,7 @@ draftRoutes.post('/api/analyze', async (c) => {
     const raw = await readImage(body.image);
     if (!raw) return c.json({ error: '请上传照片' }, 400);
     const img = await normalize(raw);
+    const photoDhash = await computeDHash(img.buf);
     const t = await toAiCanvas(img.buf, img.width, img.height);
     let analysis: Analysis;
     try {
@@ -41,6 +66,7 @@ draftRoutes.post('/api/analyze', async (c) => {
       return c.json({ accept: false, reason: analysis.reject_reason || '没有识别到无障碍相关问题，换个角度再拍一张吧' });
     }
 
+    const dupPhoto = !isDemo ? findDuplicatePhotoByDHash(photoDhash) : null;
     const regions = analysis.privacy_boxes
       .map((b) => mapBoxToImage(b.bbox, t, img.width, img.height))
       .filter((r): r is NonNullable<typeof r> => !!r);
@@ -48,11 +74,12 @@ draftRoutes.post('/api/analyze', async (c) => {
     const photo = await saveImage(blurred, 'drafts');
     const id = uid();
     try {
-      db.prepare('INSERT INTO drafts (id, user_id, analysis, photo, is_demo, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+      db.prepare('INSERT INTO drafts (id, user_id, analysis, photo, photo_dhash, is_demo, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
         id,
         user.id,
         JSON.stringify(analysis),
         photo,
+        photoDhash,
         isDemo,
         now(),
       );
@@ -67,6 +94,8 @@ draftRoutes.post('/api/analyze', async (c) => {
       isDemo: !!isDemo,
       photo: `/api/drafts/${id}/photo`,
       blurredCount: regions.length,
+      duplicatePhoto: !!dupPhoto,
+      duplicateOf: dupPhoto ? { id: dupPhoto.id, title: dupPhoto.title } : null,
       analysis: {
         category: analysis.category,
         severity: analysis.severity,
@@ -78,7 +107,14 @@ draftRoutes.post('/api/analyze', async (c) => {
     });
   } catch (e) {
     console.error('[analyze]', e);
-    return c.json({ error: (e as Error).message || '照片处理失败' }, 400);
+    const msg = (e as Error).message || '';
+    const safeMsg =
+      msg.includes('图片过大') || msg.includes('请上传') || msg.includes('像素') || msg.includes('pixel limit')
+        ? msg.includes('pixel limit')
+          ? '图片分辨率过高，请更换常见尺寸照片后重试'
+          : msg
+        : '照片处理失败，请更换常见格式照片后重试';
+    return c.json({ error: safeMsg }, 400);
   }
 });
 

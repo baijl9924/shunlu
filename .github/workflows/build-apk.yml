@@ -20,7 +20,7 @@ permissions:
 
 concurrency:
   group: build-apk
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-apk:
@@ -81,7 +81,10 @@ jobs:
                 xml = xml.replace("<application", `<uses-permission android:name="${perm}" />\n    <application`);
               }
             }
-            // 海报「保存到相册」：Android 11+ 无需权限；Android 10 及以下需要写存储权限 + 旧版存储模式
+            // 海报「保存到相册」：Android 11+ 无需权限；Android 10 及以下需同时声明 READ + WRITE 存储权限与旧版存储模式
+            if (!xml.includes("READ_EXTERNAL_STORAGE")) {
+              xml = xml.replace("<application", `<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <application`);
+            }
             if (!xml.includes("WRITE_EXTERNAL_STORAGE")) {
               xml = xml.replace("<application", `<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <application`);
             }
@@ -97,7 +100,7 @@ jobs:
             g = g.replace(/versionName\s+"[^"]+"/, `versionName "${v.version}"`);
             fs.writeFileSync(gp, g);
 
-            // 为 Android WebView 挂载 DownloadListener：遇到 APK 等可下载文件时直接交给系统浏览器下载
+            // 为 Android WebView 挂载安全 DownloadListener：仅允许可信 HTTPS 域名交给系统浏览器下载，拦截任意 URI scheme
             const mainAct = "android/app/src/main/java/com/shunlu/app/MainActivity.java";
             fs.writeFileSync(mainAct, [
               "package com.shunlu.app;",
@@ -108,13 +111,25 @@ jobs:
               "import com.getcapacitor.BridgeActivity;",
               "",
               "public class MainActivity extends BridgeActivity {",
+              "    private static boolean isAllowedDownloadUri(Uri uri) {",
+              "        if (uri == null || !\"https\".equalsIgnoreCase(uri.getScheme())) return false;",
+              "        String host = uri.getHost();",
+              "        if (host == null) return false;",
+              "        String h = host.toLowerCase(java.util.Locale.ROOT);",
+              "        return h.equals(\"shunlu.org\") || h.endsWith(\".shunlu.org\")",
+              "            || h.equals(\"github.com\") || h.endsWith(\".githubusercontent.com\");",
+              "    }",
+              "",
               "    @Override",
               "    public void onCreate(Bundle savedInstanceState) {",
               "        super.onCreate(savedInstanceState);",
               "        if (getBridge() != null && getBridge().getWebView() != null) {",
               "            getBridge().getWebView().setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {",
               "                try {",
-              "                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));",
+              "                    Uri uri = Uri.parse(url);",
+              "                    if (isAllowedDownloadUri(uri)) {",
+              "                        startActivity(new Intent(Intent.ACTION_VIEW, uri));",
+              "                    }",
               "                } catch (Exception ignored) {}",
               "            });",
               "        }",
@@ -139,7 +154,17 @@ jobs:
                 fs.mkdirSync(dir, { recursive: true });
                 await sharp(svg, { density: 300 }).resize(s, s).png().toFile(path.join(dir, "ic_launcher.png"));
                 await sharp(svg, { density: 300 }).resize(s, s).png().toFile(path.join(dir, "ic_launcher_round.png"));
-                await sharp(svg, { density: 300 }).resize(Math.round(s * 1.5), Math.round(s * 1.5)).png().toFile(path.join(dir, "ic_launcher_foreground.png"));
+                // Android 8+ Adaptive Icon 前景规范为 108dp（legacy 48dp 的 2.25x），主图形居中控制在 66dp（~61%）安全圆内防裁切
+                const fgSize = Math.round(s * 2.25);
+                const inner = Math.round(fgSize * 0.62);
+                const pad = Math.floor((fgSize - inner) / 2);
+                const innerBuf = await sharp(svg, { density: 300 }).resize(inner, inner).png().toBuffer();
+                await sharp({
+                  create: { width: fgSize, height: fgSize, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } }
+                })
+                  .composite([{ input: innerBuf, left: pad, top: pad }])
+                  .png()
+                  .toFile(path.join(dir, "ic_launcher_foreground.png"));
               }
               const bgXml = path.join(res, "values/ic_launcher_background.xml");
               if (fs.existsSync(bgXml)) {
@@ -148,9 +173,9 @@ jobs:
             })();
           '
 
-      # 正式签名：配置了 ANDROID_KEYSTORE_BASE64 等 secrets 时打 release 包（固定签名，可覆盖升级、不可调试）；
-      # 未配置时回退为 debug 包（每次构建签名不同，用户需卸载旧版才能安装）
-      - name: Build APK (release-signed when keystore secrets exist)
+      # 正式签名：仅当 4 项 keystore secrets 齐全时打正式签名 release 包；缺失时仅打 debug 包上传为构建产物，绝不覆盖线上正式包
+      - name: Build APK (release-signed when all keystore secrets exist)
+        id: build_apk
         working-directory: web/android
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -159,7 +184,7 @@ jobs:
           SHUNLU_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          if [ -n "$KEYSTORE_B64" ]; then
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$SHUNLU_KEYSTORE_PASSWORD" ] && [ -n "$SHUNLU_KEY_ALIAS" ] && [ -n "$SHUNLU_KEY_PASSWORD" ]; then
             printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/shunlu-release.jks"
             export SHUNLU_KEYSTORE_PATH="$RUNNER_TEMP/shunlu-release.jks"
             node -e '
@@ -184,10 +209,12 @@ jobs:
             ./gradlew assembleRelease --no-daemon
             cp app/build/outputs/apk/release/app-release.apk ../../shunlu.apk
             rm -f "$RUNNER_TEMP/shunlu-release.jks"
+            echo "release_signed=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::未配置 ANDROID_KEYSTORE_* secrets，回退为 debug 签名（每次构建签名不同，无法覆盖升级）"
+            echo "::warning::未完整配置 ANDROID_KEYSTORE_* 4 项 secrets，回退为 debug 签名，仅保留构建产物而不发布到生产"
             ./gradlew assembleDebug --no-daemon
             cp app/build/outputs/apk/debug/app-debug.apk ../../shunlu.apk
+            echo "release_signed=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Upload APK artifact
@@ -198,25 +225,38 @@ jobs:
           retention-days: 30
 
       - name: Publish APK to GitHub Release (apk-latest)
+        if: ${{ steps.build_apk.outputs.release_signed == 'true' && inputs.server_url == '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER=$(node -e 'console.log(require("./version.json").version)')
-          gh release delete apk-latest --yes 2>/dev/null || true
-          git push origin :refs/tags/apk-latest 2>/dev/null || true
-          gh release create apk-latest shunlu.apk \
-            --title "顺路 Android APK v${VER}（最新构建）" \
-            --notes "自动构建的 Android 安装包 v${VER}，直接下载 shunlu.apk 安装体验。官网：https://www.shunlu.org"
+          TITLE="顺路 Android APK v${VER}（最新构建）"
+          NOTES="自动构建的 Android 正式签名安装包 v${VER}，直接下载 shunlu.apk 安装体验。官网：https://www.shunlu.org"
+          if gh release view apk-latest >/dev/null 2>&1; then
+            gh release upload apk-latest shunlu.apk --clobber
+            gh release edit apk-latest --title "$TITLE" --notes "$NOTES"
+          else
+            gh release create apk-latest shunlu.apk --title "$TITLE" --notes "$NOTES"
+          fi
 
-      - name: Sync APK directly to production website
+      - name: Sync APK atomically to production website
+        if: ${{ steps.build_apk.outputs.release_signed == 'true' && inputs.server_url == '' }}
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
         run: |
           if [ -n "$DEPLOY_SSH_KEY" ] && [ -n "$DEPLOY_HOST" ]; then
             mkdir -p ~/.ssh
             printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
             chmod 600 ~/.ssh/id_ed25519
-            ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
-            scp -o StrictHostKeyChecking=accept-new shunlu.apk root@"$DEPLOY_HOST":/opt/shunlu/web/dist/shunlu.apk
+            if [ -n "$DEPLOY_SSH_KNOWN_HOSTS" ]; then
+              printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+            else
+              ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            fi
+            TMP_REMOTE="/opt/shunlu/releases/shunlu.apk.tmp.${GITHUB_RUN_ID}"
+            ssh -o StrictHostKeyChecking=accept-new root@"$DEPLOY_HOST" "mkdir -p /opt/shunlu/releases"
+            scp -o StrictHostKeyChecking=accept-new shunlu.apk root@"$DEPLOY_HOST":"$TMP_REMOTE"
+            ssh -o StrictHostKeyChecking=accept-new root@"$DEPLOY_HOST" "mv -f '$TMP_REMOTE' /opt/shunlu/releases/shunlu.apk && rm -f /opt/shunlu/web/dist/shunlu.apk"
           fi

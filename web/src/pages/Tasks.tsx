@@ -1,6 +1,6 @@
-import { ChevronRight, Flag, Footprints, Navigation, Wrench, X } from 'lucide-react';
+import { Flag, Footprints, Navigation, Wrench, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import TaskCard from '../components/tasks/TaskCard';
 import { api, getPilotZone, type ActionableIssue, type ActionableResponse, type HandlerRole, type IssueStatus } from '../lib/api';
 import { useApp } from '../lib/store';
@@ -11,13 +11,10 @@ type TabFilter = '' | 'need_confirm' | 'awaiting_verify' | IssueStatus;
 const VALID_TAB_FILTERS = new Set<TabFilter>(['', 'need_confirm', 'awaiting_verify', 'pending', 'reported', 'processing', 'fixed']);
 
 const TABS: { id: TabFilter; label: string }[] = [
-  { id: '', label: '全部' },
-  { id: 'need_confirm', label: '急需回看' },
-  { id: 'awaiting_verify', label: '待实测验收' },
+  { id: 'need_confirm', label: '附近待看' },
   { id: 'pending', label: '待反映' },
-  { id: 'reported', label: '已反映' },
   { id: 'processing', label: '处理中' },
-  { id: 'fixed', label: '已整改' },
+  { id: 'fixed', label: '已修好' },
 ];
 
 export default function Tasks() {
@@ -69,7 +66,7 @@ export default function Tasks() {
       if (userGeo) {
         q.set('lat', String(userGeo.lat));
         q.set('lng', String(userGeo.lng));
-        if (onlyMyCity && userGeo.city) q.set('city', userGeo.city);
+        if (onlyMyCity && userGeo.city && !activePilotZoneId) q.set('city', userGeo.city);
       }
       if (activePilotZoneId) q.set('pilotZone', activePilotZoneId);
       if (filter) q.set('status', filter);
@@ -97,14 +94,22 @@ export default function Tasks() {
     [userGeo?.lat, userGeo?.lng, userGeo?.city, onlyMyCity, activePilotZoneId, filter],
   );
 
+  const queryScopeKey = `${onlyMyCity ? userGeo?.city || '' : ''}|${activePilotZoneId}|${filter}`;
+  const prevScopeKeyRef = useRef(queryScopeKey);
+
   useEffect(() => {
-    setData(null);
-    setClaimingId(null);
-    setClaimNote('');
-    setClaimError('');
+    const scopeChanged = prevScopeKeyRef.current !== queryScopeKey;
+    prevScopeKeyRef.current = queryScopeKey;
+    // 仅在切换筛选标签/城市/试点范围时清空旧列表，避免点选「现在可以走了」或认领后闪烁白屏并破坏滚动位置与焦点
+    if (scopeChanged) {
+      setData(null);
+      setClaimingId(null);
+      setClaimNote('');
+      setClaimError('');
+    }
     load();
     return () => loadCtrlRef.current?.abort();
-  }, [load, revision]);
+  }, [load, revision, queryScopeKey]);
 
   async function quickPassability(item: ActionableIssue, status: 'passable' | 'blocked') {
     setBusyKey(`pass:${item.id}:${status}`);
@@ -170,25 +175,27 @@ export default function Tasks() {
       <header className="safe-top sticky top-0 z-20 border-b border-slate-200 bg-white/98 px-4 pb-2.5 backdrop-blur-sm [--st-pad:0.75rem]">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <h1 className="flex items-center gap-1.5 text-[18px] font-bold tracking-tight text-ink">
+            <h1 className="flex items-center gap-1.5 text-xl font-bold tracking-tight text-ink">
               <Wrench className="h-4 w-4 text-brand" />
               问题处理台
             </h1>
-            <p className="mt-0.5 truncate text-[12px] text-slate-600">顺手确认路况 · 认领跟进整改</p>
+            <p className="mt-0.5 truncate text-xs text-slate-600">顺手确认路况 · 跟进整改</p>
           </div>
-          <button
-            type="button"
-            onClick={toggleCityOrLocate}
-            aria-pressed={onlyMyCity}
-            className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-semibold transition ${
-              onlyMyCity && userGeo?.city
-                ? 'bg-brand text-white'
-                : 'border border-brand/25 bg-brand-soft text-brand'
-            }`}
-          >
-            <Navigation className="h-3.5 w-3.5" />
-            {userGeo?.city ? (onlyMyCity ? `仅看${userGeo.city}` : '全国·近优先') : '定位排序'}
-          </button>
+          {!activePilotZoneId && (
+            <button
+              type="button"
+              onClick={toggleCityOrLocate}
+              aria-pressed={onlyMyCity}
+              className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold transition ${
+                onlyMyCity && userGeo?.city
+                  ? 'bg-brand text-white'
+                  : 'border border-brand/25 bg-brand-soft text-brand'
+              }`}
+            >
+              <Navigation className="h-3.5 w-3.5" />
+              {userGeo?.city ? (onlyMyCity ? `仅看${userGeo.city}` : '全国·近优先') : '定位排序'}
+            </button>
+          )}
         </div>
 
         {/* 单行合并筛选标签（带实时计数，替代重复的 4 格 KPI 与二级胶囊） */}
@@ -203,7 +210,7 @@ export default function Tasks() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => selectFilter(t.id)}
-                className={`inline-flex min-h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3 text-[12.5px] font-semibold tabular-nums transition ${
+                className={`inline-flex min-h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3 text-sm font-semibold tabular-nums transition ${
                   active
                     ? 'border-brand bg-brand text-white'
                     : 'border-slate-200 bg-white text-slate-700 active:bg-slate-50'
@@ -220,9 +227,9 @@ export default function Tasks() {
       </header>
 
       <div className="space-y-3 p-4">
-        {/* 校园闭环试点筛选状态或快速入口 */}
-        {activePilotZoneId ? (
-          <div className="flex min-h-12 items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50/70 px-3.5 py-2 text-[12.5px]">
+        {/* 仅在试点过滤态展示试点条，避免 5 处重复挂试点入口 */}
+        {activePilotZoneId && (
+          <div className="flex min-h-12 items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50/70 px-3.5 py-2 text-sm">
             <Flag className="h-4 w-4 shrink-0 text-emerald-700" />
             <span className="min-w-0 flex-1 truncate font-semibold text-emerald-950">
               当前仅看试点：{activePilotZone?.shortName || activePilotZoneId}
@@ -230,28 +237,18 @@ export default function Tasks() {
             <button
               type="button"
               onClick={clearPilotFilter}
-              className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 text-[12px] font-semibold text-emerald-900"
+              className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 text-xs font-semibold text-emerald-900"
             >
               <X className="h-3.5 w-3.5" />
               看全部区域
             </button>
           </div>
-        ) : (
-          <Link
-            to="/pilot"
-            className="flex min-h-12 items-center gap-2.5 rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-[12.5px] transition active:bg-slate-50"
-          >
-            <Flag className="h-4 w-4 shrink-0 text-emerald-700" />
-            <span className="min-w-0 flex-1 truncate font-semibold text-ink">校园闭环试点 · 吉林大学前卫南区</span>
-            <span className="shrink-0 font-semibold text-emerald-800">五步追踪</span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-          </Link>
         )}
 
         {/* 克制纸面提示条 */}
-        <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[12.5px] leading-snug text-slate-700">
-          <Footprints className="h-4 w-4 shrink-0 text-teal-700" />
-          <p>路过现场免拍照确认能否通行；AI 照片初审通过的点位，欢迎轮椅/视障使用者前往「待实测验收」走通确认。</p>
+        <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm leading-snug text-slate-700">
+          <Footprints className="h-4 w-4 shrink-0 text-emerald-700" />
+          <p>路过发现还挡着可随时点一下提醒绕行；看照片已清理的点位，欢迎到现场走一遍确认。</p>
         </div>
 
         {loading && !data && (
@@ -277,20 +274,20 @@ export default function Tasks() {
 
         {data && data.items.length === 0 && (
           <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
-            <p className="text-[15px] font-semibold text-ink">
+            <p className="text-base font-semibold text-ink">
               {filter === 'need_confirm'
-                ? '当前没有超期未回看的路障'
+                ? '附近暂时没有需要去看看的点位'
                 : filter === 'awaiting_verify'
-                  ? '当前没有等待实测验收的整改点位'
+                  ? '暂时没有还没人走过的点位'
                   : '当前筛选下暂无问题记录'}
             </p>
-            <p className="mt-1 text-[13px] text-slate-600">切换其他状态标签，或查看全国所有任务</p>
+            <p className="mt-1 text-sm text-slate-600">切换其他状态标签，或查看全国所有任务</p>
             <div className="mt-4 flex justify-center gap-2">
               {filter && (
                 <button
                   type="button"
                   onClick={() => selectFilter('')}
-                  className="min-h-11 rounded-xl bg-brand px-4 text-[13.5px] font-semibold text-white"
+                  className="min-h-11 rounded-xl bg-brand px-4 text-sm font-semibold text-white"
                 >
                   查看全部任务
                 </button>
@@ -299,7 +296,7 @@ export default function Tasks() {
                 <button
                   type="button"
                   onClick={clearPilotFilter}
-                  className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-[13.5px] font-medium text-slate-700"
+                  className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700"
                 >
                   取消试点筛选
                 </button>
@@ -308,7 +305,7 @@ export default function Tasks() {
                 <button
                   type="button"
                   onClick={() => setOnlyMyCity(false)}
-                  className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-[13.5px] font-medium text-slate-700"
+                  className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700"
                 >
                   切换查看全国
                 </button>
@@ -340,13 +337,13 @@ export default function Tasks() {
             onSubmitClaim={() => submitQuickClaim(item)}
           />
         ))}
-        {loadError && <p role="alert" className="text-center text-[13.5px] text-rose-700">{loadError}</p>}
+        {loadError && <p role="alert" className="text-center text-sm text-rose-700">{loadError}</p>}
         {(data?.nextOffset != null || loadError) && (
           <button
             type="button"
             disabled={loading}
             onClick={() => load(data?.nextOffset ?? 0)}
-            className="min-h-11 w-full rounded-xl border border-slate-200 bg-white text-[14px] font-semibold text-brand disabled:opacity-60"
+            className="min-h-11 w-full rounded-xl border border-slate-200 bg-white text-base font-semibold text-brand disabled:opacity-60"
           >
             {loading ? '加载中…' : loadError ? '重新加载' : '加载更多任务'}
           </button>

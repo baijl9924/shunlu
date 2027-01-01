@@ -9,6 +9,7 @@ import {
   isStaleDynamicIssue,
   isStructuralHazard,
   isTrustedPassableForSafety,
+  ONSITE_VERIFY_RADIUS_M,
   PASSABILITY_FRESH_MS,
   PASSABILITY_ROUTE_MS,
   REPORT_CHANNELS,
@@ -31,6 +32,7 @@ export {
   isStaleDynamicIssue,
   isStructuralHazard,
   isTrustedPassableForSafety,
+  ONSITE_VERIFY_RADIUS_M,
   PASSABILITY_FRESH_MS,
   PASSABILITY_ROUTE_MS,
   PILOT_ZONES,
@@ -43,13 +45,9 @@ export type { PilotZoneConfig, SlaStatus, VerifierProfile };
 export type IssueStatus = 'pending' | 'reported' | 'processing' | 'fixed';
 export type PassStatus = '' | 'passable' | 'blocked';
 
-export const HANDLER_ROLES = [
-  '热心路人',
-  '高校志愿者',
-  '校园后勤·物业',
-  '社区网格员',
-  '市政/城管联动',
-] as const;
+export const PUBLIC_HANDLER_ROLES = ['热心路人', '高校志愿者'] as const;
+export const OFFICIAL_HANDLER_ROLES = ['校园后勤·物业', '社区网格员', '市政/城管联动'] as const;
+export const HANDLER_ROLES = [...PUBLIC_HANDLER_ROLES, ...OFFICIAL_HANDLER_ROLES] as const;
 export type HandlerRole = (typeof HANDLER_ROLES)[number];
 
 export function isPassFresh(passAt?: number | null, windowMs = PASSABILITY_FRESH_MS): boolean {
@@ -188,7 +186,9 @@ export type IssueUpdateType =
   | 'recheck'
   | 'reopened'
   | 'user_verified'
-  | 'walkthrough_failed';
+  | 'walkthrough_failed'
+  | 'reset'
+  | 'note';
 
 export type IssueDetail = Issue & {
   confirmed: boolean;
@@ -196,6 +196,7 @@ export type IssueDetail = Issue & {
   mine: boolean;
   canManage: boolean;
   isHandler?: boolean;
+  canEditReportReceipt?: boolean;
   updates: {
     id: string;
     type: IssueUpdateType;
@@ -297,9 +298,11 @@ export function formatFreshnessLine(
     | 'createdAt'
     | 'status'
     | 'category'
+    | 'severity'
     | 'passStatus'
     | 'passAt'
     | 'passNearby'
+    | 'passIsGuest'
     | 'handledAt'
     | 'aiVerifiedFixed'
     | 'userVerifiedAt'
@@ -309,9 +312,9 @@ export function formatFreshnessLine(
 ): FreshnessSummary {
   const foundLabel = `${timeAgo(issue.createdAt)}发现`;
   if (issue.passStatus === 'blocked' && isPassFresh(issue.passAt)) {
-    const loc = issue.passNearby ? '附近' : '';
+    const loc = issue.passNearby ? '现场' : '';
     return {
-      text: `${foundLabel} · ${timeAgo(issue.passAt!)}${loc}确认仍挡道`,
+      text: `${foundLabel} · ${timeAgo(issue.passAt!)}${loc}确认还挡着`,
       tone: 'danger',
     };
   }
@@ -320,48 +323,47 @@ export function formatFreshnessLine(
       const role = verifierProfileLabel(issue.userVerifiedProfile);
       const loc = issue.userVerifiedNearby ? '现场' : '';
       return {
-        text: `${foundLabel} · ${timeAgo(issue.userVerifiedAt)}${role}${loc}实测可通行`,
+        text: `${foundLabel} · ${timeAgo(issue.userVerifiedAt)}${role}${loc}走通确认`,
         tone: 'verified',
       };
     }
     if (issue.aiVerifiedFixed) {
       return {
-        text: `${foundLabel} · AI 照片初审通过，待实际使用者走通确认`,
+        text: `${foundLabel} · 看照片已清理，还没人走过`,
         tone: 'ai_only',
       };
     }
     return {
-      text: `${foundLabel} · 已标记整改，待实际使用者实测确认`,
+      text: `${foundLabel} · 已标为修好，还没人走过`,
       tone: 'ai_only',
     };
   }
-  if (issue.passStatus === 'passable' && isPassFresh(issue.passAt)) {
-    const loc = issue.passNearby ? '附近' : '';
+  if (isTrustedPassableForSafety(issue)) {
     return {
-      text: `${foundLabel} · ${timeAgo(issue.passAt!)}${loc}确认当前可通行`,
+      text: `${foundLabel} · ${timeAgo(issue.passAt!)}现场确认现在能走`,
       tone: 'fresh',
     };
   }
   if (isStaleDynamicIssue(issue)) {
     return {
-      text: `${foundLabel} · 超48小时未复核（可能已变化）`,
+      text: `${foundLabel} · 超过48小时没人看过（可能已变化）`,
       tone: 'stale',
     };
   }
   if (issue.handledAt && (!issue.passAt || issue.handledAt >= issue.passAt)) {
     return {
-      text: `${foundLabel} · ${timeAgo(issue.handledAt)}有处理进展更新`,
+      text: `${foundLabel} · ${timeAgo(issue.handledAt)}有跟进更新`,
       tone: 'neutral',
     };
   }
   if (issue.passAt) {
     return {
-      text: `${foundLabel} · 最近复核于 ${timeAgo(issue.passAt)}`,
+      text: `${foundLabel} · 最近有人看过是在 ${timeAgo(issue.passAt)}`,
       tone: 'neutral',
     };
   }
   return {
-    text: `${foundLabel} · 尚无他人近期复核`,
+    text: `${foundLabel} · 最近没人确认`,
     tone: 'neutral',
   };
 }

@@ -4,7 +4,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { appHomePath } from '../App';
 
 const item =
-  'group flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[12px] font-medium min-h-14 transition-colors duration-150 active:scale-95';
+  'group flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-sm font-medium min-h-14 transition-colors duration-150 active:scale-95';
 
 export default function BottomNav() {
   const nav = useNavigate();
@@ -49,7 +49,7 @@ export default function BottomNav() {
         <button
           type="button"
           onClick={openCapture}
-          className={`flex min-h-14 min-w-[60px] flex-col items-center justify-center gap-0.5 py-1 text-[12px] font-semibold text-brand transition-transform duration-150 active:scale-95 ${
+          className={`flex min-h-14 min-w-[60px] flex-col items-center justify-center gap-0.5 py-1 text-sm font-semibold text-brand transition-transform duration-150 active:scale-95 ${
             lifting ? '-translate-y-0.5' : ''
           }`}
           aria-label="随手拍，记录无障碍问题"

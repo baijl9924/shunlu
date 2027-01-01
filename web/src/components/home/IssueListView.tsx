@@ -101,15 +101,15 @@ export default function IssueListView({
             <img src="/logo.svg" width={30} height={30} alt="" className="shrink-0 rounded-lg" />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
-                <h1 className="shrink-0 whitespace-nowrap text-[16px] font-bold leading-none tracking-tight text-ink">顺路</h1>
+                <h1 className="shrink-0 whitespace-nowrap text-lg font-bold leading-none tracking-tight text-ink">顺路</h1>
                 {city && (
-                  <span className="max-w-[108px] truncate whitespace-nowrap rounded-full bg-brand-soft px-2 py-0.5 text-[12px] font-medium leading-tight text-brand">
+                  <span className="max-w-[108px] truncate whitespace-nowrap rounded-full bg-brand-soft px-2 py-0.5 text-sm font-medium leading-tight text-brand">
                     {city}
                   </span>
                 )}
               </div>
               {stats && (
-                <p className="mt-1 truncate whitespace-nowrap text-[12px] leading-none tabular-nums text-slate-600">
+                <p className="mt-1 truncate whitespace-nowrap text-sm leading-none tabular-nums text-slate-600">
                   {stats.issues} 处记录
                   {(stats.processing ?? 0) > 0 ? ` · ${stats.processing} 处理中` : ''} · {stats.fixed} 已整改
                 </p>
@@ -117,7 +117,7 @@ export default function IssueListView({
             </div>
           </div>
           {hasMap && (
-            <div className="relative grid shrink-0 grid-cols-2 rounded-xl bg-slate-100 p-0.5 text-[12.5px]" role="tablist" aria-label="视图切换">
+            <div className="relative grid shrink-0 grid-cols-2 rounded-xl bg-slate-100 p-0.5 text-sm" role="tablist" aria-label="视图切换">
               <span
                 aria-hidden
                 className="pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-lg bg-white shadow-xs transition-transform duration-200 ease-out"
@@ -154,7 +154,7 @@ export default function IssueListView({
               value={query}
               onChange={(e) => onQueryChange(e.target.value)}
               placeholder="搜索地点、城市或路障…"
-              className="min-w-0 flex-1 bg-transparent px-2 text-[13.5px] text-ink outline-none placeholder:text-slate-500"
+              className="min-w-0 flex-1 bg-transparent px-2 text-sm text-ink outline-none placeholder:text-slate-600"
               aria-label="搜索路障"
             />
             {query && (
@@ -171,7 +171,7 @@ export default function IssueListView({
           <button
             type="button"
             onClick={onOpenRoutePlanner}
-            className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-[13px] font-semibold transition active:scale-95 ${
+            className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-sm font-semibold transition active:scale-95 ${
               routeSession
                 ? 'bg-brand text-white'
                 : 'border border-brand/25 bg-brand-soft text-brand'
@@ -219,8 +219,8 @@ export default function IssueListView({
             <Flag className="h-4 w-4" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[13.5px] font-semibold text-ink">校园闭环试点 · 吉林大学前卫南区</p>
-            <p className="mt-0.5 truncate text-[12px] text-slate-600">查看从发现、工单受理到轮椅/视障实测走通的完整证据链</p>
+            <p className="truncate text-sm font-semibold text-ink">校园闭环试点 · 吉林大学前卫南区</p>
+            <p className="mt-0.5 truncate text-sm text-slate-600">查看从发现、工单受理到轮椅/视障实测走通的完整证据链</p>
           </div>
           <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
         </Link>
@@ -235,8 +235,8 @@ export default function IssueListView({
               <Footprints className="h-4 w-4" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[13.5px] font-semibold tabular-nums text-ink">{needConfirmCount} 处急需路人顺手确认</p>
-              <p className="mt-0.5 truncate text-[12px] tabular-nums text-slate-600">
+              <p className="truncate text-sm font-semibold tabular-nums text-ink">{needConfirmCount} 处急需路人顺手确认</p>
+              <p className="mt-0.5 truncate text-sm tabular-nums text-slate-600">
                 {processingCount > 0 ? `${processingCount} 处处理中 · ` : ''}前往处理台帮视障朋友看一眼路况
               </p>
             </div>
@@ -245,23 +245,25 @@ export default function IssueListView({
         )}
 
         {grouped.length > 0 && (
-          <div className="flex items-center justify-between px-0.5 text-[12.5px]">
+          <div className="flex items-center justify-between px-0.5 text-sm">
             <span className="tabular-nums text-slate-600">
               {shown.length < total ? `已加载 ${shown.length}/${total} 条` : `共 ${shown.length} 条`}
               {shown.length > grouped.length && ` · 合并为 ${grouped.length} 处`}
             </span>
-            <div className="inline-flex rounded-xl bg-slate-200/75 p-0.5 font-semibold">
+            <div className="inline-flex rounded-xl bg-slate-200/75 p-0.5 font-semibold" role="group" aria-label="排序方式">
               <button
                 type="button"
+                aria-pressed={sortBy === 'latest'}
                 onClick={onSortLatest}
-                className={`min-h-8 rounded-lg px-2.5 text-[12px] transition ${sortBy === 'latest' ? 'bg-white text-brand shadow-xs' : 'text-slate-600'}`}
+                className={`min-h-9 rounded-lg px-2.5 text-sm transition ${sortBy === 'latest' ? 'bg-white text-brand shadow-xs' : 'text-slate-600'}`}
               >
                 最新发布
               </button>
               <button
                 type="button"
+                aria-pressed={sortBy === 'nearest'}
                 onClick={onSortNearest}
-                className={`min-h-8 rounded-lg px-2.5 text-[12px] transition ${sortBy === 'nearest' ? 'bg-white text-brand shadow-xs' : 'text-slate-600'}`}
+                className={`min-h-9 rounded-lg px-2.5 text-sm transition ${sortBy === 'nearest' ? 'bg-white text-brand shadow-xs' : 'text-slate-600'}`}
               >
                 离我最近
               </button>
@@ -274,18 +276,18 @@ export default function IssueListView({
             <div className="grid h-14 w-14 place-items-center rounded-2xl bg-brand-soft text-brand">
               {kw ? <Search className="h-7 w-7" /> : <MapPin className="h-7 w-7" />}
             </div>
-            <p className="mt-4 text-[16px] font-semibold text-ink">{kw ? `没有找到包含「${kw}」的路障记录` : '附近还没有路障记录'}</p>
-            <p className="mt-1 text-[13.5px] text-slate-600">{kw ? '试试其他城市、路名或分类关键词' : '路过盲道被占或坡道破损时，顺手拍一张'}</p>
+            <p className="mt-4 text-lg font-semibold text-ink">{kw ? `没有找到包含「${kw}」的路障记录` : '附近还没有路障记录'}</p>
+            <p className="mt-1 text-sm text-slate-600">{kw ? '试试其他城市、路名或分类关键词' : '路过盲道被占或坡道破损时，顺手拍一张'}</p>
             {kw ? (
               <button
                 type="button"
                 onClick={() => onQueryChange('')}
-                className="mt-5 inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-5 text-[14px] font-semibold text-slate-700"
+                className="mt-5 inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-5 text-base font-semibold text-slate-700"
               >
                 清空搜索条件
               </button>
             ) : (
-              <Link to="/capture" className="mt-5 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand px-5 text-[14px] font-semibold text-white">
+              <Link to="/capture" className="mt-5 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand px-5 text-base font-semibold text-white">
                 <Camera className="h-4 w-4" />
                 拍下第一条
               </Link>
@@ -300,13 +302,13 @@ export default function IssueListView({
             </div>
           ))}
         </div>
-        {loading && <p role="status" className="py-4 text-center text-[13.5px] text-slate-600">正在加载路障…</p>}
-        {error && <p role="alert" className="text-center text-[13.5px] text-rose-700">{error}</p>}
+        {loading && <p role="status" className="py-4 text-center text-sm text-slate-600">正在加载路障…</p>}
+        {error && <p role="alert" className="text-center text-sm text-rose-700">{error}</p>}
         {!loading && (hasMore || error) && (
           <button
             type="button"
             onClick={onLoadMore}
-            className="min-h-11 w-full rounded-xl border border-slate-200 bg-white text-[14px] font-semibold text-brand active:bg-slate-50"
+            className="min-h-11 w-full rounded-xl border border-slate-200 bg-white text-base font-semibold text-brand active:bg-slate-50"
           >
             {error ? '重新加载' : '加载更多路障'}
           </button>

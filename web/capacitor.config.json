@@ -5,7 +5,7 @@
   "server": {
     "url": "https://app.shunlu.org",
     "cleartext": false,
-    "allowNavigation": ["app.shunlu.org", "app.shunlu.cc.cd", "*.qq.com", "*.12315.cn"]
+    "allowNavigation": ["app.shunlu.org"]
   },
   "android": {
     "allowMixedContent": false

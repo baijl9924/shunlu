@@ -49,11 +49,11 @@ export default function ConfirmDialog({
         onClick={(e) => e.stopPropagation()}
         className="sheet-up w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-xl"
       >
-        <h2 id={titleId} className="text-[16px] font-bold text-ink">
+        <h2 id={titleId} className="text-lg font-bold text-ink">
           {title}
         </h2>
         {description && (
-          <p id={descId} className="mt-2 text-[14px] leading-relaxed text-slate-600">
+          <p id={descId} className="mt-2 text-base leading-relaxed text-slate-600">
             {description}
           </p>
         )}
@@ -62,7 +62,7 @@ export default function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-white text-[14px] font-semibold text-slate-700 hover:bg-slate-50 active:scale-[0.98] disabled:opacity-50"
+            className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-white text-base font-semibold text-slate-700 hover:bg-slate-50 active:scale-[0.98] disabled:opacity-50"
           >
             {cancelLabel}
           </button>
@@ -70,7 +70,7 @@ export default function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={onConfirm}
-            className={`min-h-11 flex-1 rounded-xl text-[14px] font-semibold text-white active:scale-[0.98] disabled:opacity-50 ${
+            className={`min-h-11 flex-1 rounded-xl text-base font-semibold text-white active:scale-[0.98] disabled:opacity-50 ${
               danger ? 'bg-red-600 hover:bg-red-700' : 'bg-brand hover:bg-brand-dark'
             }`}
           >

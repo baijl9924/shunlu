@@ -49,8 +49,8 @@ export default function QuickConfirmDrawer({ items, counts, onQuickPassability, 
             <Footprints className="h-4 w-4" />
           </span>
           <div className="min-w-0">
-            <h2 className="truncate text-[14px] font-bold text-ink">顺手确认 · 帮视障朋友看一眼</h2>
-            <p className="truncate text-[12px] tabular-nums text-slate-600">
+            <h2 className="truncate text-base font-bold text-ink">顺手确认 · 帮视障朋友看一眼</h2>
+            <p className="truncate text-sm tabular-nums text-slate-600">
               {counts
                 ? `${counts.needConfirm} 处急需回看 · ${counts.processing} 处处理中`
                 : `${items.length} 处未整改路障待确认`}
@@ -61,7 +61,7 @@ export default function QuickConfirmDrawer({ items, counts, onQuickPassability, 
           <Link
             to="/tasks"
             onClick={onClose}
-            className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-brand/20 bg-brand-soft px-3 text-[12.5px] font-semibold text-brand"
+            className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-brand/20 bg-brand-soft px-3 text-sm font-semibold text-brand"
           >
             <Wrench className="h-3.5 w-3.5" />
             处理台
@@ -79,12 +79,12 @@ export default function QuickConfirmDrawer({ items, counts, onQuickPassability, 
       </div>
 
       {items.length === 0 ? (
-        <div className="px-4 py-8 text-center text-[13.5px] text-slate-600">
+        <div className="px-4 py-8 text-center text-sm text-slate-600">
           <p>附近待回看点位近期都已被热心路人确认过，感谢大家守护无障碍通行！</p>
           <Link
             to="/tasks"
             onClick={onClose}
-            className="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand px-4 text-[13.5px] font-semibold text-white"
+            className="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand px-4 text-sm font-semibold text-white"
           >
             <Wrench className="h-4 w-4" />
             进入问题处理台
@@ -117,16 +117,16 @@ export default function QuickConfirmDrawer({ items, counts, onQuickPassability, 
                         <PassabilityPill passStatus={item.passStatus} passAt={item.passAt} passNearby={item.passNearby} compact />
                       )}
                       {item.distanceMeters !== null && (
-                        <span className="inline-flex items-center gap-0.5 text-[12px] font-medium tabular-nums text-brand">
+                        <span className="inline-flex items-center gap-0.5 text-sm font-medium tabular-nums text-brand">
                           <MapPin className="h-3 w-3" />
                           {formatDistance(item.distanceMeters)}
                         </span>
                       )}
                     </div>
-                    <Link to={`/issue/${item.id}`} onClick={onClose} className="mt-1 line-clamp-2 text-[14px] font-semibold leading-snug text-ink">
+                    <Link to={`/issue/${item.id}`} onClick={onClose} className="mt-1 line-clamp-2 text-base font-semibold leading-snug text-ink">
                       {item.title}
                     </Link>
-                    <p className="mt-0.5 flex items-center gap-1.5 truncate text-[12px] tabular-nums text-slate-600">
+                    <p className="mt-0.5 flex items-center gap-1.5 truncate text-sm tabular-nums text-slate-600">
                       <span className="truncate">{item.address || item.city || '查看具体位置'}</span>
                       <span>·</span>
                       {item.daysSinceReported !== null ? (
@@ -141,14 +141,14 @@ export default function QuickConfirmDrawer({ items, counts, onQuickPassability, 
                   </div>
                 </div>
 
-                {/* 44px 顺手确认操作栏 */}
-                <div className="mt-2.5 flex items-center gap-2">
+                {/* 44px 顺手确认操作栏（允许在 360px 窄屏或系统大字体下自动折行不溢出） */}
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     disabled={disabled}
                     onClick={() => handleQuick(item.id, 'passable')}
                     aria-label={`确认「${item.title}」现在可以走了`}
-                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-teal-700 px-3 text-[12.5px] font-semibold text-white transition active:scale-[0.98] active:bg-teal-800 disabled:opacity-50"
+                    className="inline-flex min-h-11 min-w-[120px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-teal-700 px-3 text-sm font-semibold text-white transition active:scale-[0.98] active:bg-teal-800 disabled:opacity-50"
                   >
                     {isBusyPass ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
                     现在可以走了
@@ -158,7 +158,7 @@ export default function QuickConfirmDrawer({ items, counts, onQuickPassability, 
                     disabled={disabled}
                     onClick={() => handleQuick(item.id, 'blocked')}
                     aria-label={`确认「${item.title}」目前仍挡道`}
-                    className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-rose-200 bg-rose-50 px-3 text-[12.5px] font-semibold text-rose-800 transition active:scale-[0.98] active:bg-rose-100 disabled:opacity-50"
+                    className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-rose-200 bg-rose-50 px-3 text-sm font-semibold text-rose-800 transition active:scale-[0.98] active:bg-rose-100 disabled:opacity-50"
                   >
                     {isBusyBlock ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <AlertCircle className="h-3.5 w-3.5" />}
                     仍挡道
@@ -167,7 +167,7 @@ export default function QuickConfirmDrawer({ items, counts, onQuickPassability, 
                     to={`/issue/${item.id}?action=claim#handle`}
                     onClick={onClose}
                     aria-label={`去处理「${item.title}」`}
-                    className="inline-flex min-h-11 shrink-0 items-center justify-center gap-0.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 text-[12.5px] font-semibold text-slate-700 active:bg-slate-50"
+                    className="inline-flex min-h-11 shrink-0 items-center justify-center gap-0.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 active:bg-slate-50"
                   >
                     去处理
                     <ChevronRight className="h-4 w-4 text-slate-500" />

@@ -1,4 +1,6 @@
-import { Check, ChevronLeft, ChevronRight, Expand, MapPin, Pencil, RotateCcw, Share2, ThumbsUp, Trash2 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import { Share } from '@capacitor/share';
+import { AlertCircle, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Expand, Flag, HelpCircle, MapPin, Pencil, RotateCcw, Share2, ThumbsUp, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { appHomePath } from '../App';
@@ -28,24 +30,32 @@ import {
   type HandlerRole,
   type IssueDetail,
 } from '../lib/api';
-import { locate } from '../lib/geo';
 import { useApp } from '../lib/store';
 import { useQuickPassability } from '../lib/useQuickPassability';
 
 export default function IssuePage() {
   const { id } = useParams();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const loc = useLocation();
   const nav = useNavigate();
-  const { config, loggedIn, isGuest, userGeo, ensureSession, openAuth, toast } = useApp();
+  const { config, loggedIn, isGuest, role, getFreshGeo, ensureSession, openAuth, toast } = useApp();
   const submitQuickPass = useQuickPassability();
   const [issue, setIssue] = useState<IssueDetail | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [verifyingFixed, setVerifyingFixed] = useState(false);
   const [verifyError, setVerifyError] = useState('');
+  const actionParam = searchParams.get('action');
+  const initialHandleMode = actionParam === 'resolve' ? 'resolve' : actionParam === 'claim' ? 'claim' : 'none';
+  const initialWalkthroughOpen = loc.hash === '#walkthrough' || actionParam === 'walkthrough';
+
   const [editing, setEditing] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [flagOpen, setFlagOpen] = useState(false);
+  const [flagReason, setFlagReason] = useState('');
+  const [handleOpen, setHandleOpen] = useState(() => initialHandleMode !== 'none' || loc.hash === '#handle');
+  const [reportOpen, setReportOpen] = useState(false);
+  const [timelineOpen, setTimelineOpen] = useState(false);
   const [lightbox, setLightbox] = useState<{ src: string; caption?: string } | null>(null);
   const [editForm, setEditForm] = useState<EditFormState>({ title: '', description: '', category: '', severity: 2 });
   const handleAnchorRef = useRef<HTMLDivElement>(null);
@@ -53,10 +63,6 @@ export default function IssuePage() {
   const scrolledRef = useRef(false);
   const busyRef = useRef(false);
   const loadCtrlRef = useRef<AbortController | null>(null);
-
-  const actionParam = searchParams.get('action');
-  const initialHandleMode = actionParam === 'resolve' ? 'resolve' : actionParam === 'claim' ? 'claim' : 'none';
-  const initialWalkthroughOpen = loc.hash === '#walkthrough' || actionParam === 'walkthrough';
 
   const load = useCallback(() => {
     loadCtrlRef.current?.abort();
@@ -89,15 +95,17 @@ export default function IssuePage() {
 
   useEffect(() => {
     if (!issue || scrolledRef.current) return;
+    const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const behavior: ScrollBehavior = prefersReduced ? 'auto' : 'smooth';
     if (loc.hash === '#walkthrough' || actionParam === 'walkthrough') {
       scrolledRef.current = true;
       window.setTimeout(() => {
-        walkthroughAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        walkthroughAnchorRef.current?.scrollIntoView({ behavior, block: 'start' });
       }, 120);
     } else if (loc.hash === '#handle' || actionParam === 'resolve' || actionParam === 'claim') {
       scrolledRef.current = true;
       window.setTimeout(() => {
-        handleAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        handleAnchorRef.current?.scrollIntoView({ behavior, block: 'start' });
       }, 120);
     }
   }, [issue, loc.hash, actionParam]);
@@ -215,7 +223,8 @@ export default function IssuePage() {
     busyRef.current = true;
     setBusy(true);
     try {
-      const geo = await locate(3500).catch(() => userGeo || null);
+      // 严守 15 分钟 GPS 鲜度窗口，防止数小时前的缓存定位误盖「现场定位核验」高信用标签
+      const geo = await getFreshGeo();
       let r: { message?: string };
       if (payload.photo) {
         const fd = new FormData();
@@ -243,6 +252,11 @@ export default function IssuePage() {
         });
       }
       toast(r.message || (payload.passed ? '实测通过，感谢验收' : '已退回继续整改'));
+      if (actionParam === 'walkthrough') {
+        const next = new URLSearchParams(searchParams);
+        next.delete('action');
+        setSearchParams(next, { replace: true });
+      }
       load();
       return true;
     } catch (e) {
@@ -355,7 +369,9 @@ export default function IssuePage() {
 
   async function saveEdit(e: React.FormEvent) {
     e.preventDefault();
+    if (busyRef.current || busy) return;
     if (!editForm.title.trim()) return toast('标题不能为空');
+    busyRef.current = true;
     setBusy(true);
     try {
       await api(`/api/issues/${id}`, { method: 'PATCH', json: editForm });
@@ -365,12 +381,14 @@ export default function IssuePage() {
     } catch (err) {
       toast((err as Error).message);
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
   async function removeIssue() {
-    if (busy) return;
+    if (busyRef.current || busy) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       await api(`/api/issues/${id}`, { method: 'DELETE' });
@@ -380,6 +398,7 @@ export default function IssuePage() {
     } catch (e) {
       toast((e as Error).message);
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
@@ -387,10 +406,37 @@ export default function IssuePage() {
   async function share() {
     const url = location.href;
     const text = `我在「顺路」发现一处无障碍问题：${issue?.title}（${issue?.address}）。路过可以顺手确认现在能不能走，一起让每条路都顺。`;
-    if (navigator.share) navigator.share({ title: '顺路', text, url }).catch(() => {});
-    else {
-      await navigator.clipboard.writeText(`${text} ${url}`).catch(() => {});
+    const isCancel = (e: unknown) =>
+      (e as Error)?.name === 'AbortError' || /cancel|abort/i.test(String((e as Error)?.message || e || ''));
+    if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('Share')) {
+      try {
+        await Share.share({ title: '顺路', text, url, dialogTitle: '分享无障碍问题点' });
+        return;
+      } catch (e) {
+        if (isCancel(e)) return;
+      }
+    }
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: '顺路', text, url });
+        return;
+      } catch (e) {
+        if (isCancel(e)) return;
+      }
+    }
+    const payload = `${text} ${url}`;
+    try {
+      await navigator.clipboard.writeText(payload);
       toast('链接已复制，快分享给朋友');
+      return;
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = payload;
+      document.body.appendChild(ta);
+      ta.select();
+      const copied = document.execCommand('copy');
+      ta.remove();
+      toast(copied ? '链接已复制，快分享给朋友' : '复制失败，请从浏览器地址栏手动复制链接');
     }
   }
 
@@ -398,13 +444,13 @@ export default function IssuePage() {
     return (
       <div className="safe-top flex min-h-[60vh] flex-col items-center justify-center p-6 text-center">
         <div className="w-full max-w-xs rounded-2xl border border-slate-200 bg-white p-5">
-          <p className="text-[15px] font-semibold text-ink">加载问题详情失败</p>
-          <p className="mt-1.5 text-[13.5px] text-slate-600">{error}</p>
+          <p className="text-base font-semibold text-ink">加载问题详情失败</p>
+          <p className="mt-1.5 text-sm text-slate-600">{error}</p>
           <div className="mt-4 flex flex-col gap-2">
             <button
               type="button"
               onClick={load}
-              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-brand text-[14px] font-semibold text-white active:bg-brand-dark"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-brand text-base font-semibold text-white active:bg-brand-dark"
             >
               <RotateCcw className="h-4 w-4" />
               重试加载
@@ -412,7 +458,7 @@ export default function IssuePage() {
             <button
               type="button"
               onClick={() => nav(appHomePath())}
-              className="min-h-11 w-full rounded-xl border border-slate-200 bg-white text-[14px] font-semibold text-slate-700"
+              className="min-h-11 w-full rounded-xl border border-slate-200 bg-white text-base font-semibold text-slate-700"
             >
               返回地图
             </button>
@@ -473,6 +519,69 @@ export default function IssuePage() {
       : '';
   const speechSummary = `无障碍路障提示：${issue.title}。${timeAgo(issue.createdAt)}发现，状态：${statusSpeech}，程度：${SEVERITY_TEXT[issue.severity]}。${freshPassSpeech}${handleSpeech}位置在${issue.address || '当前点位'}。现场说明：${issue.description}`;
 
+  const freshPassOk = isTrustedPassableForSafety(issue);
+  const freshPassBlocked = issue.passStatus === 'blocked' && isPassFresh(issue.passAt);
+  const passVerdict = freshPassBlocked
+    ? {
+        tone: 'border-red-200 bg-red-50 text-red-950',
+        icon: AlertCircle,
+        iconCls: 'text-red-700',
+        headline: '目前走不通',
+        detail: `${timeAgo(issue.passAt!)}${issue.passNearby ? '有人在现场' : '有人'}确认还挡着`,
+      }
+    : issue.status === 'fixed' && issue.userVerifiedAt
+      ? {
+          tone: 'border-emerald-300 bg-emerald-50 text-emerald-950',
+          icon: CheckCircle2,
+          iconCls: 'text-emerald-700',
+          headline: `${verifierProfileLabel(issue.userVerifiedProfile)}走通确认`,
+          detail: `${timeAgo(issue.userVerifiedAt)}${issue.userVerifiedNearby ? '在现场' : ''}走通`,
+        }
+      : freshPassOk && issue.passAt
+        ? {
+            tone: 'border-emerald-200 bg-emerald-50 text-emerald-950',
+            icon: CheckCircle2,
+            iconCls: 'text-emerald-700',
+            headline: '近期现场确认能走',
+            detail: `${timeAgo(issue.passAt)}有人在现场确认已通畅`,
+          }
+        : issue.status === 'fixed'
+          ? {
+              tone: 'border-slate-300 bg-slate-100 text-slate-900',
+              icon: HelpCircle,
+              iconCls: 'text-slate-600',
+              headline: issue.aiVerifiedFixed ? '看照片已清理，还没人走过' : '已标为修好，还没人走过',
+              detail: '坡度与宽度仍待实际使用者到现场走通',
+            }
+          : {
+              tone: 'border-amber-200 bg-amber-50 text-amber-950',
+              icon: AlertCircle,
+              iconCls: 'text-amber-700',
+              headline: '存在路障，请提前绕行',
+              detail: `${timeAgo(issue.createdAt)}发现 · 最近没人确认`,
+            };
+  const VerdictIcon = passVerdict.icon;
+
+  async function submitFlag() {
+    if (!issue) return;
+    if (flagReason.trim().length < 2) return toast('请简要说明举报原因（至少 2 个字）');
+    if (!(await ensureSession())) return;
+    setBusy(true);
+    try {
+      const r = await api<{ message?: string }>(`/api/issues/${issue.id}/flag`, {
+        method: 'POST',
+        json: { reason: flagReason.trim() },
+      });
+      toast(r.message || '已收到举报，管理员将尽快核实');
+      setFlagReason('');
+      setFlagOpen(false);
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="safe-bottom min-h-full bg-surface [--sb-pad:2.5rem]">
       <header className="safe-top sticky top-0 z-20 flex items-center gap-1 border-b border-slate-200 bg-white/98 px-2 pb-2 backdrop-blur-sm [--st-pad:0.5rem]">
@@ -484,7 +593,7 @@ export default function IssuePage() {
         >
           <ChevronLeft className="h-6 w-6" />
         </button>
-        <h1 className="text-[17px] font-bold text-ink">问题详情与处理</h1>
+        <h1 className="text-xl font-bold text-ink">路障详情</h1>
         <div className="ml-auto flex items-center gap-0.5 pr-1">
           {issue.canManage && (
             <>
@@ -511,7 +620,7 @@ export default function IssuePage() {
           <button
             type="button"
             onClick={share}
-            className="inline-flex min-h-11 items-center gap-1 rounded-xl px-3 text-[14px] font-semibold text-brand active:bg-brand-soft"
+            className="inline-flex min-h-11 items-center gap-1 rounded-xl px-3 text-base font-semibold text-brand active:bg-brand-soft"
             aria-label="分享"
           >
             <Share2 className="h-4 w-4" />
@@ -520,101 +629,98 @@ export default function IssuePage() {
         </div>
       </header>
 
-      <button
-        type="button"
-        onClick={() => setLightbox({ src: assetUrl(issue.photo), caption: issue.title })}
-        className="group relative block w-full bg-slate-950 focus-visible:outline-offset-[-2px]"
-        aria-label="点击查看大图查看现场照片"
-      >
-        <img
-          src={assetUrl(issue.photo)}
-          alt={`现场照片：${issue.description}`}
-          className="max-h-[44vh] w-full object-contain"
-        />
-        <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-slate-950/75 px-2.5 py-1 text-[12px] font-medium text-white backdrop-blur-xs">
-          <Expand className="h-3.5 w-3.5" />
-          查看大图
-        </span>
-      </button>
-
       <div className="space-y-3.5 p-4">
-        <section className="rounded-2xl border border-slate-200 bg-white p-4">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <StatusBadge status={issue.status} />
-            {showHeaderPassPill ? (
-              <PassabilityPill passStatus={issue.passStatus} passAt={issue.passAt} passNearby={issue.passNearby} />
-            ) : issue.status === 'fixed' && issue.userVerifiedAt ? (
-              <UserVerifiedBadge profile={issue.userVerifiedProfile} />
-            ) : issue.aiVerifiedFixed && issue.status === 'fixed' ? (
-              <AiVerifiedBadge />
-            ) : null}
-            <span className="text-[12px] font-medium text-slate-600">· {SEVERITY_TEXT[issue.severity]}</span>
-          </div>
-
-          <h2 className="mt-2.5 flex items-start gap-2.5 text-[19px] font-bold leading-snug text-ink">
-            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand">
-              <CategoryIcon category={issue.category} className="h-4 w-4" />
-            </span>
-            <span className="min-w-0 flex-1 break-words">{issue.title}</span>
-          </h2>
-
-          <div className="mt-2.5 flex items-center justify-between gap-2">
-            <span className="inline-flex min-w-0 items-center gap-1.5 text-[12.5px] text-slate-600">
-              <span className="truncate font-medium text-slate-700">{issue.nickname}</span>
-              {issue.isGuestAuthor && (
-                <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[12px] font-medium text-slate-600">访客</span>
-              )}
-              <span className="shrink-0 tabular-nums">· {timeAgo(issue.createdAt)}</span>
-            </span>
+        {/* 第一屏最上方：先用一句话回答「现在能不能走」，附确认时间与语音朗读按钮 */}
+        <section className={`rounded-2xl border p-4 ${passVerdict.tone}`} aria-label="当前通行结论">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-start gap-2.5">
+              <VerdictIcon className={`mt-0.5 h-5 w-5 shrink-0 ${passVerdict.iconCls}`} />
+              <div className="min-w-0">
+                <p className="text-xl font-bold leading-snug">{passVerdict.headline}</p>
+                <p className="mt-1 text-sm opacity-90">{passVerdict.detail}</p>
+              </div>
+            </div>
             <SpeakButton className="shrink-0" text={speechSummary} />
           </div>
-
-          {/* 明确告知「什么时候发现、最近有没有人确认」 */}
-          <p
-            className={`mt-2 text-[12.5px] font-medium tabular-nums ${
-              freshness.tone === 'verified'
-                ? 'text-emerald-800'
-                : freshness.tone === 'danger'
-                  ? 'text-rose-700'
-                  : freshness.tone === 'stale'
-                    ? 'text-amber-800'
-                    : freshness.tone === 'ai_only'
-                      ? 'text-teal-800'
-                      : 'text-slate-600'
-            }`}
-          >
-            {freshness.text}
-            {(issue.recurrenceCount ?? 0) >= 1 ? ` · 曾复发重开 ${issue.recurrenceCount} 次` : ''}
-          </p>
-
-          <p className="mt-3 text-[14.5px] leading-relaxed text-slate-700">{issue.description}</p>
-
-          <a
-            href={navUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="mt-3.5 flex min-h-11 items-center gap-2 border-y border-slate-100 py-2.5 text-[13.5px] text-slate-700 transition hover:text-brand"
-          >
-            <MapPin className="h-4 w-4 shrink-0 text-brand" />
-            <span className="flex-1 truncate">{issue.address || `${issue.lat.toFixed(5)}, ${issue.lng.toFixed(5)}`}</span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-          </a>
-
-          <button
-            type="button"
-            onClick={confirm}
-            disabled={busy || issue.confirmed || issue.mine}
-            className="mt-3.5 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-brand bg-brand-soft/60 text-[14.5px] font-semibold tabular-nums text-brand transition active:bg-brand-soft disabled:border-slate-200 disabled:bg-surface disabled:text-slate-600"
-          >
-            {issue.confirmed ? <Check className="h-4 w-4" /> : <ThumbsUp className="h-4 w-4" />}
-            {issue.mine ? `我发布的标记 · ${issue.confirmCount} 人也遇到` : issue.confirmed ? `已确认 · ${issue.confirmCount} 人也遇到` : `我也遇到（${issue.confirmCount}）`}
-          </button>
         </section>
 
-        {/* 1. 附近路人 1 秒顺手确认通行 */}
+        {/* 第二块：现场照片（最高占 28% 屏高，390x844 首屏不滚动即可同时看到结论、时间与照片）、说明与地址 */}
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <button
+            type="button"
+            onClick={() => setLightbox({ src: assetUrl(issue.photo), caption: issue.title })}
+            className="group relative block w-full bg-slate-950 focus-visible:outline-offset-[-2px]"
+            aria-label="点击查看大图查看现场照片"
+          >
+            <img
+              src={assetUrl(issue.photo)}
+              alt={`现场照片：${issue.description}`}
+              className="max-h-[28svh] w-full object-contain"
+            />
+            <span className="pointer-events-none absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-slate-950/75 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-xs">
+              <Expand className="h-3.5 w-3.5" />
+              查看大图
+            </span>
+          </button>
+
+          <div className="p-4">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <StatusBadge status={issue.status} verified={!!issue.userVerifiedAt} />
+              {showHeaderPassPill ? (
+                <PassabilityPill passStatus={issue.passStatus} passAt={issue.passAt} passNearby={issue.passNearby} />
+              ) : issue.status === 'fixed' && issue.userVerifiedAt ? (
+                <UserVerifiedBadge profile={issue.userVerifiedProfile} />
+              ) : issue.aiVerifiedFixed && issue.status === 'fixed' ? (
+                <AiVerifiedBadge />
+              ) : null}
+              <span className="text-xs font-medium text-slate-600">· {SEVERITY_TEXT[issue.severity]}</span>
+            </div>
+
+            <h2 className="mt-2.5 flex items-start gap-2.5 text-2xl font-bold leading-snug text-ink">
+              <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand">
+                <CategoryIcon category={issue.category} className="h-4 w-4" />
+              </span>
+              <span className="min-w-0 flex-1 break-words">{issue.title}</span>
+            </h2>
+
+            <p className="mt-2 text-base leading-relaxed text-slate-700">{issue.description}</p>
+
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
+              <span className="font-medium text-slate-700">{issue.nickname}</span>
+              {issue.isGuestAuthor && (
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">访客</span>
+              )}
+              <span className="tabular-nums">· {freshness.text}</span>
+              {(issue.recurrenceCount ?? 0) >= 1 && <span>· 曾复发 {issue.recurrenceCount} 次</span>}
+            </div>
+
+            <a
+              href={navUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-3 flex min-h-11 items-center gap-2 border-y border-slate-100 py-2.5 text-sm text-slate-700 transition hover:text-brand"
+            >
+              <MapPin className="h-4 w-4 shrink-0 text-brand" />
+              <span className="flex-1 truncate">{issue.address || `${issue.lat.toFixed(5)}, ${issue.lng.toFixed(5)}`}</span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+            </a>
+
+            <button
+              type="button"
+              onClick={confirm}
+              disabled={busy || issue.confirmed || issue.mine}
+              className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-brand bg-brand-soft/60 text-base font-semibold tabular-nums text-brand transition active:bg-brand-soft disabled:border-slate-200 disabled:bg-surface disabled:text-slate-600"
+            >
+              {issue.confirmed ? <Check className="h-4 w-4" /> : <ThumbsUp className="h-4 w-4" />}
+              {issue.mine ? `我发布的标记 · ${issue.confirmCount} 人也遇到` : issue.confirmed ? `已确认 · ${issue.confirmCount} 人也遇到` : `我也遇到（${issue.confirmCount}）`}
+            </button>
+          </div>
+        </section>
+
+        {/* 第三块：现场通行确认（「还挡着」常显，「能走了」到现场 300 米内可用） */}
         <PassabilityBar issue={issue} busy={busy} onSubmitPassability={submitPassability} />
 
-        {/* 2. 仅对已整改点位开放「实际使用者实测验收」，防止未整改高危隐患被无图直接关单 */}
+        {/* 已修好点位：邀请轮椅/视障等实际使用者到现场走一遍确认 */}
         {issue.status === 'fixed' && (
           <div id="walkthrough" ref={walkthroughAnchorRef} className="scroll-mt-16">
             <WalkthroughVerifyCard
@@ -622,6 +728,7 @@ export default function IssuePage() {
               issue={issue}
               loggedIn={loggedIn}
               isGuest={isGuest}
+              isAdmin={role === 'admin'}
               busy={busy}
               initialOpen={initialWalkthroughOpen}
               onLogin={() => openAuth('login')}
@@ -633,41 +740,147 @@ export default function IssuePage() {
           </div>
         )}
 
-        {/* 3. 问题处理与照片初审闭环 */}
+        {/* 收起项 1：跟进与清理拍照 */}
         <div id="handle" ref={handleAnchorRef} className="scroll-mt-16">
-          <HandleSection
-            issue={issue}
-            isGuest={isGuest}
-            busy={busy}
-            verifyingFixed={verifyingFixed}
-            verifyError={verifyError}
-            initialMode={initialHandleMode}
-            onClearVerifyError={() => setVerifyError('')}
-            onUpgrade={() => openAuth('upgrade')}
-            onEnsureSession={ensureSession}
-            onClaimOrProgress={submitClaimOrProgress}
-            onResolveWithPhoto={submitResolve}
-            onSubmitRecheckStillBlocked={(photo) => addUpdate('recheck', photo)}
-            onReopen={submitReopen}
-            onPreviewPhoto={(src, caption) => setLightbox({ src, caption })}
-          />
+          {handleOpen ? (
+            <HandleSection
+              issue={issue}
+              isGuest={isGuest}
+              busy={busy}
+              verifyingFixed={verifyingFixed}
+              verifyError={verifyError}
+              initialMode={initialHandleMode}
+              onClearVerifyError={() => setVerifyError('')}
+              onUpgrade={() => openAuth('upgrade')}
+              onEnsureSession={ensureSession}
+              onClaimOrProgress={submitClaimOrProgress}
+              onResolveWithPhoto={submitResolve}
+              onSubmitRecheckStillBlocked={(photo) => addUpdate('recheck', photo)}
+              onReopen={submitReopen}
+              onPreviewPhoto={(src, caption) => setLightbox({ src, caption })}
+            />
+          ) : (
+            <button
+              type="button"
+              aria-expanded={false}
+              onClick={() => setHandleOpen(true)}
+              className="flex min-h-14 w-full items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left active:bg-slate-50"
+            >
+              <span className="min-w-0">
+                <span className="block text-base font-semibold text-ink">处理进度与清理拍照</span>
+                <span className="block text-xs text-slate-600">
+                  {issue.handlerOrg
+                    ? `${issue.handlerOrg}处理中`
+                    : issue.handlerName
+                      ? `${issue.handlerName}正在跟进`
+                      : '我来跟进 / 上传清理后照片'}
+                </span>
+              </span>
+              <ChevronDown className="h-5 w-5 shrink-0 text-slate-500" />
+            </button>
+          )}
         </div>
 
-        {/* 4. 12345 / 12315 规范反映文书、工单回执台账与超期催办 */}
-        <ReportTextCard
-          text={issue.reportText}
-          channel={issue.channel}
-          issue={issue}
-          isGuest={isGuest}
-          reported={issue.reportedByMe}
-          fixed={issue.status === 'fixed'}
-          busy={busy}
-          onSubmitReceipt={submitReportReceipt}
-          onPreviewPhoto={(src, caption) => setLightbox({ src, caption })}
-        />
+        {/* 收起项 2：12345 / 12315 反映文书与工单回执 */}
+        <div>
+          {reportOpen ? (
+            <ReportTextCard
+              text={issue.reportText}
+              channel={issue.channel}
+              issue={issue}
+              loggedIn={loggedIn}
+              isGuest={isGuest}
+              reported={issue.reportedByMe}
+              fixed={issue.status === 'fixed'}
+              busy={busy}
+              onLogin={() => openAuth('login')}
+              onUpgrade={() => openAuth('upgrade')}
+              onSubmitReceipt={submitReportReceipt}
+              onPreviewPhoto={(src, caption) => setLightbox({ src, caption })}
+            />
+          ) : (
+            <button
+              type="button"
+              aria-expanded={false}
+              onClick={() => setReportOpen(true)}
+              className="flex min-h-14 w-full items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left active:bg-slate-50"
+            >
+              <span className="min-w-0">
+                <span className="block text-base font-semibold text-ink">{issue.channel} 反映文书与工单记录</span>
+                <span className="block text-xs text-slate-600">
+                  {issue.reportTicketNo ? `已登记工单：${issue.reportTicketNo}` : '一键复制带法条依据的反映文书、登记受理单号'}
+                </span>
+              </span>
+              <ChevronDown className="h-5 w-5 shrink-0 text-slate-500" />
+            </button>
+          )}
+        </div>
 
-        {/* 5. 完整处理与复查时间线 */}
-        <IssueTimeline issue={issue} onPreviewPhoto={(src, caption) => setLightbox({ src, caption })} />
+        {/* 收起项 3：处理记录时间线 */}
+        <div>
+          {timelineOpen ? (
+            <IssueTimeline issue={issue} onPreviewPhoto={(src, caption) => setLightbox({ src, caption })} />
+          ) : (
+            <button
+              type="button"
+              aria-expanded={false}
+              onClick={() => setTimelineOpen(true)}
+              className="flex min-h-14 w-full items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left active:bg-slate-50"
+            >
+              <span className="min-w-0">
+                <span className="block text-base font-semibold text-ink">查看处理记录（{issue.updates.length} 条）</span>
+                <span className="block text-xs text-slate-600">展开查看历次反映、跟进、复查与走通记录</span>
+              </span>
+              <ChevronDown className="h-5 w-5 shrink-0 text-slate-500" />
+            </button>
+          )}
+        </div>
+
+        {/* 不当内容举报入口 */}
+        <div className="pt-1 text-center">
+          {!flagOpen ? (
+            <button
+              type="button"
+              onClick={() => setFlagOpen(true)}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-slate-600 hover:text-red-700"
+            >
+              <Flag className="h-3.5 w-3.5" />
+              举报虚假网图或不当内容
+            </button>
+          ) : (
+            <div className="rounded-2xl border border-slate-200 bg-white p-3.5 text-left">
+              <p className="text-sm font-semibold text-ink">举报这条记录</p>
+              <p className="mt-0.5 text-xs text-slate-600">如发现网络盗图、广告引流或辱骂内容，请说明情况以便管理员核查下架。</p>
+              <input
+                value={flagReason}
+                onChange={(e) => setFlagReason(e.target.value)}
+                maxLength={120}
+                placeholder="如：使用网络截图冒充实拍 / 包含广告引流"
+                className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:bg-white"
+              />
+              <div className="mt-2.5 flex gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={submitFlag}
+                  className="min-h-10 flex-1 rounded-xl bg-red-600 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  提交举报
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFlagOpen(false);
+                    setFlagReason('');
+                  }}
+                  className="min-h-10 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700"
+                >
+                  取消
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {editing && (

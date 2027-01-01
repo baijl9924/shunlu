@@ -4,7 +4,6 @@ import {
   decodeTencentPolyline,
   gcj02ToWgs84,
   interpolateStraightRoute,
-  wgs84ToGcj02,
   type LatLng,
   type WalkingRoute,
 } from './lib/spatial.js';
@@ -16,6 +15,7 @@ export type GeoInfo = { address: string; city: string; district: string };
 export type PlaceItem = { title: string; address: string; city: string; district: string; lat: number; lng: number };
 
 const geoCache = new TtlLruCache<string, GeoInfo>(500, 3600_000);
+const geoFailCache = new TtlLruCache<string, boolean>(200, 60_000);
 const placeCache = new TtlLruCache<string, PlaceItem[]>(300, 600_000);
 const routeCache = new TtlLruCache<string, WalkingRoute>(200, 900_000);
 
@@ -51,28 +51,45 @@ async function tencentGeocode(lat: number, lng: number): Promise<GeoInfo | null>
   }
 }
 
+let nominatimQueue: Promise<unknown> = Promise.resolve();
+let lastNominatimAt = 0;
+
+/** 遵守 OpenStreetMap Nominatim 政策：仅用于逆地址解析兜底，串行限速至最多 1 次/秒 */
+function enqueueNominatim<T>(fn: () => Promise<T>): Promise<T> {
+  const run = nominatimQueue.then(async () => {
+    const waitMs = Math.max(0, 1050 - (Date.now() - lastNominatimAt));
+    if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
+    lastNominatimAt = Date.now();
+    return fn();
+  });
+  nominatimQueue = run.catch(() => {});
+  return run;
+}
+
 async function nominatimGeocode(lat: number, lng: number): Promise<GeoInfo | null> {
-  try {
-    const w = gcj02ToWgs84(lat, lng);
-    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${w.lat.toFixed(6)}&lon=${w.lng.toFixed(6)}&accept-language=zh-CN&zoom=18`;
-    const res = await fetch(url, {
-      headers: { 'User-Agent': 'ShunluAccessibilityApp/1.0 (civic accessibility tool)' },
-      signal: AbortSignal.timeout(6000),
-    });
-    const json: any = await res.json();
-    const a = json.address || {};
-    const city = a.city || a.municipality || a.prefecture || a.state || '';
-    const district = a.city_district || a.district || a.county || a.suburb || a.borough || '';
-    const detail = [a.road || a.pedestrian || a.neighbourhood, a.house_number, json.name && json.name !== a.road ? json.name : '']
-      .filter(Boolean)
-      .join('');
-    const address = `${city}${district}${detail}`.trim() || json.display_name || '';
-    if (!city && !address) return null;
-    return { address, city, district };
-  } catch (e) {
-    console.warn('[geo] nominatim fallback failed:', (e as Error).message);
-    return null;
-  }
+  return enqueueNominatim(async () => {
+    try {
+      const w = gcj02ToWgs84(lat, lng);
+      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${w.lat.toFixed(6)}&lon=${w.lng.toFixed(6)}&accept-language=zh-CN&zoom=18`;
+      const res = await fetch(url, {
+        headers: { 'User-Agent': 'ShunluAccessibilityApp/1.0 (civic accessibility tool)' },
+        signal: AbortSignal.timeout(6000),
+      });
+      const json: any = await res.json();
+      const a = json.address || {};
+      const city = a.city || a.municipality || a.prefecture || a.state || '';
+      const district = a.city_district || a.district || a.county || a.suburb || a.borough || '';
+      const detail = [a.road || a.pedestrian || a.neighbourhood, a.house_number, json.name && json.name !== a.road ? json.name : '']
+        .filter(Boolean)
+        .join('');
+      const address = `${city}${district}${detail}`.trim() || json.display_name || '';
+      if (!city && !address) return null;
+      return { address, city, district };
+    } catch (e) {
+      console.warn('[geo] nominatim fallback failed:', (e as Error).message);
+      return null;
+    }
+  });
 }
 
 /** 逆地址解析：优先腾讯位置服务，配额受限时自动回退到 OpenStreetMap，并按位置 LRU 缓存 1 小时 */
@@ -80,9 +97,11 @@ export async function reverseGeocode(lat: number, lng: number): Promise<GeoInfo>
   const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
   const hit = geoCache.get(key);
   if (hit) return hit;
+  if (geoFailCache.get(key)) return { address: '', city: '', district: '' };
 
   const info = (await tencentGeocode(lat, lng)) || (await nominatimGeocode(lat, lng)) || { address: '', city: '', district: '' };
   if (info.city || info.address) geoCache.set(key, info);
+  else geoFailCache.set(key, true);
   return info;
 }
 
@@ -115,52 +134,26 @@ async function tencentPlaceSearch(keyword: string, region?: string): Promise<Pla
   }
 }
 
-async function nominatimPlaceSearch(keyword: string): Promise<PlaceItem[]> {
-  try {
-    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(keyword)}&accept-language=zh-CN&limit=6&addressdetails=1`;
-    const res = await fetch(url, {
-      headers: { 'User-Agent': 'ShunluAccessibilityApp/1.0 (civic accessibility tool)' },
-      signal: AbortSignal.timeout(6000),
-    });
-    const arr: any = await res.json();
-    if (!Array.isArray(arr)) return [];
-    return arr
-      .map((d: any) => {
-        const lat = Number(d.lat);
-        const lng = Number(d.lon);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-        const gcj = wgs84ToGcj02(lat, lng);
-        const a = d.address || {};
-        const city = a.city || a.municipality || a.prefecture || a.state || '';
-        const district = a.city_district || a.district || a.county || a.suburb || '';
-        return {
-          title: String(d.name || d.display_name?.split(',')[0] || keyword),
-          address: String(d.display_name || `${city}${district}`),
-          city: String(city),
-          district: String(district),
-          lat: gcj.lat,
-          lng: gcj.lng,
-        };
-      })
-      .filter((x: PlaceItem | null): x is PlaceItem => !!x);
-  } catch (e) {
-    console.warn('[geo] nominatim place search failed:', (e as Error).message);
-    return [];
-  }
-}
-
-/** 地点/城市联想搜索：优先腾讯位置服务，配额受限时自动回退到 OpenStreetMap，结果缓存 10 分钟 */
-export async function searchPlaces(keyword: string, region?: string): Promise<PlaceItem[]> {
+/** 地点/城市联想搜索：仅使用腾讯位置服务（遵守 Nominatim 禁止自动联想政策）；不可用时返回 unavailable 提示用户地图选点 */
+export async function searchPlacesWithMeta(
+  keyword: string,
+  region?: string,
+): Promise<{ items: PlaceItem[]; unavailable: boolean }> {
   const kw = keyword.trim().slice(0, 40);
-  if (!kw) return [];
+  if (!kw) return { items: [], unavailable: false };
   const reg = (region || '').trim().slice(0, 20);
   const key = `${reg}:${kw.toLowerCase()}`;
   const hit = placeCache.get(key);
-  if (hit) return hit;
+  if (hit) return { items: hit, unavailable: false };
 
-  const list = (await tencentPlaceSearch(kw, reg || undefined)) ?? (await nominatimPlaceSearch(kw));
+  const list = await tencentPlaceSearch(kw, reg || undefined);
+  if (list === null) return { items: [], unavailable: true };
   if (list.length > 0) placeCache.set(key, list);
-  return list;
+  return { items: list, unavailable: false };
+}
+
+export async function searchPlaces(keyword: string, region?: string): Promise<PlaceItem[]> {
+  return (await searchPlacesWithMeta(keyword, region)).items;
 }
 
 async function tencentWalkingRoute(from: LatLng, to: LatLng): Promise<WalkingRoute | null> {
@@ -185,53 +178,18 @@ async function tencentWalkingRoute(from: LatLng, to: LatLng): Promise<WalkingRou
       estimated: false,
     };
   } catch (e) {
-    console.warn('[geo] tencent walking route failed, trying fallback:', (e as Error).message);
+    console.warn('[geo] tencent walking route failed, using straight-line fallback:', (e as Error).message);
     return null;
   }
 }
 
-async function osrmWalkingRoute(from: LatLng, to: LatLng): Promise<WalkingRoute | null> {
-  try {
-    const wf = gcj02ToWgs84(from.lat, from.lng);
-    const wt = gcj02ToWgs84(to.lat, to.lng);
-    const url = `https://router.project-osrm.org/route/v1/foot/${wf.lng.toFixed(6)},${wf.lat.toFixed(6)};${wt.lng.toFixed(6)},${wt.lat.toFixed(6)}?overview=full&geometries=geojson`;
-    const res = await fetch(url, {
-      headers: { 'User-Agent': 'ShunluAccessibilityApp/1.0 (civic accessibility tool)' },
-      signal: AbortSignal.timeout(6000),
-    });
-    const json: any = await res.json();
-    const route = json?.routes?.[0];
-    const coords = route?.geometry?.coordinates;
-    if (!Array.isArray(coords) || coords.length < 2) return null;
-    const polyline = coords
-      .map((c: any) => (Array.isArray(c) && c.length >= 2 ? wgs84ToGcj02(Number(c[1]), Number(c[0])) : null))
-      .filter((p: LatLng | null): p is LatLng => !!p && Number.isFinite(p.lat) && Number.isFinite(p.lng));
-    if (polyline.length < 2) return null;
-    const distance = Math.max(1, Math.round(Number(route.distance) || 0));
-    const durationSec = Number(route.duration) || distance / 1.25;
-    return {
-      distanceMeters: distance,
-      durationMinutes: Math.max(1, Math.round(durationSec / 60)),
-      polyline,
-      source: 'osrm',
-      estimated: false,
-    };
-  } catch (e) {
-    console.warn('[geo] osrm walking route failed:', (e as Error).message);
-    return null;
-  }
-}
-
-/** 步行路线规划：优先腾讯步行导航，自动回退 OSRM 开源步行路网，极端断网时回退直线估算；LRU 缓存 15 分钟 */
+/** 步行路线规划：使用腾讯步行导航，不可用时直接降级为带警示的直线估算（不使用 OSRM 公共驾车演示站）；LRU 缓存 15 分钟 */
 export async function planWalkingRoute(from: LatLng, to: LatLng): Promise<WalkingRoute> {
   const key = `${from.lat.toFixed(4)},${from.lng.toFixed(4)}->${to.lat.toFixed(4)},${to.lng.toFixed(4)}`;
   const hit = routeCache.get(key);
   if (hit) return hit;
 
-  const route =
-    (await tencentWalkingRoute(from, to)) ||
-    (await osrmWalkingRoute(from, to)) ||
-    interpolateStraightRoute(from, to);
+  const route = (await tencentWalkingRoute(from, to)) || interpolateStraightRoute(from, to);
 
   if (!route.estimated) routeCache.set(key, route);
   return route;
@@ -239,6 +197,7 @@ export async function planWalkingRoute(from: LatLng, to: LatLng): Promise<Walkin
 
 export function pruneGeoCaches(now = Date.now()): void {
   geoCache.prune(now);
+  geoFailCache.prune(now);
   placeCache.prune(now);
   routeCache.prune(now);
 }

@@ -18,22 +18,45 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+
+  deploy:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Configure SSH
         run: |
           mkdir -p ~/.ssh
           printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -H "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
+          if [ -n "${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}" ]; then
+            printf '%s\n' "${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -H "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
+          fi
 
       - name: Pull, build, and restart Shunlu on server
         run: |
           ssh -o StrictHostKeyChecking=accept-new root@"${{ secrets.DEPLOY_HOST }}" 'bash -se' <<'EOF'
           cd /opt/shunlu
-          mkdir -p backups
+          mkdir -p backups releases
           TS=$(date -u +%Y-%m-%dT%H-%M-%SZ)
+          # 首次平滑迁移历史 web/dist/shunlu.apk 至独立 releases 目录，避免与前端构建及 build-apk 并发竞态
+          if [ ! -f releases/shunlu.apk ] && [ -f web/dist/shunlu.apk ]; then
+            cp -f web/dist/shunlu.apk releases/shunlu.apk.migrating && mv -f releases/shunlu.apk.migrating releases/shunlu.apk
+          fi
+
           # 备份失败时由 bash -e 中止部署，保留原代码、依赖和构建产物。
           if [ -f server/data/shunlu.db ]; then
             BACKUP_TS="$TS" node -e '
@@ -47,25 +70,29 @@ jobs:
             ls -1t backups/shunlu-*.db 2>/dev/null | tail -n +15 | xargs -r rm -f
           fi
           if [ -d server/uploads ]; then
-            tar -czf "backups/uploads-${TS}.tar.gz" --exclude='drafts' --exclude='drafts/*' -C server uploads
+            set +e
+            tar --warning=no-file-changed -czf "backups/uploads-${TS}.tar.gz" --exclude='drafts' --exclude='drafts/*' -C server uploads
+            TAR_RC=$?
+            set -e
+            if [ "$TAR_RC" -gt 1 ]; then
+              echo "UPLOADS_BACKUP_FAILED_RC_${TAR_RC}"
+              exit "$TAR_RC"
+            fi
             ls -1t backups/uploads-*.tar.gz 2>/dev/null | tail -n +8 | xargs -r rm -f
           fi
 
           PREV_SHA=$(git rev-parse HEAD)
           OLD_LOCK=$(sha256sum package-lock.json | awk '{print $1}')
-          cp -f web/dist/shunlu.apk /tmp/shunlu.apk 2>/dev/null || true
+          LOCK_CHANGED=0
 
           rollback() {
             echo "DEPLOY_FAILED_ROLLING_BACK_TO_${PREV_SHA}"
             set +e
             git reset --hard "$PREV_SHA"
-            CUR_LOCK=$(sha256sum package-lock.json | awk '{print $1}')
-            if [ "$CUR_LOCK" != "$OLD_LOCK" ]; then
+            if [ "$LOCK_CHANGED" = "1" ]; then
               npm ci --no-audit --no-fund
             fi
             npm run build
-            cp -f /tmp/shunlu.apk web/dist/shunlu.apk 2>/dev/null || true
-            rm -f /tmp/shunlu.apk
             systemctl restart shunlu
           }
 
@@ -73,14 +100,18 @@ jobs:
           git reset --hard origin/main
           NEW_LOCK=$(sha256sum package-lock.json | awk '{print $1}')
           if [ "$OLD_LOCK" != "$NEW_LOCK" ]; then
+            LOCK_CHANGED=1
             npm ci --no-audit --no-fund || { rollback; exit 1; }
           fi
+          # 构建前在目标环境快速执行后端类型检查与前端生产构建
+          npm run typecheck -w server || { rollback; exit 1; }
           npm run build || { rollback; exit 1; }
-          cp -f /tmp/shunlu.apk web/dist/shunlu.apk 2>/dev/null || true
-          systemctl restart shunlu
+          systemctl restart shunlu || { rollback; exit 1; }
           OK=0
-          for i in $(seq 1 15); do
-            if curl -fsS http://127.0.0.1:8787/api/config > /dev/null 2>&1; then
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8787/api/config > /dev/null 2>&1 \
+              && curl -fsS http://127.0.0.1:8787/api/stats > /dev/null 2>&1 \
+              && curl -fsS http://127.0.0.1:8787/ > /dev/null 2>&1; then
               OK=1
               break
             fi
@@ -93,6 +124,5 @@ jobs:
             rollback
             exit 1
           fi
-          rm -f /tmp/shunlu.apk
           echo "AUTO_DEPLOY_OK"
           EOF

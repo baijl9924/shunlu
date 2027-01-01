@@ -70,6 +70,7 @@ export default function Home() {
   const [searchMode, setSearchMode] = useState<'search' | 'route' | null>(null);
   const [focusLabel, setFocusLabel] = useState('');
   const [zoom, setZoom] = useState(15);
+  const [cameraSeq, setCameraSeq] = useState(0);
   const [profile, setProfile] = useState<MobilityProfile>(loadSavedProfile);
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeSession, setRouteSession] = useState<RouteSession | null>(loadSavedRouteSession);
@@ -251,13 +252,13 @@ export default function Home() {
             : it,
         ),
       );
-      // 同步更新沿途排查路线：合并组中的非代表点或改为可通行时需重新聚合
+      // 同步更新沿途排查路线：仅当该点位确实在当前路线中且为合并多报组改可通行时才重新向服务端聚合，避免点非路线点位时闪关预览卡片
       const curRoute = routeSessionRef.current;
       if (curRoute) {
         const hit = curRoute.raw.obstacles.find((o) => o.id === issueId);
-        if (!hit || (r.passStatus === 'passable' && hit.reportCount > 1)) {
+        if (hit && r.passStatus === 'passable' && hit.reportCount > 1) {
           checkRoute(curRoute.origin, curRoute.destination, profileRef.current);
-        } else {
+        } else if (hit) {
           setRouteSession((prev) =>
             prev
               ? {
@@ -337,6 +338,7 @@ export default function Home() {
     if (g) {
       setCenter({ lat: g.lat, lng: g.lng });
       setZoom(15);
+      setCameraSeq((n) => n + 1);
       setFocusLabel('');
     }
   }, [refreshGeo]);
@@ -359,6 +361,7 @@ export default function Home() {
       setView('map');
       setCenter({ lat: item.lat, lng: item.lng });
       setZoom(16);
+      setCameraSeq((n) => n + 1);
       setSelectedId(item.id);
       if (item.city) setFocusLabel(item.city);
     },
@@ -378,6 +381,7 @@ export default function Home() {
       setView('map');
       setCenter({ lat: p.lat, lng: p.lng });
       setZoom(nextZoom);
+      setCameraSeq((n) => n + 1);
       setFocusLabel(p.city || p.title);
       setQuery('');
     },
@@ -490,6 +494,7 @@ export default function Home() {
           tmapKey={config.tmapKey}
           center={center ?? DEFAULT_CENTER}
           zoom={zoom}
+          cameraSeq={cameraSeq}
           issues={issues}
           onViewportChange={setCenter}
           onFallbackToList={() => setView('list')}
@@ -503,7 +508,7 @@ export default function Home() {
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-28 bg-gradient-to-b from-white/75 via-white/30 to-transparent" aria-hidden />
 
         {error && !searchMode && (
-          <button onClick={loadMore} className="absolute inset-x-6 top-36 z-20 min-h-11 rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-[13.5px] font-medium text-rose-700 shadow-sm">
+          <button onClick={loadMore} className="absolute inset-x-6 top-36 z-20 min-h-11 rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-medium text-rose-700 shadow-sm">
             {error}，点此重试
           </button>
         )}
@@ -574,6 +579,7 @@ export default function Home() {
             onFocusObstacle={(obs) => {
               setCenter({ lat: obs.lat, lng: obs.lng });
               setZoom(17);
+              setCameraSeq((n) => n + 1);
               handleSelectIssue(obs.id);
             }}
             onEditRoute={() => setSearchMode('route')}

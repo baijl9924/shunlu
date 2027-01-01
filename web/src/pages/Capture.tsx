@@ -21,7 +21,15 @@ export default function Capture() {
   const [step, setStep] = useState<Step>('pick');
   const [preview, setPreview] = useState('');
   const [reason, setReason] = useState('');
-  const [draft, setDraft] = useState<{ id: string; photo: string; blurredCount: number; isDemo: boolean; aiMock: boolean } | null>(null);
+  const [draft, setDraft] = useState<{
+    id: string;
+    photo: string;
+    blurredCount: number;
+    isDemo: boolean;
+    aiMock: boolean;
+    duplicatePhoto?: boolean;
+    duplicateOf?: { id: string; title: string } | null;
+  } | null>(null);
   const [form, setForm] = useState<CaptureAnalysis | null>(null);
   const [demoReport, setDemoReport] = useState<{ reportText: string; channel: string; department: string } | null>(null);
   const [demoPhoto, setDemoPhoto] = useState('');
@@ -177,9 +185,17 @@ export default function Capture() {
       }
       const blobUrl = trackBlobUrl(rawBlobUrl);
       setDraft({
-        id: r.draftId, photo: blobUrl, blurredCount: r.blurredCount, isDemo: !!r.isDemo,
+        id: r.draftId,
+        photo: blobUrl,
+        blurredCount: r.blurredCount,
+        isDemo: !!r.isDemo,
         aiMock: r.aiMock ?? config?.aiMock ?? true,
+        duplicatePhoto: !!r.duplicatePhoto,
+        duplicateOf: r.duplicateOf || null,
       });
+      if (r.duplicatePhoto) {
+        toast('检测到与已有记录高度相似的照片，若继续提交将先转人工复核后公开');
+      }
       setForm(r.analysis);
       setDemoReport(null);
       setStep('confirm');
@@ -189,7 +205,11 @@ export default function Capture() {
     }
   }
 
+  const demoBusyRef = useRef(false);
+
   async function runDemoSample() {
+    if (demoBusyRef.current) return;
+    demoBusyRef.current = true;
     try {
       const res = await fetch('/demo-barrier.jpg');
       if (!res.ok) throw new Error('示例图片加载失败');
@@ -198,6 +218,8 @@ export default function Capture() {
       await onFile(file, 'demo');
     } catch (e) {
       toast((e as Error).message || '示例图加载失败');
+    } finally {
+      demoBusyRef.current = false;
     }
   }
 
@@ -273,7 +295,12 @@ export default function Capture() {
       fd.append('district', geo.district);
       const manualRegions = mosaic.current?.getRegions() || [];
       if (manualRegions.length > 0) fd.append('manualRegions', JSON.stringify(manualRegions));
-      const r = await api('/api/issues', { method: 'POST', body: fd });
+      const r = await api<{ id: string; pendingReview?: boolean; message?: string }>('/api/issues', { method: 'POST', body: fd });
+      if (r.pendingReview) {
+        toast(r.message || '检测到与已有记录高度相似的照片，已转入人工复核后公开');
+        nav(appHomePath(), { replace: true });
+        return;
+      }
       setDoneId(r.id);
       setDoneChannel(form.channel || '12345');
       setStep('done');
@@ -329,21 +356,23 @@ export default function Capture() {
         >
           <ChevronLeft className="h-6 w-6" />
         </button>
-        <h1 className="text-[17px] font-bold text-ink">记录路障</h1>
+        <h1 className="text-lg font-bold text-ink">记录路障</h1>
         <div className="ml-auto mr-1.5 flex items-center gap-1.5">
           {step === 'confirm' ? (
             <button
               type="button"
               onClick={() => setDiscardAction('retake')}
-              className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               重拍
             </button>
           ) : (
-            <div className="flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[12px] text-slate-700">
+            <div className="flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-sm text-slate-700">
               <MapPin className="h-3.5 w-3.5 text-brand" />
-              <span className="max-w-[140px] truncate">{geo.district || geo.city || (pos ? '已定位' : locError ? '未定位' : '定位中…')}</span>
+              <span className="max-w-[140px] truncate">
+                {geo.district || geo.city || (pos ? '已定位' : posSource === 'album_no_exif' ? '待手动选点' : locError ? '未定位' : '定位中…')}
+              </span>
             </div>
           )}
         </div>
@@ -396,7 +425,7 @@ export default function Capture() {
                   <div className="scan-beam h-1/3 w-full border-b-2 border-emerald-400 bg-gradient-to-b from-transparent via-emerald-400/10 to-emerald-400/35 shadow-[0_6px_24px_rgba(52,211,153,0.7)]" />
                 </div>
                 <div
-                  className="absolute inset-x-4 bottom-4 flex items-center justify-center gap-2 rounded-2xl bg-slate-900/75 px-4 py-2.5 text-[14px] font-medium text-white backdrop-blur-md"
+                  className="absolute inset-x-4 bottom-4 flex items-center justify-center gap-2 rounded-2xl bg-slate-900/75 px-4 py-2.5 text-base font-medium text-white backdrop-blur-md"
                   role="status"
                   aria-live="polite"
                 >
@@ -413,11 +442,11 @@ export default function Capture() {
                   <AlertCircle className="h-5 w-5" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[15px] font-bold text-ink">未能识别到明确的无障碍路障</p>
-                  <p className="mt-1 text-[13.5px] leading-relaxed text-slate-700">{reason}</p>
+                  <p className="text-base font-bold text-ink">未能识别到明确的无障碍路障</p>
+                  <p className="mt-1 text-sm leading-relaxed text-slate-700">{reason}</p>
                 </div>
               </div>
-              <ul className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-[12.5px] leading-relaxed text-slate-600">
+              <ul className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-sm leading-relaxed text-slate-600">
                 <li>1. 请走近一些，把障碍物和周边盲道/坡道/台阶同时拍清楚</li>
                 <li>2. 避免强逆光、手抖模糊，或仅拍摄远处街景与室内画面</li>
               </ul>
@@ -425,7 +454,7 @@ export default function Capture() {
                 <button
                   type="button"
                   onClick={() => cameraInput.current?.click()}
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-brand text-[14px] font-semibold text-white active:bg-brand-dark"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-brand text-base font-semibold text-white active:bg-brand-dark"
                 >
                   <Camera className="h-4 w-4" />
                   重新拍照
@@ -433,7 +462,7 @@ export default function Capture() {
                 <button
                   type="button"
                   onClick={() => albumInput.current?.click()}
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-[14px] font-semibold text-ink hover:bg-slate-50"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-base font-semibold text-ink hover:bg-slate-50"
                 >
                   <ImageIcon className="h-4 w-4 text-slate-600" />
                   从相册重选
@@ -442,7 +471,7 @@ export default function Capture() {
               <button
                 type="button"
                 onClick={() => setStep('pick')}
-                className="mt-2.5 flex min-h-10 w-full items-center justify-center rounded-xl text-[13px] font-medium text-slate-600 hover:bg-slate-50"
+                className="mt-2.5 flex min-h-10 w-full items-center justify-center rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50"
               >
                 返回拍摄页（刷新定位或示例图试玩）
               </button>
@@ -517,6 +546,9 @@ export default function Capture() {
           onViewIssue={() => nav(`/issue/${doneId}`, { replace: true })}
           onUpgrade={() => openAuth('upgrade')}
           onTakeAnother={() => {
+            revokeBlobUrl(preview);
+            revokeBlobUrl(draft?.photo);
+            setPreview('');
             setStep('pick');
             setDraft(null);
             setForm(null);

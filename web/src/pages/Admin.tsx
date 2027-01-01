@@ -156,9 +156,9 @@ export default function Admin() {
         }}
       >
         <h1 className="text-xl font-bold text-slate-900">顺路 · 问题处置工作台</h1>
-        <input type="password" value={pwd} onChange={(e) => setPwd(e.target.value)} placeholder="管理密码" className="w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-brand" />
+        <input type="password" value={pwd} onChange={(e) => setPwd(e.target.value)} aria-label="管理密码" placeholder="管理密码" className="w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-brand" />
         <button className="w-full rounded-xl bg-brand py-2.5 font-semibold text-white">登录</button>
-        {err && <p className="text-[13px] text-red-600">{err}</p>}
+        {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
       </form>
     );
 
@@ -167,16 +167,18 @@ export default function Admin() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-900">顺路 · 问题处置工作台</h1>
-          <p className="mt-0.5 text-[13px] text-slate-500">受理问题、填写处置措施与整改凭证并实时同步至前台时间线</p>
+          <p className="mt-0.5 text-sm text-slate-500">受理问题、填写处置措施与整改凭证并实时同步至前台时间线</p>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={() => setTab('issues')} className={`rounded-lg px-3.5 py-1.5 text-[14px] font-medium ${tab === 'issues' ? 'bg-brand text-white' : 'bg-white text-slate-600'}`}>
-            问题处置（{list.length}）
-          </button>
-          <button onClick={() => setTab('users')} className={`rounded-lg px-3.5 py-1.5 text-[14px] font-medium ${tab === 'users' ? 'bg-brand text-white' : 'bg-white text-slate-600'}`}>
-            用户与权限（{users.length}）
-          </button>
-          <button onClick={logout} className="rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-[14px] text-slate-600 hover:text-red-600">
+          <div className="flex items-center gap-2" role="tablist" aria-label="后台工作区切换">
+            <button type="button" role="tab" aria-selected={tab === 'issues'} onClick={() => setTab('issues')} className={`min-h-10 rounded-lg px-3.5 py-1.5 text-base font-medium ${tab === 'issues' ? 'bg-brand text-white' : 'bg-white text-slate-700'}`}>
+              问题处置（{list.length}）
+            </button>
+            <button type="button" role="tab" aria-selected={tab === 'users'} onClick={() => setTab('users')} className={`min-h-10 rounded-lg px-3.5 py-1.5 text-base font-medium ${tab === 'users' ? 'bg-brand text-white' : 'bg-white text-slate-700'}`}>
+              用户与权限（{users.length}）
+            </button>
+          </div>
+          <button type="button" onClick={logout} className="min-h-10 rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-base text-slate-700 hover:text-red-700">
             退出
           </button>
         </div>
@@ -197,10 +199,12 @@ export default function Admin() {
                 ] as const
               ).map(([key, label]) => (
                 <button
+                  type="button"
                   key={key || 'all'}
+                  aria-pressed={statusFilter === key}
                   onClick={() => setStatusFilter(key)}
-                  className={`rounded-full px-3 py-1 text-[13px] font-medium transition ${
-                    statusFilter === key ? 'bg-brand text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  className={`min-h-9 rounded-full px-3 py-1 text-sm font-medium transition ${
+                    statusFilter === key ? 'bg-brand text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
                   {label}
@@ -209,7 +213,7 @@ export default function Admin() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {counts.hidden > 0 && (
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-[12.5px] text-slate-600">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-sm text-slate-600">
                   <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} className="rounded accent-brand" />
                   含已下架（{counts.hidden}）
                 </label>
@@ -219,17 +223,18 @@ export default function Admin() {
                 <input
                   value={kw}
                   onChange={(e) => setKw(e.target.value)}
+                  aria-label="搜索问题、地点、城市或处理人"
                   placeholder="搜索问题、地点、城市或处理人…"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-9 pr-3 text-[13px] outline-none focus:border-brand focus:bg-white"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-9 pr-3 text-sm outline-none focus:border-brand focus:bg-white"
                 />
               </div>
             </div>
           </div>
 
           <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white p-4">
-            <table className="w-full text-[14px]">
+            <table className="w-full text-base">
               <thead>
-                <tr className="border-b border-slate-200 text-left text-[13px] text-slate-500">
+                <tr className="border-b border-slate-200 text-left text-sm text-slate-500">
                   <th className="py-2.5 pr-3 font-medium">照片</th>
                   <th className="py-2.5 pr-3 font-medium">问题与实时通行</th>
                   <th className="py-2.5 pr-3 font-medium">位置</th>
@@ -243,7 +248,7 @@ export default function Admin() {
                   <tr key={i.id} className={`border-b border-slate-100 align-top last:border-b-0 ${i.hidden ? 'opacity-45' : ''}`}>
                     <td className="py-3 pr-3">
                       {i.hidden ? (
-                        <div className="grid h-14 w-14 place-items-center rounded-lg bg-slate-100 text-[11px] font-medium text-slate-400">
+                        <div className="grid h-14 w-14 place-items-center rounded-lg bg-slate-100 text-sm font-medium text-slate-600">
                           已下架
                         </div>
                       ) : (
@@ -259,7 +264,7 @@ export default function Admin() {
                           {i.title}
                         </a>
                       </div>
-                      <p className="mt-0.5 text-[12px] text-slate-500">
+                      <p className="mt-0.5 text-sm text-slate-500">
                         {i.category} · 上报人：{i.nickname} · {timeAgo(i.createdAt)}
                       </p>
                       {shouldShowPassPill(i) && (
@@ -268,8 +273,8 @@ export default function Admin() {
                         </div>
                       )}
                     </td>
-                    <td className="max-w-xs py-3 pr-3 text-[13px] text-slate-600">{i.address || `${i.lat.toFixed(4)},${i.lng.toFixed(4)}`}</td>
-                    <td className="max-w-xs py-3 pr-3 text-[12.5px] text-slate-600">
+                    <td className="max-w-xs py-3 pr-3 text-sm text-slate-600">{i.address || `${i.lat.toFixed(4)},${i.lng.toFixed(4)}`}</td>
+                    <td className="max-w-xs py-3 pr-3 text-sm text-slate-600">
                       {i.handlerName ? (
                         <>
                           <p className="font-medium text-slate-800">
@@ -279,15 +284,16 @@ export default function Admin() {
                           {i.handlerNote && <p className="mt-0.5 line-clamp-2 text-slate-500">{i.handlerNote}</p>}
                         </>
                       ) : (
-                        <span className="text-slate-400">尚未认领处理</span>
+                        <span className="text-slate-600">尚未认领处理</span>
                       )}
                     </td>
                     <td className="py-3 pr-3">
                       <select
                         disabled={rowBusyId === i.id}
                         value={i.status}
+                        aria-label={`快捷修改「${i.title}」的处理状态`}
                         onChange={(e) => patchIssue(i.id, { status: e.target.value })}
-                        className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[13px] text-slate-700 outline-none focus:border-brand disabled:opacity-50"
+                        className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm text-slate-700 outline-none focus:border-brand disabled:opacity-50"
                       >
                         {Object.entries(STATUS_TEXT).map(([k, v]) => (
                           <option key={k} value={k}>
@@ -301,7 +307,7 @@ export default function Admin() {
                         <button
                           disabled={rowBusyId === i.id}
                           onClick={() => openHandleModal(i)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1 text-[13px] font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
                         >
                           <ClipboardCheck className="h-3.5 w-3.5" />
                           受理/处置
@@ -309,7 +315,7 @@ export default function Admin() {
                         <button
                           disabled={rowBusyId === i.id}
                           onClick={() => patchIssue(i.id, { hidden: !i.hidden })}
-                          className={`rounded-lg px-3 py-1 text-[13px] font-medium text-white transition disabled:opacity-50 ${i.hidden ? 'bg-slate-500 hover:bg-slate-600' : 'bg-red-600 hover:bg-red-700'}`}
+                          className={`rounded-lg px-3 py-1 text-sm font-medium text-white transition disabled:opacity-50 ${i.hidden ? 'bg-slate-500 hover:bg-slate-600' : 'bg-red-600 hover:bg-red-700'}`}
                         >
                           {i.hidden ? '恢复' : '下架'}
                         </button>
@@ -325,7 +331,7 @@ export default function Admin() {
 
       {tab === 'users' && (
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white p-4">
-          <div className="mb-3 flex items-center justify-between text-[13px] text-slate-500">
+          <div className="mb-3 flex items-center justify-between text-sm text-slate-500">
             <span>
               正式用户 {users.filter((u) => !u.isGuest).length} 人 · 临时访客 {users.filter((u) => !!u.isGuest).length} 人
             </span>
@@ -334,9 +340,9 @@ export default function Admin() {
               显示临时访客
             </label>
           </div>
-          <table className="w-full text-[14px]">
+          <table className="w-full text-base">
             <thead>
-              <tr className="border-b border-slate-200 text-left text-[13px] text-slate-500">
+              <tr className="border-b border-slate-200 text-left text-sm text-slate-500">
                 <th className="whitespace-nowrap py-2.5 pr-3 font-medium">昵称</th>
                 <th className="whitespace-nowrap py-2.5 pr-3 font-medium">身份</th>
                 <th className="whitespace-nowrap py-2.5 pr-3 font-medium">密码保护</th>
@@ -353,7 +359,7 @@ export default function Admin() {
                     <td className="whitespace-nowrap py-2.5 pr-3 font-semibold text-slate-900">{u.nickname}</td>
                     <td className="whitespace-nowrap pr-3">
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[12px] font-medium ${
+                        className={`rounded-full px-2 py-0.5 text-sm font-medium ${
                           u.isGuest ? 'bg-amber-50 text-amber-700' : u.role === 'admin' ? 'bg-brand-soft text-brand' : 'bg-slate-100 text-slate-600'
                         }`}
                       >
@@ -365,13 +371,13 @@ export default function Admin() {
                     <td className="whitespace-nowrap pr-3 text-slate-500">{new Date(u.createdAt).toLocaleString('zh-CN')}</td>
                     <td className="space-x-2 whitespace-nowrap">
                       {u.isGuest ? (
-                        <span className="text-[12px] text-slate-400">待用户转正</span>
+                        <span className="text-sm text-slate-600">待用户转正</span>
                       ) : (
                         <>
-                          <button onClick={() => toggleRole(u)} className="rounded-lg border border-slate-200 px-3 py-1 text-[12px] font-medium text-slate-700 hover:border-brand hover:text-brand">
+                          <button type="button" disabled={rowBusyId === u.id} onClick={() => toggleRole(u)} className="rounded-lg border border-slate-200 px-3 py-1 text-sm font-medium text-slate-700 hover:border-brand hover:text-brand disabled:opacity-50">
                             {u.role === 'admin' ? '取消管理员' : '设为管理员'}
                           </button>
-                          <button onClick={() => resetPassword(u)} className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1 text-[12px] font-medium text-amber-800 hover:bg-amber-100">
+                          <button type="button" disabled={rowBusyId === u.id} onClick={() => resetPassword(u)} className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1 text-sm font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50">
                             重置密码
                           </button>
                         </>

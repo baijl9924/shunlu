@@ -55,7 +55,7 @@ export default function CityPickerModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-[17px] font-bold text-ink">{title}</h2>
+          <h2 className="text-lg font-bold text-ink">{title}</h2>
           <button
             type="button"
             onClick={onClose}
@@ -74,8 +74,9 @@ export default function CityPickerModal({
             onKeyDown={(e) => {
               if (e.key === 'Enter' && query.trim()) onSelect(query.trim());
             }}
+            aria-label="搜索城市名称"
             placeholder="输入城市名（如：长春市、杭州市）"
-            className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface pl-9 pr-3 text-[14px] text-ink outline-none focus:border-brand focus:bg-white placeholder:text-slate-500"
+            className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface pl-9 pr-3 text-base text-ink outline-none focus:border-brand focus:bg-white placeholder:text-slate-600"
           />
         </div>
 
@@ -87,7 +88,7 @@ export default function CityPickerModal({
                 const city = userCity || (await onLocateCity());
                 if (city) onSelect(city);
               }}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-brand/25 bg-brand-soft px-3.5 text-[13px] font-semibold text-brand"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-brand/25 bg-brand-soft px-3.5 text-sm font-semibold text-brand"
             >
               <LocateFixed className="h-4 w-4" />
               {userCity ? `当前定位：${userCity}` : '重新定位当前城市'}
@@ -96,7 +97,7 @@ export default function CityPickerModal({
           <button
             type="button"
             onClick={() => onSelect('')}
-            className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3.5 text-[13px] font-semibold ${
+            className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3.5 text-sm font-semibold ${
               !activeCity ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white text-slate-700'
             }`}
           >
@@ -110,7 +111,7 @@ export default function CityPickerModal({
             <button
               type="button"
               onClick={() => onSelect(query.trim())}
-              className="mb-2 flex min-h-11 w-full items-center justify-between rounded-xl bg-brand-soft px-3.5 text-[14px] font-semibold text-brand"
+              className="mb-2 flex min-h-11 w-full items-center justify-between rounded-xl bg-brand-soft px-3.5 text-base font-semibold text-brand"
             >
               <span>查看「{query.trim()}」</span>
               <ChevronRight className="h-4 w-4" />
@@ -122,12 +123,12 @@ export default function CityPickerModal({
                 type="button"
                 key={c.city}
                 onClick={() => onSelect(c.city)}
-                className={`min-h-12 rounded-xl border px-2 py-2 text-center text-[13px] transition active:scale-95 ${
+                className={`min-h-12 rounded-xl border px-2 py-2 text-center text-sm transition active:scale-95 ${
                   activeCity === c.city ? 'border-brand bg-brand-soft font-semibold text-brand' : 'border-slate-200 bg-white text-ink active:bg-slate-50'
                 }`}
               >
                 <span className="block truncate">{c.city}</span>
-                {c.issues > 0 && <span className="text-[12px] tabular-nums text-slate-600">{c.issues} 条</span>}
+                {c.issues > 0 && <span className="text-sm tabular-nums text-slate-600">{c.issues} 条</span>}
               </button>
             ))}
           </div>

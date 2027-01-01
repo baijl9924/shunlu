@@ -545,7 +545,7 @@ if (process.env.SMOKE_ADMIN_PASSWORD) {
   assert.equal(resetDup.status, 'pending');
   assert.equal(resetDup.reportedAt, null, '管理员退回 pending 必须清空 reportedAt');
   assert.equal(resetDup.handlerName, '', '管理员退回 pending 必须清空残留 handlerName');
-  assert.equal(resetDup.updates.at(-1)?.type, 'reopened', '非 fixed 回退 pending 应记录 reopened 而非 processing');
+  assert.equal(resetDup.updates.at(-1)?.type, 'reset', '非 fixed 回退 pending 应记录 reset 而非 reopened/processing');
   // 管理员直接结案时必须暴露 isAdminResolved = true，供前端重开守卫对齐后端规则
   const adminClose = await fetch(`${BASE}/api/admin/issues/${dupIssue.id}/handle`, {
     method: 'POST',
@@ -617,16 +617,16 @@ const reuseDraft = await rawCall('/api/issues', {
 });
 assert.ok(reuseDraft.status === 400 || reuseDraft.status === 404, `重复使用已消费草稿应被拦截，实际 ${reuseDraft.status}`);
 
-// (4) reported 类型更新忽略附带照片，不落盘不展示
+// (4) reported 类型更新允许正式用户附带经 AI 审核打码的工单回执截图
 const reportedWithPhoto = await ok(`/api/issues/${rIssue1.id}/updates`, {
   method: 'POST',
-  body: form({ type: 'reported', note: '已拨打 12345 反映', photo: new Blob([img], { type: 'image/jpeg' }) }),
+  body: form({ type: 'reported', channelUsed: '12345 热线/小程序', ticketNo: 'SMK-12345', note: '已拨打 12345 反映', photo: new Blob([img], { type: 'image/jpeg' }) }),
 });
 assert.equal(reportedWithPhoto.status, 'reported');
 const rIssue1Detail = await ok(`/api/issues/${rIssue1.id}`);
 const latestReportedUpd = rIssue1Detail.updates.find((u: any) => u.type === 'reported' && u.note === '已拨打 12345 反映');
 assert.ok(latestReportedUpd, '应写入 reported 时间线记录');
-assert.equal(latestReportedUpd.photo || '', '', 'reported 进度更新不得保存未审查照片');
+assert.ok(String(latestReportedUpd.photo || '').startsWith('/uploads/updates/'), '正式用户的工单回执截图应经审核打码后持久化');
 
 // (5) 现场路人刚报「仍挡道」(<2h)时，远程未定位访客不得覆盖为「现在可以走了」
 token = uB.token;

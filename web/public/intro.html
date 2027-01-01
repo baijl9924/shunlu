@@ -27,10 +27,10 @@
 <link rel="stylesheet" href="/assets/diagrams/diagram.css">
 <style>
 :root {
-  --p-bg: #f6f7f9; --p-surface: #ebedf2; --p-ink: #111318; --p-muted: #65676c;
+  --p-bg: #f6f7f9; --p-surface: #ebedf2; --p-ink: #111318; --p-muted: #575b61;
   --p-accent: #0e5fd8; --p-accent-ink: #f6f7f9; --p-action: #0e5fd8; --p-action-ink: #f6f7f9;
-  --p-inv-bg: #111318; --p-inv-surface: #1e2025; --p-inv-ink: #f6f7f9; --p-inv-muted: #95979b;
-  --p-inv-accent: #0e5fd8; --p-inv-accent-ink: #f6f7f9; --p-inv-action: #0e5fd8; --p-inv-action-ink: #f6f7f9;
+  --p-inv-bg: #111318; --p-inv-surface: #1e2025; --p-inv-ink: #f6f7f9; --p-inv-muted: #a3a6ac;
+  --p-inv-accent: #60a5fa; --p-inv-accent-ink: #0b1220; --p-inv-action: #60a5fa; --p-inv-action-ink: #0b1220;
   --font-display: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-text: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -209,9 +209,9 @@
                 <div class="sl-rows">
                   <div class="sl-row"><img src="/screenshots/thumb-barrier.webp" width="96" height="96" alt=""><div><b>盲道砖大面积碎裂中断</b><small>朝阳区前进大街 · 盲道断头或损坏</small></div><span class="sl-chip">已整改</span></div>
                   <div class="sl-row"><span class="sl-thumb" style="background:#dce6f5"></span><div><b>共享单车与私家车占压盲道</b><small>朝阳区修正路 · 盲道被占用</small></div><span class="sl-chip sl-chip--open">待反映</span></div>
-                  <div class="sl-row"><span class="sl-thumb" style="background:#e8dfd0"></span><div><b>人行横道缘石坡道高差过大</b><small>南关区人民大街 · 坡道过陡或破损</small></div><span class="sl-chip sl-chip--warn">已反映</span></div>
-                  <div class="sl-row"><span class="sl-thumb" style="background:#dfe7dd"></span><div><b>过街天桥楼梯缺少无障碍扶手</b><small>宽城区铁北二路 · 缺少无障碍扶手</small></div><span class="sl-chip sl-chip--warn">已反映</span></div>
-                  <div class="sl-row"><span class="sl-thumb" style="background:#e5e7eb"></span><div><b>施工围挡封堵人行盲道入口</b><small>绿园区西安大路 · 施工未设通道</small></div><span class="sl-chip">已整改</span></div>
+                  <div class="sl-row"><span class="sl-thumb" style="background:#e8dfd0"></span><div><b>人行横道缘石坡道高差过大</b><small>南关区人民大街 · 坡道过陡</small></div><span class="sl-chip sl-chip--warn">已反映</span></div>
+                  <div class="sl-row"><span class="sl-thumb" style="background:#dfe7dd"></span><div><b>过街天桥楼梯缺少无障碍扶手</b><small>宽城区铁北二路 · 台阶没有扶手</small></div><span class="sl-chip sl-chip--warn">已反映</span></div>
+                  <div class="sl-row"><span class="sl-thumb" style="background:#e5e7eb"></span><div><b>施工围挡封堵人行盲道入口</b><small>绿园区西安大路 · 盲道被占用</small></div><span class="sl-chip">已整改</span></div>
                 </div>
               </div>
             </div>
@@ -386,7 +386,7 @@
       <div class="grid">
         <div class="span-5 stack-5">
           <h2 id="arch-h">多模态流水线与隐私合规</h2>
-          <p>React 19、Node.js 22、Hono、SQLite 与 Capacitor 8 构成模块化全栈架构，前端路由懒加载分包（主入口压至 29 kB），配套单元测试与全链路安全冒烟测试。</p>
+          <p>React 19、Node.js 22、Hono、SQLite 与 Capacitor 8 构成模块化全栈架构，前端按路由代码分割懒加载（业务入口约 13 kB gzip），配套单元测试、安全加固测试与闭环回归测试。</p>
           <ul class="rows">
             <li>
               <span class="rows__name">视觉识别、照片初审与实测验收</span>
@@ -398,7 +398,7 @@
             </li>
             <li>
               <span class="rows__name">高可用、自动备份与开源</span>
-              <p>腾讯位置服务受限时自动切换 OpenStreetMap；密码使用加盐 scrypt，CI 部署前自动在线备份 SQLite，仓库含 MIT LICENSE 与 THIRD_PARTY_NOTICES.md。</p>
+              <p>后端地理编码、地点搜索与步行规划在腾讯接口受限时自动切换 OpenStreetMap Nominatim 与 OSRM（前端无地图引擎时自动切换列表视图）；密码使用加盐 scrypt，CI 部署前自动在线备份 SQLite，仓库含 MIT LICENSE 与 THIRD_PARTY_NOTICES.md。</p>
             </li>
           </ul>
           <p><a class="link" href="https://github.com/baijl9924/shunlu" target="_blank" rel="noreferrer">查看 GitHub 完整源码</a></p>

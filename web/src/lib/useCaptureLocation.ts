@@ -16,7 +16,7 @@ export function useCaptureLocation() {
   const [selection, select] = useState<Selection>({ source: 'live' });
   const [locError, setLocError] = useState('');
   const [resolved, setResolved] = useState<{ point: Point; address: Address } | null>(null);
-  const pos = 'point' in selection ? selection.point : live;
+  const pos = 'point' in selection ? selection.point : selection.source === 'live' ? live : null;
 
   const refresh = useCallback(async (silent = true) => {
     setLive(null);

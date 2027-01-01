@@ -9,7 +9,7 @@ import {
   type HeroRow,
 } from './landingData';
 
-export type LandingStats = { issues: number; fixed: number; confirmations: number; cities: number; users: number };
+export type LandingStats = { issues: number; fixed: number; userVerified?: number; confirmations: number; cities: number; users: number };
 
 const ARROW_SVG = (
   <svg className="m-arrow" viewBox="0 0 12 12" aria-hidden="true">
@@ -119,12 +119,12 @@ export function HeroSection({
         <div className="hero-text grid hero__grid">
           <div className="hero__text span-5">
             <h1 id="hero-h">
-              城市无障碍
+              出门前，先看看
               <br />
-              路障记录与地图
+              这条路能不能走
             </h1>
             <p className="hero__lead">
-              出门前先查「这一路顺不顺」并看清每处路障的 48 小时新鲜度；随手拍自动防重拍、打码人脸车牌、生成 12345 反映文书与可追踪工单，整改后先过 AI 照片初审，再由轮椅与视障等实际使用者走一遍验收。
+              查看沿途被占的盲道、坏掉的坡道和停用的电梯。遇到问题拍张照，自动遮住路人脸和车牌，生成带准确法条依据的 12345 反映文书；修好以后，由轮椅或视障用户走一遍才算真正能走。
             </p>
             <div className="btn-row">
               <a className="btn btn--primary" href={appUrl()}>
@@ -232,25 +232,25 @@ export function HeroSection({
             </div>
             <div className="ly-piece ly-piece--note sl-card" aria-hidden="true">
               <div className="sl-card__row">
-                <h5>qwen3-vl-plus 识别示例</h5>
+                <h5>自动识别与隐私保护</h5>
                 <span className="sl-chip">已脱敏</span>
               </div>
               <div className="sl-note__line">
                 <i className="warn">!</i>
                 <span>
-                  <b>盲道被占用</b> · 隐患高 · 50m 无重复
+                  <b>盲道被占用</b> · 50 米内自动防重复
                 </span>
               </div>
               <div className="sl-note__line">
                 <i>✓</i>
                 <span>
-                  已清除 EXIF 并打码 <b>2 处</b>人脸车牌
+                  照片里的位置信息会清除，人脸和车牌会遮住
                 </span>
               </div>
               <div className="sl-note__line">
                 <i>✓</i>
                 <span>
-                  已生成 <b>12345 / 12315</b> 规范反映文本
+                  已生成附准确法条的 <b>12345 / 12315</b> 反映文书
                 </span>
               </div>
             </div>
@@ -274,7 +274,7 @@ export function ProductFrameSection({ appUrl }: { appUrl: (path?: string) => str
           </div>
           <div className="span-6 start-7 stack-4">
             <p>
-              左侧按城市与区县汇聚市民实拍与 48 小时新鲜度记录，右侧自动生成援引《中华人民共和国无障碍环境建设法》的 12345 / 12315 反映文本，支持登记受理单号与脱敏回执、追踪超期催办，并在整改后衔接实际使用者实测验收。
+              按城市与区县汇总市民实拍记录，自动生成附带《中华人民共和国无障碍环境建设法》对应法条的 12345 / 12315 反映文书，支持登记受理单号与脱敏回执、追踪超时未回应点位，并在修好后由轮椅或视障用户现场走通确认。
             </p>
             <p>
               <a className="link" href={appUrl('/pilot')}>

@@ -30,7 +30,11 @@ export function isValidLatLng(lat: number, lng: number): boolean {
   );
 }
 
-const TRUST_PROXY_HOPS = Math.max(1, Number(process.env.TRUST_PROXY_HOPS || 1) || 1);
+const rawTrustHops = process.env.TRUST_PROXY_HOPS?.trim();
+const TRUST_PROXY_HOPS =
+  rawTrustHops === '0' ? 0 : Math.max(1, Math.floor(Number(rawTrustHops || 1) || 1));
+const TRUST_PRIVATE_PROXY = process.env.TRUST_PRIVATE_PROXY === '1';
+const TRUST_CF_CONNECTING_IP = process.env.TRUST_CF_CONNECTING_IP === '1';
 
 export const uid = () => crypto.randomBytes(9).toString('base64url');
 export const now = () => Date.now();
@@ -40,31 +44,51 @@ function normalizeIp(raw?: string | null): string {
   return s.startsWith('::ffff:') ? s.slice(7) : s;
 }
 
-function isTrustedProxyIp(ip: string): boolean {
+function isTrustedProxyIp(ip: string, allowPrivate = TRUST_PRIVATE_PROXY): boolean {
+  if (ip === '127.0.0.1' || ip === '::1') return true;
+  if (!allowPrivate) return false;
   return (
-    ip === '127.0.0.1' ||
-    ip === '::1' ||
     ip.startsWith('10.') ||
     ip.startsWith('192.168.') ||
     /^172\.(1[6-9]|2\d|3[01])\./.test(ip)
   );
 }
 
-/** 仅当直连来源为本地/内网可信反代时，才读取反代追加在 X-Forwarded-For 右侧的真实客户端 IP */
-export function clientIp(c: Context): string {
-  const incoming = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming;
-  const peerIp = normalizeIp(incoming?.socket?.remoteAddress);
-  if (peerIp && !isTrustedProxyIp(peerIp)) return peerIp;
-  const xff = c.req.header('x-forwarded-for');
-  if (xff) {
-    const parts = xff
+/** 可测试的纯函数客户端 IP 解析：默认仅信任回环反代，peerIp 缺失时 fail-closed 不信任可伪造头 */
+export function resolveClientIp(
+  rawPeerIp: string | undefined,
+  headers: { xff?: string; cfIp?: string },
+  opts: { trustProxyHops?: number; trustPrivateProxy?: boolean; trustCfConnectingIp?: boolean } = {},
+): string {
+  const peerIp = normalizeIp(rawPeerIp);
+  const hops = opts.trustProxyHops ?? TRUST_PROXY_HOPS;
+  const allowPrivate = opts.trustPrivateProxy ?? TRUST_PRIVATE_PROXY;
+  const trustCf = opts.trustCfConnectingIp ?? TRUST_CF_CONNECTING_IP;
+
+  if (!peerIp) return 'local';
+  if (hops <= 0 || !isTrustedProxyIp(peerIp, allowPrivate)) return peerIp;
+
+  if (trustCf) {
+    const cfIp = normalizeIp(headers.cfIp);
+    if (cfIp) return cfIp;
+  }
+  if (headers.xff) {
+    const parts = headers.xff
       .split(',')
       .map((p) => normalizeIp(p))
       .filter(Boolean);
-    if (parts.length > 0) return parts[Math.max(0, parts.length - TRUST_PROXY_HOPS)];
+    if (parts.length > 0) return parts[Math.max(0, parts.length - hops)];
   }
-  const realIp = normalizeIp(c.req.header('x-real-ip'));
-  return realIp || peerIp || 'local';
+  return peerIp;
+}
+
+/** 仅当直连来源为本地可信反代且 TRUST_PROXY_HOPS > 0 时，才解析反代转发的真实客户端 IP */
+export function clientIp(c: Context): string {
+  const incoming = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming;
+  return resolveClientIp(incoming?.socket?.remoteAddress, {
+    xff: c.req.header('x-forwarded-for'),
+    cfIp: c.req.header('cf-connecting-ip'),
+  });
 }
 
 const MAX_RATE_LIMIT_BUCKETS = 20_000;
@@ -114,8 +138,12 @@ export function createGuestNickname(): string {
 }
 
 export async function readImage(v: unknown): Promise<Buffer | null> {
-  if (!v || typeof v === 'string') return null;
+  if (v === undefined || v === null || v === '' || typeof v === 'string') return null;
+  if (typeof v !== 'object' || typeof (v as File).arrayBuffer !== 'function' || typeof (v as File).size !== 'number') {
+    throw new Error('请上传有效的图片文件');
+  }
   const f = v as File;
+  if (f.size <= 0) return null;
   if (f.size > MAX_IMAGE) throw new Error('图片过大（最大 12MB）');
   return Buffer.from(await f.arrayBuffer());
 }

@@ -10,9 +10,13 @@ type AppState = {
   config: Config | null;
   nickname: string;
   role: 'user' | 'admin';
+  verifiedRole: string;
+  verifiedOrg: string;
   hasPassword: boolean;
   isGuest: boolean;
   loggedIn: boolean;
+  largeText: boolean;
+  setLargeText: (on: boolean) => void;
   authModal: AuthModalMode;
   openAuth: (mode?: Exclude<AuthModalMode, null>) => void;
   closeAuth: () => void;
@@ -22,6 +26,7 @@ type AppState = {
   ensureSession: () => Promise<boolean>;
   upgradeGuest: (nickname: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  deleteAccount: (opts: { password?: string; mode: 'anonymize' | 'delete_all' }) => Promise<void>;
   setNickname: (n: string) => void;
   markHasPassword: () => void;
   profile: Profile;
@@ -38,6 +43,7 @@ export const useApp = () => useContext(Ctx);
 const PROFILE_KEY = 'shunlu.profile';
 const GEO_KEY = 'shunlu.geo';
 const GUEST_KEY = 'shunlu.isGuest';
+const LARGE_TEXT_KEY = 'shunlu.largeText';
 
 // 管理员令牌由 api() 自动附带在每个请求上。用户登出或会话失效时必须一并清除，
 // 否则共用设备上下一位使用者会静默继承管理员权限（Admin 页也会直接以已登录状态打开）。
@@ -77,7 +83,7 @@ function ToastHost() {
       aria-live="polite"
       onClick={msg ? dismiss : undefined}
       style={{ top: 'calc(var(--sat, 0px) + 4rem)' }}
-      className={`fixed left-1/2 z-[1100] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 break-words rounded-xl bg-ink/95 px-4 py-2.5 text-center text-[13.5px] font-medium leading-snug text-white shadow-lg transition-opacity ${msg ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'}`}
+      className={`fixed left-1/2 z-[1100] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 break-words rounded-xl bg-ink/95 px-4 py-2.5 text-center text-sm font-medium leading-snug text-white shadow-lg transition-opacity ${msg ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'}`}
     >
       {msg}
     </div>
@@ -88,10 +94,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [config, setConfig] = useState<Config | null>(null);
   const [nickname, setNicknameState] = useState(() => localStorage.getItem('shunlu.nickname') || '');
   const [role, setRole] = useState<'user' | 'admin'>('user');
+  const [verifiedRole, setVerifiedRole] = useState('');
+  const [verifiedOrg, setVerifiedOrg] = useState('');
   const [hasPassword, setHasPassword] = useState(true);
   const [isGuest, setIsGuest] = useState(() => !!getToken() && localStorage.getItem(GUEST_KEY) === '1');
   const [loggedIn, setLoggedIn] = useState(() => !!getToken());
+  const [largeText, setLargeTextState] = useState(() => localStorage.getItem(LARGE_TEXT_KEY) === '1');
   const [authModal, setAuthModal] = useState<AuthModalMode>(null);
+
+  const setLargeText = useCallback((on: boolean) => {
+    setLargeTextState(on);
+    try {
+      localStorage.setItem(LARGE_TEXT_KEY, on ? '1' : '0');
+    } catch {}
+    document.documentElement.classList.toggle('large-text', on);
+  }, []);
+
+  useEffect(() => {
+    const isMarketingSite = !!(window as unknown as { __SHUNLU_SITE__?: boolean }).__SHUNLU_SITE__;
+    if (!isMarketingSite) {
+      document.documentElement.classList.toggle('large-text', largeText);
+    }
+  }, [largeText]);
   const guestPromiseRef = useRef<Promise<boolean> | null>(null);
   const geoPromiseRef = useRef<Promise<UserGeo | null> | null>(null);
   const [profile, setProfile] = useState<Profile>(() => {
@@ -175,6 +199,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         .then((me) => {
           setNicknameState(me.nickname);
           setRole(me.role || 'user');
+          setVerifiedRole(me.verifiedRole || '');
+          setVerifiedOrg(me.verifiedOrg || '');
           setHasPassword(!!me.hasPassword);
           setIsGuest(!!me.isGuest);
           localStorage.setItem('shunlu.nickname', me.nickname);
@@ -191,7 +217,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           }
         });
     }
-    if (!sessionStorage.getItem(GEO_KEY)) refreshGeo(true);
+    const isMarketingSite = !!(window as unknown as { __SHUNLU_SITE__?: boolean }).__SHUNLU_SITE__;
+    if (!isMarketingSite && !sessionStorage.getItem(GEO_KEY)) refreshGeo(true);
   }, [refreshGeo]);
 
   const register = useCallback(async (name: string, password: string) => {
@@ -199,6 +226,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       method: 'POST',
       json: { nickname: name, password },
     });
+    clearAdminToken();
     setToken(u.token);
     localStorage.setItem('shunlu.nickname', u.nickname);
     localStorage.setItem(GUEST_KEY, '0');
@@ -211,15 +239,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(async (name: string, password: string) => {
-    const u = await api<{ token: string; nickname: string; role: 'user' | 'admin' }>('/api/auth/login', {
+    const u = await api<{ token: string; nickname: string; role: 'user' | 'admin'; verifiedRole?: string; verifiedOrg?: string }>('/api/auth/login', {
       method: 'POST',
       json: { nickname: name, password },
     });
+    clearAdminToken();
     setToken(u.token);
     localStorage.setItem('shunlu.nickname', u.nickname);
     localStorage.setItem(GUEST_KEY, '0');
     setNicknameState(u.nickname);
     setRole(u.role || 'user');
+    setVerifiedRole(u.verifiedRole || '');
+    setVerifiedOrg(u.verifiedOrg || '');
     setHasPassword(true);
     setIsGuest(false);
     setLoggedIn(true);
@@ -234,6 +265,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const u = await api<{ token: string; nickname: string; role: 'user' | 'admin'; isGuest: boolean }>('/api/auth/guest', {
           method: 'POST',
         });
+        clearAdminToken();
         setToken(u.token);
         localStorage.setItem('shunlu.nickname', u.nickname);
         localStorage.setItem(GUEST_KEY, u.isGuest ? '1' : '0');
@@ -284,6 +316,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem(GUEST_KEY);
     setNicknameState('');
     setRole('user');
+    setVerifiedRole('');
+    setVerifiedOrg('');
+    setIsGuest(false);
+    setLoggedIn(false);
+  }, []);
+
+  const deleteAccount = useCallback(async (opts: { password?: string; mode: 'anonymize' | 'delete_all' }) => {
+    await api('/api/me/delete', { method: 'POST', json: opts });
+    setToken('');
+    clearAdminToken();
+    localStorage.removeItem('shunlu.nickname');
+    localStorage.removeItem(GUEST_KEY);
+    setNicknameState('');
+    setRole('user');
+    setVerifiedRole('');
+    setVerifiedOrg('');
     setIsGuest(false);
     setLoggedIn(false);
   }, []);
@@ -306,9 +354,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       config,
       nickname,
       role,
+      verifiedRole,
+      verifiedOrg,
       hasPassword,
       isGuest,
       loggedIn,
+      largeText,
+      setLargeText,
       authModal,
       openAuth,
       closeAuth,
@@ -318,6 +370,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ensureSession,
       upgradeGuest,
       logout,
+      deleteAccount,
       setNickname,
       markHasPassword,
       profile,
@@ -331,9 +384,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       config,
       nickname,
       role,
+      verifiedRole,
+      verifiedOrg,
       hasPassword,
       isGuest,
       loggedIn,
+      largeText,
+      setLargeText,
       authModal,
       openAuth,
       closeAuth,
@@ -343,6 +400,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ensureSession,
       upgradeGuest,
       logout,
+      deleteAccount,
       setNickname,
       markHasPassword,
       profile,

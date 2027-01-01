@@ -7,6 +7,7 @@ import {
   isAiOnlyStructuralUnverified,
   isStaleDynamicIssue,
   parseDateEndOfDayCST,
+  VERIFIER_PROFILES,
 } from '../../shared/passability.js';
 import { classifyObstacleForProfile, recomputeRouteForProfile, type RouteCandidateIssue } from '../../shared/route.js';
 
@@ -15,23 +16,35 @@ process.env.DASHSCOPE_API_KEY = '';
 
 const { db } = await import('./db.js');
 assert.ok(db.memory);
+const { legalCitationForCategory, sanitizeAndAttachLegalClause } = await import('./ai.js');
+const { computeDHash, hammingDistanceHex } = await import('./image.js');
 const { createSession } = await import('./lib/session.js');
-const { decideWalkthroughVerification } = await import('./lib/recheck.js');
+const { decideRecheckOutcome, decideWalkthroughVerification } = await import('./lib/recheck.js');
 const { analyzeRouteAccessibility } = await import('./lib/spatial.js');
 const { issueRoutes } = await import('./routes/issues.js');
 const { issueActionRoutes } = await import('./routes/issueActions.js');
 const { reportRoutes } = await import('./routes/report.js');
 const { authRoutes } = await import('./routes/auth.js');
+const { draftRoutes } = await import('./routes/drafts.js');
 
-// 准备 1 名正式用户与 1 名游客，复用正式会话 token 走完整接口测试
+const { adminRoutes } = await import('./routes/admin.js');
+const { createAdminSession } = await import('./lib/session.js');
+
+const WHEELCHAIR_ALL_CHECKS = VERIFIER_PROFILES.find((p) => p.id === 'wheelchair')!.checks;
+const BLIND_ALL_CHECKS = VERIFIER_PROFILES.find((p) => p.id === 'blind')!.checks;
+
+// 准备 2 名正式用户（处置人与独立实测人）与 1 名游客，复用正式会话 token 走完整接口测试
 db.exec(`
   INSERT INTO users (id, token, nickname, password_hash, role, is_guest, created_at)
   VALUES
     ('u_formal', 'tok-f', '实测志愿者小陈', 'hash', 'user', 0, 1000),
+    ('u_handler', 'tok-h', '后勤张师傅', 'hash', 'user', 0, 1000),
     ('u_guest', 'tok-g', '临时访客99', '', 'user', 1, 1000);
 `);
 const formalToken = createSession('u_formal');
+const handlerToken = createSession('u_handler');
 const guestToken = createSession('u_guest');
+const adminToken = createAdminSession();
 
 beforeEach(() => {
   db.exec('DELETE FROM updates; DELETE FROM confirmations; DELETE FROM issues; DELETE FROM report_cache;');
@@ -173,7 +186,7 @@ describe('Pillar 1: Information freshness, decay & route honesty', () => {
     assert.equal(report.obstacles.length, 2, 'AI-only structural fix should remain cautioned until real walkthrough');
     const aiObs = report.obstacles.find((o) => o.id === 'ramp_ai');
     assert.ok(aiObs);
-    assert.match(aiObs.focusReason, /AI 照片初审/);
+    assert.match(aiObs.focusReason, /看照片已清理，但还没人走过/);
     assert.match(report.speechText, /超48小时无人复核可能已变化/);
 
     // 切换出行方式在前端重算结果必须与服务端完全一致
@@ -186,7 +199,7 @@ describe('Pillar 1: Information freshness, decay & route honesty', () => {
     assert.equal(isAiOnlyStructuralUnverified(manualOnlyRamp), true);
     const manualReport = analyzeRouteAccessibility(route, [manualOnlyRamp], 'wheelchair', 55, nowTs);
     assert.equal(manualReport.obstacles.length, 1);
-    assert.match(manualReport.obstacles[0].focusReason, /尚未经轮椅\/视障用户实测/);
+    assert.match(manualReport.obstacles[0].focusReason, /还没人走过/);
 
     // 2) 未实测的结构性隐患若刚收到「仍挡道」复发报告，必须升级为红色 critical「再次受阻」，绝不降级成普通提示（P0-3）
     const freshBlockedRamp: RouteCandidateIssue = {
@@ -197,7 +210,7 @@ describe('Pillar 1: Information freshness, decay & route honesty', () => {
     };
     const cls = classifyObstacleForProfile(freshBlockedRamp, 'wheelchair', nowTs);
     assert.equal(cls.priority, 'critical');
-    assert.match(cls.focusReason, /再次收到受阻反馈/);
+    assert.match(cls.focusReason, /又有人反馈还挡着/);
 
     // 3) 超过 48h 的动态占道若 10 分钟前更新了处理进展（handledAt），不应被误报为超 48h 未复核（P1-3）
     const activelyHandledDynamic: RouteCandidateIssue = {
@@ -209,11 +222,62 @@ describe('Pillar 1: Information freshness, decay & route honesty', () => {
     const handledReport = analyzeRouteAccessibility(route, [activelyHandledDynamic], 'blind', 55, nowTs);
     assert.equal(handledReport.speechText.includes('超48小时无人复核可能已变化'), false);
 
-    // 4) 一旦轮椅用户实地走通验收，该坡道不再作为沿途障碍报警
+    // 4) 一旦轮椅用户实地走通验收，该坡道对轮椅和婴儿车放行，但对视障/通用仍保留提醒（2.2）
     const verifiedRamp: RouteCandidateIssue = { ...aiOnlyRampCandidate, userVerifiedAt: nowTs - 1000, userVerifiedProfile: 'wheelchair' };
     const afterVerify = analyzeRouteAccessibility(route, [verifiedRamp], 'wheelchair', 55, nowTs);
     assert.equal(afterVerify.obstacles.length, 0);
     assert.equal(afterVerify.rating, 'smooth');
+    const afterVerifyStroller = recomputeRouteForProfile(afterVerify, 'stroller', nowTs);
+    assert.equal(afterVerifyStroller.obstacles.length, 0);
+    const afterVerifyBlind = recomputeRouteForProfile(afterVerify, 'blind', nowTs);
+    assert.equal(afterVerifyBlind.obstacles.length, 1, '轮椅走通后不能自动对视障放行，前端切换人群也不应丢点位');
+
+    // 婴儿车用户走通后，轮椅路线仍然保留提醒（7.5 必测项）
+    const strollerOnlyRamp: RouteCandidateIssue = { ...aiOnlyRampCandidate, userVerifiedAt: nowTs - 1000, userVerifiedProfile: 'stroller' };
+    const strollerBase = analyzeRouteAccessibility(route, [strollerOnlyRamp], 'stroller', 55, nowTs);
+    assert.equal(strollerBase.obstacles.length, 0);
+    const wheelFromStroller = recomputeRouteForProfile(strollerBase, 'wheelchair', nowTs);
+    assert.equal(wheelFromStroller.obstacles.length, 1);
+    assert.match(wheelFromStroller.obstacles[0].focusReason, /婴儿车用户走通.*轮椅/);
+
+    // 5) 同位置合并重复动态占道时采用最新 createdAt，不把 1 小时前刚新拍的点位误标为超48h过期；
+    //    合并已整改同处点位时，若任一近期挡道则重新分级为 critical「再次受阻」，且保留未实测标记
+    const freshDupDynamic: RouteCandidateIssue = {
+      ...staleDynamicCandidate,
+      id: 'dyn_fresh',
+      severity: 1,
+      createdAt: nowTs - 3600_000,
+    };
+    const mergedDyn = analyzeRouteAccessibility(route, [staleDynamicCandidate, freshDupDynamic], 'blind', 55, nowTs);
+    assert.equal(mergedDyn.obstacles.length, 1);
+    assert.equal(mergedDyn.speechText.includes('超48小时无人复核可能已变化'), false);
+
+    const siblingBlockedRamp: RouteCandidateIssue = {
+      ...aiOnlyRampCandidate,
+      id: 'ramp_blocked_sib',
+      severity: 2,
+      userVerifiedAt: nowTs - 7200_000,
+      passStatus: 'blocked',
+      passAt: nowTs - 300_000,
+      passNearby: true,
+    };
+    const mergedFixed = analyzeRouteAccessibility(route, [aiOnlyRampCandidate, siblingBlockedRamp], 'all', 55, nowTs);
+    assert.equal(mergedFixed.obstacles.length, 1);
+    assert.equal(mergedFixed.obstacles[0].priority, 'critical');
+    assert.match(mergedFixed.obstacles[0].focusReason, /又有人反馈还挡着/);
+    assert.equal(mergedFixed.obstacles[0].userVerifiedAt, null);
+
+    // 6) 路线同时含近期确认可通行与仅照片初审待实测点位时，摘要不得错误宣称「均有现场路人确认可走」
+    const freshPassableDyn: RouteCandidateIssue = {
+      ...staleDynamicCandidate,
+      id: 'dyn_passable',
+      passStatus: 'passable',
+      passAt: nowTs - 600_000,
+      passNearby: true,
+    };
+    const mixedReport = analyzeRouteAccessibility(route, [freshPassableDyn, aiOnlyRampCandidate], 'all', 55, nowTs);
+    assert.equal(mixedReport.summary.includes('均有现场路人在近 24 小时内确认'), false);
+    assert.match(mixedReport.summary, /其中 1 处近期有现场确认现在可以走了，1 处尚未经当前出行人群走通/);
   });
 });
 
@@ -239,43 +303,99 @@ describe('Pillar 2: Honest walkthrough verification & fail-reopen loop', () => {
       hasReportedAt: false,
       profile: 'wheelchair',
       passed: true,
-      checks: ['坡度平缓不卡轮'],
+      checks: WHEELCHAIR_ALL_CHECKS,
       note: '',
       isGuest: true,
       isAdmin: false,
+      isNearby: true,
       hasHandler: true,
       isFirstWalkthroughByUser: true,
     });
     assert.equal(guestRes.accepted, false);
     assert.equal(guestRes.httpStatus, 403);
 
-    const noChecks = decideWalkthroughVerification({
+    // 仅勾选部分核查项必须被拒（须全勾选）
+    const partialChecks = decideWalkthroughVerification({
       currentStatus: 'fixed',
       hasReportedAt: false,
       profile: 'wheelchair',
       passed: true,
-      checks: [],
+      checks: ['坡度平缓不卡轮'],
       note: '还行',
       isGuest: false,
       isAdmin: false,
+      isNearby: true,
       hasHandler: true,
       isFirstWalkthroughByUser: true,
     });
-    assert.equal(noChecks.accepted, false);
+    assert.equal(partialChecks.accepted, false);
+
+    // 不在现场（isNearby=false）的注册用户不能提交走通确认
+    const remotePass = decideWalkthroughVerification({
+      currentStatus: 'fixed',
+      hasReportedAt: false,
+      profile: 'wheelchair',
+      passed: true,
+      checks: WHEELCHAIR_ALL_CHECKS,
+      note: '',
+      isGuest: false,
+      isAdmin: false,
+      isNearby: false,
+      hasHandler: true,
+      isFirstWalkthroughByUser: true,
+    });
+    assert.equal(remotePass.accepted, false);
+    assert.equal(remotePass.httpStatus, 400);
 
     const shortFail = decideWalkthroughVerification({
       currentStatus: 'fixed',
       hasReportedAt: false,
       profile: 'blind',
       passed: false,
-      checks: [],
+      checks: BLIND_ALL_CHECKS,
       note: '不行',
       isGuest: false,
       isAdmin: false,
       hasHandler: true,
       isFirstWalkthroughByUser: true,
     });
-    assert.equal(shortFail.accepted, false);
+    assert.equal(shortFail.accepted, false, 'passing positive checks must not bypass 4-char fail reason');
+
+    const selfCertify = decideWalkthroughVerification({
+      currentStatus: 'fixed',
+      hasReportedAt: false,
+      profile: 'wheelchair',
+      passed: true,
+      checks: WHEELCHAIR_ALL_CHECKS,
+      note: '',
+      isGuest: false,
+      isAdmin: false,
+      isNearby: true,
+      isSelfResolver: true,
+      hasHandler: true,
+      isFirstWalkthroughByUser: true,
+    });
+    assert.equal(selfCertify.accepted, false);
+    assert.equal(selfCertify.httpStatus, 403);
+
+    const remoteGriefVerified = decideWalkthroughVerification({
+      currentStatus: 'fixed',
+      hasReportedAt: true,
+      profile: 'wheelchair',
+      passed: false,
+      checks: [],
+      note: '远程乱点退回已核验记录',
+      isGuest: false,
+      isAdmin: false,
+      isOwner: false,
+      alreadyVerified: true,
+      isNearby: false,
+      hasPhoto: false,
+      hasHandler: true,
+      isFirstWalkthroughByUser: true,
+    });
+    assert.equal(remoteGriefVerified.accepted, false);
+    assert.equal(remoteGriefVerified.httpStatus, 400);
 
     const validFailWithHandler = decideWalkthroughVerification({
       currentStatus: 'fixed',
@@ -314,10 +434,11 @@ describe('Pillar 2: Honest walkthrough verification & fail-reopen loop', () => {
       hasReportedAt: false,
       profile: 'wheelchair',
       passed: true,
-      checks: ['坡度平缓不卡轮'],
+      checks: WHEELCHAIR_ALL_CHECKS,
       note: '',
       isGuest: false,
       isAdmin: false,
+      isNearby: true,
       hasHandler: true,
       isFirstWalkthroughByUser: false,
     });
@@ -325,7 +446,7 @@ describe('Pillar 2: Honest walkthrough verification & fail-reopen loop', () => {
     assert.equal(repeatPass.message.includes('+25'), false);
   });
 
-  it('reopens AI-only fixed issue on walkthrough fail, preserves reportedByMe, enforces cooldown, then stamps verified + awards +25 pts & badge on pass', async () => {
+  it('reopens AI-only fixed issue on walkthrough fail, preserves reportedByMe, enforces cooldown, then stamps verified + badge (without safety points) on onsite pass', async () => {
     const nowTs = Date.now();
     seedIssue('iss_walk', {
       status: 'fixed',
@@ -335,7 +456,7 @@ describe('Pillar 2: Honest walkthrough verification & fail-reopen loop', () => {
       aiFixed: 1,
       aiNote: 'AI 照片初审障碍已移除',
       aiAt: nowTs - 1200_000,
-      handlerUid: 'u_formal',
+      handlerUid: 'u_handler',
       handlerName: '后勤张师傅',
       handlerRole: '校园后勤·物业',
       handlerOrg: '吉林大学后勤保障处',
@@ -346,11 +467,19 @@ describe('Pillar 2: Honest walkthrough verification & fail-reopen loop', () => {
       nowTs - 3 * 86400_000,
     );
 
+    // 0) 处置办结人不能自测验收自己办结的点位（403）
+    const selfPassResp = await issueActionRoutes.request('/api/issues/iss_walk/verify-walkthrough', {
+      method: 'POST',
+      headers: { 'x-user-token': handlerToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ profile: 'wheelchair', passed: true, checks: WHEELCHAIR_ALL_CHECKS, lat: 43.8228, lng: 125.2769 }),
+    });
+    assert.equal(selfPassResp.status, 403);
+
     // 1) 访客被拦截
     const guestResp = await issueActionRoutes.request('/api/issues/iss_walk/verify-walkthrough', {
       method: 'POST',
       headers: { 'x-user-token': guestToken, 'content-type': 'application/json' },
-      body: JSON.stringify({ profile: 'wheelchair', passed: true, checks: ['坡度平缓不卡轮'] }),
+      body: JSON.stringify({ profile: 'wheelchair', passed: true, checks: WHEELCHAIR_ALL_CHECKS, lat: 43.8228, lng: 125.2769 }),
     });
     assert.equal(guestResp.status, 403);
 
@@ -399,23 +528,29 @@ describe('Pillar 2: Honest walkthrough verification & fail-reopen loop', () => {
     assert.equal(detail.updates.at(-1)?.type, 'walkthrough_failed');
     assert.equal(detail.updates.at(-1)?.verifierProfile, 'wheelchair');
 
-    // 3) 再次整改完成进入 fixed 后，1 小时内连刷实测退回会被 429 限流（P0-2）
+    // 3) 再次整改完成进入 fixed 后，1 小时内连刷实测退回或 reopen 均受共享冷却限流（429）
     db.prepare("UPDATE issues SET status = 'fixed', resolved_at = ? WHERE id = 'iss_walk'").run(Date.now());
     const spamFail = await issueActionRoutes.request('/api/issues/iss_walk/verify-walkthrough', {
       method: 'POST',
       headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
-      body: JSON.stringify({ profile: 'wheelchair', passed: false, note: '连刷测试实测退回' }),
+      body: JSON.stringify({ profile: 'wheelchair', passed: 'false', note: '连刷测试实测退回' }),
     });
     assert.equal(spamFail.status, 429);
+    const spamReopen = await issueActionRoutes.request('/api/issues/iss_walk/handle', {
+      method: 'POST',
+      headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'reopen', note: '连刷测试重开绕过冷却' }),
+    });
+    assert.equal(spamReopen.status, 429);
 
-    // 4) 整改完善后，轮椅用户现场实测走通 -> 标记实测可通行 + 获得 25 分与「实测验收官」勋章
+    // 4) 整改完善后，轮椅用户现场实测走通（全勾选 + 300m 内定位）-> 标记实测可通行 + 解锁「实测验收官」勋章，且不给安全确认刷积分
     const passResp = await issueActionRoutes.request('/api/issues/iss_walk/verify-walkthrough', {
       method: 'POST',
       headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
       body: JSON.stringify({
         profile: 'wheelchair',
         passed: true,
-        checks: ['坡度平缓不卡轮', '通道净宽够轮椅通过'],
+        checks: WHEELCHAIR_ALL_CHECKS,
         note: '独自驾驶手动轮椅平顺上坡通过',
         lat: 43.82285,
         lng: 125.27695,
@@ -430,7 +565,7 @@ describe('Pillar 2: Honest walkthrough verification & fail-reopen loop', () => {
     const dupPass = await issueActionRoutes.request('/api/issues/iss_walk/verify-walkthrough', {
       method: 'POST',
       headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
-      body: JSON.stringify({ profile: 'wheelchair', passed: true, checks: ['坡度平缓不卡轮'] }),
+      body: JSON.stringify({ profile: 'wheelchair', passed: true, checks: WHEELCHAIR_ALL_CHECKS, lat: 43.82285, lng: 125.27695 }),
     });
     assert.equal(dupPass.status, 429);
 
@@ -445,18 +580,19 @@ describe('Pillar 2: Honest walkthrough verification & fail-reopen loop', () => {
     assert.equal(detailAfter.status, 'fixed');
     assert.ok(detailAfter.userVerifiedAt);
     assert.equal(detailAfter.userVerifiedProfile, 'wheelchair');
-    assert.equal(detailAfter.userVerifiedChecks.length, 2);
+    assert.equal(detailAfter.userVerifiedChecks.length, WHEELCHAIR_ALL_CHECKS.length);
     assert.equal(detailAfter.userVerifiedNearby, true);
     assert.equal(detailAfter.passStatus, 'passable');
 
     const meRes = (await (
       await authRoutes.request('/api/me', { headers: { 'x-user-token': formalToken } })
     ).json()) as {
-      stats: { points: number; walkthroughs: number };
+      stats: { points: number; walkthroughs: number; helpTrips: number };
       badges: { id: string; got: boolean }[];
     };
     assert.equal(meRes.stats.walkthroughs, 1);
-    assert.ok(meRes.stats.points >= 35, `expected issue(10)+walkthrough(25) >= 35, got ${meRes.stats.points}`);
+    assert.ok(meRes.stats.helpTrips >= 1);
+    assert.equal(meRes.stats.points, 15, '上报(10)+反映(5)=15，安全走通确认不计额外积分');
     assert.equal(meRes.badges.find((b) => b.id === 'walkthrough')?.got, true);
   });
 });
@@ -492,6 +628,23 @@ describe('Pillar 3: Trackable ticket receipt, responsible org & SLA overdue', ()
       computeSlaStatus({ status: 'processing', handledAt: afternoonCst - 3600_000, expectedFixAt: sameDayDeadline }, afternoonCst).slaStatus,
       'normal',
     );
+
+    // 未来预计完成日期（如 14 天工期）在第 8 天不应被 7 天默认兜底误判为处理超期
+    assert.equal(
+      computeSlaStatus(
+        { status: 'processing', handledAt: nowTs - 8 * 86400_000, expectedFixAt: nowTs + 6 * 86400_000 },
+        nowTs,
+      ).slaStatus,
+      'normal',
+    );
+    // 无预计日期时，刚满 8 天仅超期 1 天（相对 7 天 SLA），而非 8 天
+    const noDeadlineSla = computeSlaStatus({ status: 'processing', handledAt: nowTs - 8 * 86400_000 }, nowTs);
+    assert.equal(noDeadlineSla.slaStatus, 'overdue_fix');
+    assert.equal(noDeadlineSla.overdueDays, 1);
+
+    // 拒绝非法溢出日期（2 月 31 日）与默认过去日期
+    assert.equal(parseDateEndOfDayCST('2027-02-31', afternoonCst), null);
+    assert.equal(parseDateEndOfDayCST('2026-12-31', afternoonCst), null);
   });
 
   it('blocks anonymous guests from uploading receipt screenshots (P0-1) and syncs nicknames on rename (P2-5)', async () => {
@@ -553,19 +706,41 @@ describe('Pillar 3: Trackable ticket receipt, responsible org & SLA overdue', ()
     });
     assert.equal(repRes.status, 200);
 
+    // 未经管理员授权的普通用户尝试以官方身份认领必须返回 403；经管理员授予单位身份后方可受理进入 processing 并落库 verified_org
     const expectedTs = Date.now() + 5 * 86400_000;
+    const unauthClaim = await issueActionRoutes.request('/api/issues/iss_ticket/handle', {
+      method: 'POST',
+      headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        action: 'claim',
+        roleLabel: '校园后勤·物业',
+        handlerOrg: '冒充后勤处',
+        note: '未经授权冒充官方身份',
+      }),
+    });
+    assert.equal(unauthClaim.status, 403);
+
+    const grantRes = await adminRoutes.request('/api/admin/users/u_formal', {
+      method: 'PATCH',
+      headers: { 'x-admin-token': adminToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ verifiedRole: '校园后勤·物业', verifiedOrg: '吉林大学后勤保障处' }),
+    });
+    assert.equal(grantRes.status, 200);
+
     const claimRes = await issueActionRoutes.request('/api/issues/iss_ticket/handle', {
       method: 'POST',
       headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
       body: JSON.stringify({
         action: 'claim',
         roleLabel: '校园后勤·物业',
-        handlerOrg: '吉林大学后勤保障处',
+        handlerOrg: '忽略随意填的单位名',
         expectedFixAt: new Date(expectedTs).toISOString().slice(0, 10),
         note: '已安排南区维修班周五前改造坡口',
       }),
     });
     assert.equal(claimRes.status, 200);
+    // 测试结束后清理授权状态，避免影响其他用例
+    db.prepare("UPDATE users SET verified_role = '', verified_org = '' WHERE id = 'u_formal'").run();
 
     const detail = (await (await issueRoutes.request('/api/issues/iss_ticket')).json()) as {
       status: string;
@@ -585,6 +760,338 @@ describe('Pillar 3: Trackable ticket receipt, responsible org & SLA overdue', ()
     assert.equal(detail.updates[0]?.ticketNo, 'CC202604120088');
     assert.equal(detail.updates[0]?.channelUsed, '12345 热线/小程序');
     assert.equal(detail.updates[1]?.handlerOrg, '吉林大学后勤保障处');
+
+    // 访客/无关用户不能篡改他人已登记的工单回执（403）
+    const hijackTicket = await issueActionRoutes.request('/api/issues/iss_ticket/updates', {
+      method: 'POST',
+      headers: { 'x-user-token': guestToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'reported', channelUsed: '伪造渠道', ticketNo: 'FAKE-999' }),
+    });
+    assert.equal(hijackTicket.status, 403);
+
+    // 过去日期或非法日历日期在 /handle 上返回 400
+    const badDateRes = await issueActionRoutes.request('/api/issues/iss_ticket/handle', {
+      method: 'POST',
+      headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'progress', note: '更新进度说明文字', expectedFixAt: '2027-02-31' }),
+    });
+    assert.equal(badDateRes.status, 400);
+
+    // 72h 后若仍在预计完成日期前（或调用方是访客），不能劫持正式处理人，也不泄露未落库的 handlerOrg
+    db.prepare("UPDATE issues SET handled_at = ? WHERE id = 'iss_ticket'").run(Date.now() - 80 * 3600_000);
+    const guestTakeover = await issueActionRoutes.request('/api/issues/iss_ticket/handle', {
+      method: 'POST',
+      headers: { 'x-user-token': guestToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'progress', handlerOrg: '冒充机构', note: '路过现场补充拍照说明' }),
+    });
+    assert.equal(guestTakeover.status, 200);
+    const takeoverJson = (await guestTakeover.json()) as { handlerOrg: string };
+    assert.equal(takeoverJson.handlerOrg, '吉林大学后勤保障处');
+  });
+
+  it('keeps admin resets clean (no false recurrence, clears stale deadline on reopen, respects pilotZone exclusion)', async () => {
+    const nowTs = Date.now();
+    seedIssue('iss_admin_clean', {
+      status: 'reported',
+      reportedAt: nowTs - 2 * 86400_000,
+      pilotZone: 'jlu-qianwei',
+    });
+
+    // 未结案点位重置为 pending 不应计入 recurrenceCount
+    const resetRes = await adminRoutes.request('/api/admin/issues/iss_admin_clean/handle', {
+      method: 'POST',
+      headers: { 'x-admin-token': adminToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ status: 'pending', note: '核实后退回待反映' }),
+    });
+    assert.equal(resetRes.status, 200);
+    let d = (await (await issueRoutes.request('/api/issues/iss_admin_clean')).json()) as {
+      recurrenceCount: number;
+      status: string;
+      passStatus: string;
+      expectedFixAt: number | null;
+      handlerOrg: string;
+    };
+    assert.equal(d.status, 'pending');
+    assert.equal(d.recurrenceCount, 0);
+
+    // 管理员将结构性隐患标记为 fixed（无实测）不应自动宣称 pass_status = 'passable'
+    const fixRes = await adminRoutes.request('/api/admin/issues/iss_admin_clean/handle', {
+      method: 'POST',
+      headers: { 'x-admin-token': adminToken, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        status: 'fixed',
+        handlerOrg: '旧施工队',
+        expectedFixAt: new Date(nowTs - 86400_000).toISOString().slice(0, 10),
+        note: '已完成整改待实测',
+      }),
+    });
+    assert.equal(fixRes.status, 200);
+    db.prepare("UPDATE issues SET expected_fix_at = ? WHERE id = 'iss_admin_clean'").run(nowTs - 86400_000);
+    d = (await (await issueRoutes.request('/api/issues/iss_admin_clean')).json()) as typeof d;
+    assert.equal(d.status, 'fixed');
+    assert.equal(d.passStatus, '');
+
+    // 由 fixed 重开为 processing 时必须清空上一轮过期的 expected_fix_at 与 handler_org
+    const reopenProc = await adminRoutes.request('/api/admin/issues/iss_admin_clean/handle', {
+      method: 'POST',
+      headers: { 'x-admin-token': adminToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ status: 'processing', note: '复查未达标重新施工' }),
+    });
+    assert.equal(reopenProc.status, 200);
+    d = (await (await issueRoutes.request('/api/issues/iss_admin_clean')).json()) as typeof d;
+    assert.equal(d.expectedFixAt, null);
+    assert.equal(d.handlerOrg, '');
+    assert.equal(d.recurrenceCount, 1);
+
+    // 管理员移除 pilotZone 后，/api/pilots/jlu-qianwei 与 /api/issues?pilotZone 保持一致排除
+    const exclRes = await adminRoutes.request('/api/admin/issues/iss_admin_clean', {
+      method: 'PATCH',
+      headers: { 'x-admin-token': adminToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ pilotZone: '' }),
+    });
+    assert.equal(exclRes.status, 200);
+    const pilotAfterExcl = (await (await issueRoutes.request('/api/pilots/jlu-qianwei')).json()) as { items: { id: string }[] };
+    assert.equal(pilotAfterExcl.items.some((i) => i.id === 'iss_admin_clean'), false);
+  });
+
+  it('Round 2 closed-loop regressions: overdue progress, admin reset cycle, receipt ownership, full-cycle profile check & fixed preservation', async () => {
+    const nowTs = Date.now();
+    // 准备第三名正式用户，便于验证多角色实测与权限隔离
+    db.prepare(
+      "INSERT OR IGNORE INTO users (id, token, nickname, password_hash, role, is_guest, created_at) VALUES ('u_third', 'tok-t', '视障实测员小赵', 'hash', 'user', 0, 1000)",
+    ).run();
+    const thirdToken = createSession('u_third');
+
+    // 1) 超期 processing 点位提交 progress 时：保留未改动的旧预计日期返回 200，修改成另一过去日期返回 400
+    const yesterday = new Date(nowTs - 86400_000 + 8 * 3600_000).toISOString().slice(0, 10);
+    const twoDaysAgo = new Date(nowTs - 2 * 86400_000 + 8 * 3600_000).toISOString().slice(0, 10);
+    seedIssue('iss_r2_overdue', {
+      status: 'processing',
+      handlerUid: 'u_handler',
+      handlerName: '后勤张师傅',
+      handlerOrg: '吉林大学后勤保障处',
+      expectedFixAt: Date.parse(`${yesterday}T23:59:59.999+08:00`),
+    });
+    const sameDeadlineProgress = await issueActionRoutes.request('/api/issues/iss_r2_overdue/handle', {
+      method: 'POST',
+      headers: { 'x-user-token': handlerToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'progress', expectedFixAt: yesterday, note: '已进场切割水泥坡口，明日浇筑' }),
+    });
+    assert.equal(sameDeadlineProgress.status, 200);
+    const pastNewDeadline = await issueActionRoutes.request('/api/issues/iss_r2_overdue/handle', {
+      method: 'POST',
+      headers: { 'x-user-token': handlerToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'progress', expectedFixAt: twoDaysAgo, note: '尝试写入更早的过去日期' }),
+    });
+    assert.equal(pastNewDeadline.status, 400);
+
+    // 2) 管理员将非 fixed 点位 reset 为 pending：清除 reportedByMe 允许重新反映，且隔离 reset 前的 fixed_claim 周期
+    seedIssue('iss_r2_reset', { status: 'reported', reportedAt: nowTs - 86400_000, reportChannel: '12345 热线/小程序' });
+    db.prepare(
+      "INSERT INTO updates (id, issue_id, user_id, type, note, created_at) VALUES ('u_rep_pre', 'iss_r2_reset', 'u_formal', 'reported', '', ?), ('u_fc_pre', 'iss_r2_reset', 'u_handler', 'fixed_claim', '误报', ?)",
+    ).run(nowTs - 7200_000, nowTs - 3600_000);
+    const resetRes = await adminRoutes.request('/api/admin/issues/iss_r2_reset/handle', {
+      method: 'POST',
+      headers: { 'x-admin-token': adminToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ status: 'pending', note: '核实后重置回待反映' }),
+    });
+    assert.equal(resetRes.status, 200);
+    const afterResetDetail = (await (
+      await issueRoutes.request('/api/issues/iss_r2_reset', { headers: { 'x-user-token': formalToken } })
+    ).json()) as { reportedByMe: boolean; updates: { type: string }[] };
+    assert.equal(afterResetDetail.reportedByMe, false);
+    assert.equal(afterResetDetail.updates.at(-1)?.type, 'reset');
+    const reReportAfterReset = await issueActionRoutes.request('/api/issues/iss_r2_reset/updates', {
+      method: 'POST',
+      headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'reported', channelUsed: '12345 热线/小程序' }),
+    });
+    assert.equal(reReportAfterReset.status, 200);
+    // 同一用户重复发相同 channelUsed 应返回 400（不消耗限流或被当成修改）
+    const dupSameChannel = await issueActionRoutes.request('/api/issues/iss_r2_reset/updates', {
+      method: 'POST',
+      headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'reported', channelUsed: '12345 热线/小程序' }),
+    });
+    assert.equal(dupSameChannel.status, 400);
+
+    // 3) 回执编辑权限与多人“我也已反映”兼容
+    seedIssue('iss_r2_rcpt', { status: 'pending', userId: 'u_formal' });
+    // 未登录访客查看尚未反映的 pending 点位：canEditReportReceipt 必须为 true（提交时自动建游客会话）
+    const detailAnonFresh = (await (await issueRoutes.request('/api/issues/iss_r2_rcpt')).json()) as {
+      canEditReportReceipt: boolean;
+    };
+    assert.equal(detailAnonFresh.canEditReportReceipt, true);
+    // 正式用户仅选渠道不填单号先反映 -> 未登录访客与已建会话访客均不得劫持写入单号（canEditReportReceipt=false, POST=403）
+    const formalNoTicket = await issueActionRoutes.request('/api/issues/iss_r2_rcpt/updates', {
+      method: 'POST',
+      headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'reported', channelUsed: '12345 热线/小程序' }),
+    });
+    assert.equal(formalNoTicket.status, 200);
+    const detailAnonAfterFormal = (await (await issueRoutes.request('/api/issues/iss_r2_rcpt')).json()) as {
+      canEditReportReceipt: boolean;
+    };
+    assert.equal(detailAnonAfterFormal.canEditReportReceipt, false);
+    const guestHijackEmptyTicket = await issueActionRoutes.request('/api/issues/iss_r2_rcpt/updates', {
+      method: 'POST',
+      headers: { 'x-user-token': guestToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'reported', channelUsed: '12345 热线/小程序', ticketNo: 'GUEST-FAKE-1' }),
+    });
+    assert.equal(guestHijackEmptyTicket.status, 403);
+    // 原提交人补登单号后：detail.canEditReportReceipt 对原提交人/管理员为 true、对无关正式用户为 false
+    db.prepare("UPDATE issues SET report_ticket_no = 'CC-ORIG-88' WHERE id = 'iss_r2_rcpt'").run();
+    const detailForOwner = (await (
+      await issueRoutes.request('/api/issues/iss_r2_rcpt', { headers: { 'x-user-token': formalToken } })
+    ).json()) as { canEditReportReceipt: boolean };
+    const detailForOther = (await (
+      await issueRoutes.request('/api/issues/iss_r2_rcpt', { headers: { 'x-user-token': handlerToken } })
+    ).json()) as { canEditReportReceipt: boolean };
+    const detailForAdmin = (await (
+      await issueRoutes.request('/api/issues/iss_r2_rcpt', { headers: { 'x-admin-token': adminToken } })
+    ).json()) as { canEditReportReceipt: boolean };
+    assert.equal(detailForOwner.canEditReportReceipt, true);
+    assert.equal(detailForOther.canEditReportReceipt, false);
+    assert.equal(detailForAdmin.canEditReportReceipt, true);
+    // 无关市民跟进点“我也已反映”（即便透传现有同值 ticketNo/channelUsed）应成功 200 且不覆写原单号归属
+    const coReportRes = await issueActionRoutes.request('/api/issues/iss_r2_rcpt/updates', {
+      method: 'POST',
+      headers: { 'x-user-token': handlerToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'reported', channelUsed: '12345 热线/小程序', ticketNo: 'CC-ORIG-88' }),
+    });
+    assert.equal(coReportRes.status, 200);
+    const rcptRow = db
+      .prepare("SELECT report_ticket_no, report_submitted_user_id FROM issues WHERE id = 'iss_r2_rcpt'")
+      .get() as { report_ticket_no: string; report_submitted_user_id: string };
+    assert.equal(rcptRow.report_ticket_no, 'CC-ORIG-88');
+    assert.equal(rcptRow.report_submitted_user_id, 'u_formal');
+
+    // 管理员在访客已反映的点位补录工单号时，自动接管回执归属为 system_admin，防止访客事后篡改
+    seedIssue('iss_r2_admin_rcpt', { status: 'pending', userId: 'u_formal' });
+    const guestFirstRep = await issueActionRoutes.request('/api/issues/iss_r2_admin_rcpt/updates', {
+      method: 'POST',
+      headers: { 'x-user-token': guestToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'reported', channelUsed: '物业前台' }),
+    });
+    assert.equal(guestFirstRep.status, 200);
+    const adminSetTicket = await adminRoutes.request('/api/admin/issues/iss_r2_admin_rcpt/handle', {
+      method: 'POST',
+      headers: { 'x-admin-token': adminToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ status: 'reported', reportTicketNo: 'ADM-2026-09', note: '已同步正式工单号' }),
+    });
+    assert.equal(adminSetTicket.status, 200);
+    const guestOverwriteAdminTicket = await issueActionRoutes.request('/api/issues/iss_r2_admin_rcpt/updates', {
+      method: 'POST',
+      headers: { 'x-user-token': guestToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'reported', ticketNo: 'TAMPER-001' }),
+    });
+    assert.equal(guestOverwriteAdminTicket.status, 403);
+
+    // 4) walkthrough_failed 清空旧 expected_fix_at 并刷新 handled_at；同周期已验角色检查覆盖全部历史实测；远程补充实测清除 blocked 矛盾
+    seedIssue('iss_r2_walk', {
+      status: 'fixed',
+      reportedAt: nowTs - 10 * 86400_000,
+      handlerUid: 'u_handler',
+      handlerName: '后勤张师傅',
+      handlerOrg: '吉大后勤处',
+      expectedFixAt: nowTs - 3 * 86400_000,
+      aiFixed: 1,
+      aiAt: nowTs - 7200_000,
+      resolvedAt: nowTs - 7200_000,
+    });
+    db.prepare("UPDATE issues SET handled_at = ? WHERE id = 'iss_r2_walk'").run(nowTs - 9 * 86400_000);
+    const wfFail = await issueActionRoutes.request('/api/issues/iss_r2_walk/verify-walkthrough', {
+      method: 'POST',
+      headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        profile: 'wheelchair',
+        passed: false,
+        note: '坡口台阶仍高 4 厘米导致前轮卡阻',
+        lat: 43.8228,
+        lng: 125.2769,
+      }),
+    });
+    assert.equal(wfFail.status, 200);
+    const afterWfFail = db
+      .prepare("SELECT expected_fix_at, handled_at FROM issues WHERE id = 'iss_r2_walk'")
+      .get() as { expected_fix_at: number | null; handled_at: number };
+    assert.equal(afterWfFail.expected_fix_at, null);
+    assert.ok(afterWfFail.handled_at >= nowTs - 1000, 'handled_at should refresh on walkthrough_failed');
+
+    // 重新进入 fixed -> u_formal 现场轮椅实测通过 -> u_third 现场视障补充实测通过 -> 再来视障实测（同周期全历史查重）必须被拒 400
+    db.prepare("UPDATE issues SET status = 'fixed', resolved_at = ? WHERE id = 'iss_r2_walk'").run(Date.now());
+    const p1 = await issueActionRoutes.request('/api/issues/iss_r2_walk/verify-walkthrough', {
+      method: 'POST',
+      headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        profile: 'wheelchair',
+        passed: true,
+        checks: WHEELCHAIR_ALL_CHECKS,
+        lat: 43.8228,
+        lng: 125.2769,
+      }),
+    });
+    assert.equal(p1.status, 200);
+    // 模拟中间被人误报过一次 pass_status='blocked'，再由 u_third 现场带照做视障补充验收（同步清除 blocked）
+    db.prepare("UPDATE issues SET pass_status = 'blocked', pass_at = ? WHERE id = 'iss_r2_walk'").run(Date.now());
+    const dummyImg = await sharp({ create: { width: 96, height: 96, channels: 3, background: { r: 220, g: 220, b: 220 } } })
+      .jpeg()
+      .toBuffer();
+    const suppFd = new FormData();
+    suppFd.append('profile', 'blind');
+    suppFd.append('passed', 'true');
+    suppFd.append('checks', JSON.stringify(BLIND_ALL_CHECKS));
+    suppFd.append('lat', '43.8228');
+    suppFd.append('lng', '125.2769');
+    suppFd.append('photo', new Blob([new Uint8Array(dummyImg)], { type: 'image/jpeg' }), 'verify.jpg');
+    const p2 = await issueActionRoutes.request('/api/issues/iss_r2_walk/verify-walkthrough', {
+      method: 'POST',
+      headers: { 'x-user-token': thirdToken },
+      body: suppFd,
+    });
+    assert.equal(p2.status, 200);
+    const afterSupp = db
+      .prepare("SELECT user_verified_nearby, pass_status, user_verified_profile FROM issues WHERE id = 'iss_r2_walk'")
+      .get() as { user_verified_nearby: number; pass_status: string; user_verified_profile: string };
+    assert.equal(afterSupp.user_verified_nearby, 1);
+    assert.equal(afterSupp.pass_status, 'passable');
+
+    // 第 4 名用户尝试在本轮再次提交 blind（或 wheelchair）都应命中同周期已验角色查重
+    db.prepare(
+      "INSERT OR IGNORE INTO users (id, token, nickname, password_hash, role, is_guest, created_at) VALUES ('u_fourth', 'tok-4', '热心志愿者老李', 'hash', 'user', 0, 1000)",
+    ).run();
+    const fourthToken = createSession('u_fourth');
+    const dupProfileRes = await issueActionRoutes.request('/api/issues/iss_r2_walk/verify-walkthrough', {
+      method: 'POST',
+      headers: { 'x-user-token': fourthToken, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        profile: 'wheelchair',
+        passed: true,
+        checks: WHEELCHAIR_ALL_CHECKS,
+        lat: 43.8228,
+        lng: 125.2769,
+      }),
+    });
+    assert.equal(dupProfileRes.status, 400);
+
+    // 5) 管理员对已实测通过的 fixed 点位仅补充备注/工单号（保持 status=fixed）时，必须保留现场实测 pass_nearby 与市民处理人
+    db.prepare(
+      "UPDATE issues SET pass_nearby = 1, pass_distance = 20, pass_by = '实测志愿者小陈' WHERE id = 'iss_r2_walk'",
+    ).run();
+    const adminKeepFixed = await adminRoutes.request('/api/admin/issues/iss_r2_walk/handle', {
+      method: 'POST',
+      headers: { 'x-admin-token': adminToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ status: 'fixed', reportTicketNo: 'JLU-ARCH-99', note: '归档备查' }),
+    });
+    assert.equal(adminKeepFixed.status, 200);
+    const preserved = db
+      .prepare("SELECT handler_user_id, handler_name, pass_nearby, pass_distance, pass_by FROM issues WHERE id = 'iss_r2_walk'")
+      .get() as { handler_user_id: string; handler_name: string; pass_nearby: number; pass_distance: number; pass_by: string };
+    assert.equal(preserved.handler_user_id, 'u_handler');
+    assert.equal(preserved.handler_name, '后勤张师傅');
+    assert.equal(preserved.pass_nearby, 1);
+    assert.equal(preserved.pass_distance, 20);
+    assert.equal(preserved.pass_by, '实测志愿者小陈');
   });
 });
 
@@ -709,5 +1216,186 @@ describe('Pillar 4: Single-campus pilot funnel, awaiting_verify filter & report 
     assert.equal(data.funnel.discovered, 0);
     assert.equal(data.items.length, 0);
     assert.deepEqual(data.nearbyReferenceItems.map((i) => i.id), ['off_campus_chaoyang']);
+  });
+});
+
+describe('Pillar 5: Audit 7.5 safety, legal, anti-duplicate, moderation & compliance regressions', () => {
+  it('blocks remote formal user from marking passable, rejects publisher self-close on AI uncertain, and enforces elevator 7d walkthrough TTL', async () => {
+    seedIssue('iss_remote_pass', { status: 'pending', lat: 43.8228, lng: 125.2769 });
+
+    // 不在现场的注册用户不能报「现在可以走了」（400）
+    const remotePassRes = await issueActionRoutes.request('/api/issues/iss_remote_pass/passability', {
+      method: 'POST',
+      headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ status: 'passable', lat: 39.9087, lng: 116.3975 }),
+    });
+    assert.equal(remotePassRes.status, 400);
+
+    // 不在现场的注册用户仍然可以报「还挡着」（200）
+    const remoteBlockRes = await issueActionRoutes.request('/api/issues/iss_remote_pass/passability', {
+      method: 'POST',
+      headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ status: 'blocked' }),
+    });
+    assert.equal(remoteBlockRes.status, 200);
+
+    // 发布者不能在 AI 拿不准时单人自己结案（2.5）
+    const ownerSelfClose = decideRecheckOutcome({
+      type: 'fixed',
+      currentStatus: 'reported',
+      isGuest: false,
+      isAdmin: false,
+      priorFormalClaims: 0,
+      aiCompare: { accept: true, reason: '', sameScene: true, verdict: 'uncertain', confidence: 40, summary: '光线偏暗', privacyBoxes: [] },
+    });
+    assert.equal(ownerSelfClose.accepted, true);
+    assert.equal(ownerSelfClose.storedType, 'fixed_claim');
+    assert.equal(ownerSelfClose.nextStatus, 'reported');
+
+    // 无障碍电梯实测有效期为 7 天，超过 7 天后路线重新提醒（2.3）
+    const nowTs = Date.now();
+    const elevator: RouteCandidateIssue = {
+      id: 'elev_old',
+      lat: 43.823,
+      lng: 125.276,
+      address: '地铁口电梯',
+      city: '长春市',
+      district: '朝阳区',
+      category: '无障碍电梯故障',
+      severity: 3,
+      title: '无障碍直梯故障停运',
+      description: '电梯停运',
+      photo: '/uploads/e.jpg',
+      status: 'fixed',
+      confirmCount: 2,
+      userVerifiedAt: nowTs - 8 * 86400_000,
+      userVerifiedProfile: 'wheelchair',
+      createdAt: nowTs - 15 * 86400_000,
+    };
+    const route = {
+      distanceMeters: 500,
+      durationMinutes: 7,
+      source: 'tencent' as const,
+      estimated: false,
+      polyline: [
+        { lat: 43.821, lng: 125.276 },
+        { lat: 43.825, lng: 125.276 },
+      ],
+    };
+    const expiredElevReport = analyzeRouteAccessibility(route, [elevator], 'wheelchair', 55, nowTs);
+    assert.equal(expiredElevReport.obstacles.length, 1);
+    assert.match(expiredElevReport.obstacles[0].focusReason, /已超 7 天/);
+  });
+
+  it('hardcodes verified legal citations and falls back whenever AI invents article numbers (3.1)', () => {
+    const baseInput = {
+      category: '盲道被占用',
+      title: '共享单车占压盲道',
+      description: '20 辆共享单车排满盲道',
+      address: '长春市朝阳区修正路',
+      department: '城管',
+      channel: '12345',
+      severity: 2,
+      time: new Date('2027-01-01T10:00:00+08:00'),
+    };
+    // AI 编造「第十七条」必须被拦下并退回带准确第二十八条、第二十六条与第六十二条的固定模板
+    const hallucinated = sanitizeAndAttachLegalClause(
+      '您好，我是市民【姓名】，联系电话【电话】。根据第十七条禁止占用盲道，请处理。',
+      baseInput,
+    );
+    assert.equal(hallucinated.includes('第十七条'), false);
+    assert.match(hallucinated, /第二十八条/);
+    assert.match(hallucinated, /第二十六条/);
+    assert.match(hallucinated, /第六十二条/);
+
+    // AI 正常撰写不含条号的事实陈述时，程序统一在文末附上对应法条
+    const cleanAi = sanitizeAndAttachLegalClause(
+      '您好，我是市民【姓名】，联系电话【电话】。今天上午在修正路发现共享单车占满盲道，视障出行受阻。',
+      baseInput,
+    );
+    assert.match(cleanAi, /第二十八条/);
+    assert.match(cleanAi, /第六十二条/);
+
+    assert.match(legalCitationForCategory('盲道断头或损坏'), /第二十三条/);
+    assert.match(legalCitationForCategory('无障碍停车位被占'), /第二十四条/);
+    assert.match(legalCitationForCategory('缺少坡道或坡道损坏'), /第二十一条/);
+    assert.equal(/第[一二三四五六七八九十\d]+条/.test(legalCitationForCategory('其他').replace('第六十二条', '')), false);
+  });
+
+  it('flags duplicate photos via dHash across different locations into pending_review, blocks spam text, and records flags (1.3 & 7.4)', async () => {
+    // 生成一张具有明显梯度特征的测试图，确保 dHash 稳定且与纯色图有显著汉明距离
+    const w = 128;
+    const h = 128;
+    const pixels = Buffer.alloc(w * h * 3);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 3;
+        const v = (x * 2 + y) % 256;
+        pixels[idx] = v;
+        pixels[idx + 1] = (v + 40) % 256;
+        pixels[idx + 2] = 255 - v;
+      }
+    }
+    const sampleImg = await sharp(pixels, { raw: { width: w, height: h, channels: 3 } }).jpeg({ quality: 90 }).toBuffer();
+    const dhash = await computeDHash(sampleImg);
+    assert.equal(dhash.length, 16);
+    assert.equal(hammingDistanceHex(dhash, dhash), 0);
+
+    // 先在长春写入一条带 dHash 的公开记录
+    seedIssue('iss_orig_photo', { lat: 43.8228, lng: 125.2769, status: 'pending' });
+    db.prepare("UPDATE issues SET photo_dhash = ? WHERE id = 'iss_orig_photo'").run(dhash);
+
+    // 换到北京坐标上传同一张图：/api/analyze 检出 duplicatePhoto=true，POST /api/issues 自动转人工复核（hidden=1, review_status='pending_review'）
+    const fdAnalyze = new FormData();
+    fdAnalyze.append('image', new Blob([new Uint8Array(sampleImg)], { type: 'image/jpeg' }), 'dup.jpg');
+    const anaRes = await draftRoutes.request('/api/analyze', {
+      method: 'POST',
+      headers: { 'x-user-token': formalToken },
+      body: fdAnalyze,
+    });
+    assert.equal(anaRes.status, 200);
+    const anaJson = (await anaRes.json()) as { draftId: string; duplicatePhoto: boolean; duplicateOf: { id: string } | null };
+    assert.equal(anaJson.duplicatePhoto, true);
+    assert.equal(anaJson.duplicateOf?.id, 'iss_orig_photo');
+
+    const fdSubmit = new FormData();
+    fdSubmit.append('draftId', anaJson.draftId);
+    fdSubmit.append('lat', '39.9087');
+    fdSubmit.append('lng', '116.3975');
+    fdSubmit.append('title', '异地重传网图测试');
+    fdSubmit.append('description', '换一个城市上传同一张照片');
+    const subRes = await issueRoutes.request('/api/issues', {
+      method: 'POST',
+      headers: { 'x-user-token': formalToken },
+      body: fdSubmit,
+    });
+    assert.equal(subRes.status, 200);
+    const subJson = (await subRes.json()) as { id: string; pendingReview: boolean };
+    assert.equal(subJson.pendingReview, true);
+    const row = db.prepare('SELECT hidden, review_status FROM issues WHERE id = ?').get(subJson.id) as {
+      hidden: number;
+      review_status: string;
+    };
+    assert.equal(row.hidden, 1);
+    assert.equal(row.review_status, 'pending_review');
+
+    // 文本内容审核拦截广告导流，举报入口正常落库
+    const spamPatch = await issueRoutes.request('/api/issues/iss_orig_photo', {
+      method: 'PATCH',
+      headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ description: '专业办假证加微信 abc12345' }),
+    });
+    assert.equal(spamPatch.status, 400);
+
+    const flagRes = await issueRoutes.request('/api/issues/iss_orig_photo/flag', {
+      method: 'POST',
+      headers: { 'x-user-token': handlerToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ reason: '疑似网络截图冒充现场实拍' }),
+    });
+    assert.equal(flagRes.status, 200);
+    const adminFlags = (await (
+      await adminRoutes.request('/api/admin/flags', { headers: { 'x-admin-token': adminToken } })
+    ).json()) as { issueId: string; reason: string }[];
+    assert.equal(adminFlags.some((f) => f.issueId === 'iss_orig_photo'), true);
   });
 });

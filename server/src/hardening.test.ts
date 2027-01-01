@@ -9,13 +9,14 @@ import sharp from 'sharp';
 process.env.SHUNLU_TEST_IN_MEMORY = '1';
 process.env.DASHSCOPE_API_KEY = '';
 
-const { db, hashStoredSessionTokens } = await import('./db.js');
+const { db, hashStoredSessionTokens, migrateLegacyPasswordlessSessions } = await import('./db.js');
 assert.ok(db.memory);
 const { AiUnavailableError, parseAnalyzeResponse, parseCompareResponse, parseRecheckModerationResponse } = await import('./ai.js');
-const { createApp } = await import('./app.js');
-const { UPLOAD_DIR } = await import('./image.js');
+const { createApp, runMaintenanceCleanup } = await import('./app.js');
+const { MAX_MANUAL_REGIONS, parseManualRegions, UPLOAD_DIR } = await import('./image.js');
+const { readImage, resolveClientIp } = await import('./lib/http.js');
 const { moderateAndBlurUpdatePhoto, prepareCompareUpdatePhoto } = await import('./lib/media.js');
-const { createAdminSession } = await import('./lib/session.js');
+const { createAdminSession, createSession } = await import('./lib/session.js');
 
 const tmpDist = fs.mkdtempSync(path.join(os.tmpdir(), 'shunlu-dist-test-'));
 fs.mkdirSync(path.join(tmpDist, 'assets'), { recursive: true });
@@ -180,6 +181,26 @@ describe('Session tokens are hashed at rest', () => {
     const meAgain = await app.request('/api/me', { headers: { 'x-user-token': 'legacy-plaintext-session-token' } });
     assert.equal(meAgain.status, 200);
   });
+
+  it('scrubs legacy users.token so logged-out passwordless sessions never resurrect on restart', async () => {
+    db.prepare(
+      "INSERT INTO users (id, token, nickname, password_hash, is_guest, created_at) VALUES ('legacy_res', 'raw-legacy-bearer', '免密老用户', '', 0, ?)",
+    ).run(Date.now());
+    migrateLegacyPasswordlessSessions();
+
+    const uRow = db.prepare("SELECT token FROM users WHERE id = 'legacy_res'").get() as { token: string };
+    assert.notEqual(uRow.token, 'raw-legacy-bearer');
+    assert.ok(uRow.token.startsWith('__migrated_'));
+
+    const meBeforeLogout = await app.request('/api/me', { headers: { 'x-user-token': 'raw-legacy-bearer' } });
+    assert.equal(meBeforeLogout.status, 200);
+
+    await app.request('/api/auth/logout', { method: 'POST', headers: { 'x-user-token': 'raw-legacy-bearer' } });
+    // 模拟重启再次执行迁移：已登出用户不得被复活
+    migrateLegacyPasswordlessSessions();
+    const meAfterRestart = await app.request('/api/me', { headers: { 'x-user-token': 'raw-legacy-bearer' } });
+    assert.equal(meAfterRestart.status, 401);
+  });
 });
 
 describe('Static caching, SPA fallback boundaries, hidden upload access & global error handler', () => {
@@ -219,6 +240,32 @@ describe('Static caching, SPA fallback boundaries, hidden upload access & global
     assert.equal(spaRoute.status, 200);
     assert.equal(spaRoute.headers.get('cache-control'), 'no-cache');
     assert.match(spaRoute.headers.get('content-type') || '', /text\/html/);
+    assert.match(spaRoute.headers.get('content-security-policy') || '', /child-src 'self' blob:/);
+
+    // APK 缺失时返回 404 JSON + no-store，绝不回退 200 text/html；存在时支持 HEAD 与断点续传 Range 206/416
+    const missingApk = await app.request('/shunlu.apk');
+    assert.equal(missingApk.status, 404);
+    assert.equal(missingApk.headers.get('cache-control'), 'no-store');
+    assert.match(missingApk.headers.get('content-type') || '', /application\/json/);
+
+    const fakeApk = Buffer.from('PK\x03\x04fake-apk-bytes');
+    const tmpApk = path.join(tmpDist, 'test-shunlu.apk');
+    fs.writeFileSync(tmpApk, fakeApk);
+    const apkApp = createApp({ webDistDir: tmpDist, apkFilePath: tmpApk });
+    const apkRes = await apkApp.request('/shunlu.apk');
+    assert.equal(apkRes.status, 200);
+    assert.equal(apkRes.headers.get('content-type'), 'application/vnd.android.package-archive');
+    assert.equal(apkRes.headers.get('cache-control'), 'no-cache');
+    assert.equal(apkRes.headers.get('accept-ranges'), 'bytes');
+    const apkHead = await apkApp.request('/shunlu.apk', { method: 'HEAD' });
+    assert.equal(apkHead.status, 200);
+    assert.equal(apkHead.headers.get('content-length'), String(fakeApk.length));
+    const apkRange = await apkApp.request('/shunlu.apk', { headers: { range: 'bytes=0-3' } });
+    assert.equal(apkRange.status, 206);
+    assert.equal(apkRange.headers.get('content-range'), `bytes 0-3/${fakeApk.length}`);
+    assert.equal(Buffer.from(await apkRange.arrayBuffer()).toString('binary'), 'PK\x03\x04');
+    const apkBadRange = await apkApp.request('/shunlu.apk', { headers: { range: 'bytes=9999-' } });
+    assert.equal(apkBadRange.status, 416);
   });
 
   it('blocks public access to photos of hidden/deleted issues and their updates while allowing admin access', async () => {
@@ -279,5 +326,115 @@ describe('Static caching, SPA fallback boundaries, hidden upload access & global
     assert.match(res.headers.get('content-type') || '', /application\/json/);
     const data = (await res.json()) as { error: string };
     assert.equal(data.error, '服务暂时异常，请稍后重试');
+  });
+});
+
+describe('Round 1 security hardening: clientIp, readImage, manualRegions cap, PATCH guards & pilotZone integrity', () => {
+  it('enforces strict proxy trust in resolveClientIp and validates readImage input cleanly', async () => {
+    // peerIp 缺失时 fail-closed，绝不轻信伪造 XFF
+    assert.equal(resolveClientIp(undefined, { xff: '1.2.3.4' }), 'local');
+    // TRUST_PROXY_HOPS = 0 时禁用 XFF
+    assert.equal(resolveClientIp('127.0.0.1', { xff: '1.2.3.4' }, { trustProxyHops: 0 }), '127.0.0.1');
+    // 默认仅信任回环反代，不信任公网或未显式放行的 RFC1918 peer
+    assert.equal(resolveClientIp('10.0.0.5', { xff: '8.8.8.8' }, { trustPrivateProxy: false }), '10.0.0.5');
+    assert.equal(resolveClientIp('127.0.0.1', { xff: '9.9.9.9, 1.2.3.4' }, { trustProxyHops: 1 }), '1.2.3.4');
+    assert.equal(
+      resolveClientIp('127.0.0.1', { xff: '9.9.9.9', cfIp: '5.6.7.8' }, { trustProxyHops: 1, trustCfConnectingIp: true }),
+      '5.6.7.8',
+    );
+
+    // readImage 遇到伪造 JSON 对象应返回友好错误，不抛原始 TypeError
+    await assert.rejects(() => readImage({ notAFile: true }), /有效的图片文件/);
+    assert.equal(await readImage(null), null);
+    assert.equal(await readImage(''), null);
+
+    // parseManualRegions 严格截断至 MAX_MANUAL_REGIONS
+    const oversized = Array.from({ length: 200 }, () => ({ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }));
+    assert.equal(parseManualRegions(oversized, 1000, 1000).length, MAX_MANUAL_REGIONS);
+  });
+
+  it('prevents whitespace title wipe and post-fix category/severity downgrade in PATCH /api/issues/:id', async () => {
+    db.prepare("INSERT INTO users (id, token, nickname, password_hash, is_guest, created_at) VALUES ('u_edit', 't_edit', '编辑测试用户', 'h', 0, 1)").run();
+    const userTok = createSession('u_edit');
+    db.prepare(
+      `INSERT INTO issues (id, user_id, lat, lng, title, city, district, category, severity, description, photo, status, hidden, created_at, updated_at)
+       VALUES ('i_edit', 'u_edit', 43.8226, 125.2768, '原标题不清空', '长春市', '朝阳区', '坡道过陡', 3, 'desc', 'issues/x.jpg', 'fixed', 0, 1, 1)`,
+    ).run();
+
+    // 纯空白标题不应覆盖原标题为空串
+    const wsRes = await app.request('/api/issues/i_edit', {
+      method: 'PATCH',
+      headers: { 'x-user-token': userTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ title: '    ' }),
+    });
+    assert.equal(wsRes.status, 200);
+    const rowAfterWs = db.prepare("SELECT title FROM issues WHERE id = 'i_edit'").get() as { title: string };
+    assert.equal(rowAfterWs.title, '原标题不清空');
+
+    // 已整改记录非管理员不可偷偷改分类绕过结构性隐患路线提醒
+    const downgradeRes = await app.request('/api/issues/i_edit', {
+      method: 'PATCH',
+      headers: { 'x-user-token': userTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ category: '其他' }),
+    });
+    assert.equal(downgradeRes.status, 400);
+  });
+
+  it('physically purges deleted issues and photos after 7 days and supports self-service account deletion (7.3)', async () => {
+    const reg = await app.request('/api/auth/register', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ nickname: '注销测试市民', password: 'deletepass1' }),
+    });
+    assert.equal(reg.status, 200);
+    const { id: uidDel, token: tokDel } = (await reg.json()) as { id: string; token: string };
+
+    const relPhoto = 'issues/test-hard-delete-7d.jpg';
+    const fullPhoto = path.join(UPLOAD_DIR, relPhoto);
+    fs.mkdirSync(path.dirname(fullPhoto), { recursive: true });
+    fs.writeFileSync(fullPhoto, Buffer.from('fake-jpg-bytes'));
+
+    try {
+      db.prepare(
+        `INSERT INTO issues (id, user_id, lat, lng, title, city, district, category, severity, description, photo, status, hidden, created_at, updated_at)
+         VALUES ('i_del7', ?, 39.9, 116.4, '待彻底删除记录', '北京市', '东城区', '盲道被占用', 2, 'desc', ?, 'pending', 0, 1000, 1000)`,
+      ).run(uidDel, relPhoto);
+
+      const delRes = await app.request('/api/issues/i_del7', {
+        method: 'DELETE',
+        headers: { 'x-user-token': tokDel },
+      });
+      assert.equal(delRes.status, 200);
+
+      // 满 7 天前仍保留软删除状态，满 7 天后定时任务彻底物理删除记录与磁盘文件
+      runMaintenanceCleanup(Date.now() + 3 * 86400_000);
+      assert.ok(db.prepare("SELECT 1 FROM issues WHERE id = 'i_del7'").get());
+      assert.equal(fs.existsSync(fullPhoto), true);
+
+      runMaintenanceCleanup(Date.now() + 8 * 86400_000);
+      assert.equal(db.prepare("SELECT 1 FROM issues WHERE id = 'i_del7'").get(), undefined);
+      assert.equal(fs.existsSync(fullPhoto), false);
+
+      // 账号注销：错误密码被拒（400），正确密码注销后会话立即失效且账号行删除
+      const badPwd = await app.request('/api/me/delete', {
+        method: 'POST',
+        headers: { 'x-user-token': tokDel, 'content-type': 'application/json' },
+        body: JSON.stringify({ password: 'wrongpassword', mode: 'anonymize' }),
+      });
+      assert.equal(badPwd.status, 400);
+
+      const okDel = await app.request('/api/me/delete', {
+        method: 'POST',
+        headers: { 'x-user-token': tokDel, 'content-type': 'application/json' },
+        body: JSON.stringify({ password: 'deletepass1', mode: 'anonymize' }),
+      });
+      assert.equal(okDel.status, 200);
+
+      const meAfter = await app.request('/api/me', { headers: { 'x-user-token': tokDel } });
+      assert.equal(meAfter.status, 401);
+      assert.equal(db.prepare('SELECT 1 FROM users WHERE id = ?').get(uidDel), undefined);
+    } finally {
+      fs.rmSync(fullPhoto, { force: true });
+    }
   });
 });

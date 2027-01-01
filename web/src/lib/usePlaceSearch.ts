@@ -13,9 +13,15 @@ export function usePlaceSearch(keyword: string, region?: string) {
     if (!query) return;
     const ctrl = new AbortController();
     const timer = window.setTimeout(() => {
-      api<{ items: PlaceItem[] }>(`/api/place-search?${query}`, { signal: ctrl.signal })
+      api<{ items: PlaceItem[]; unavailable?: boolean; message?: string }>(`/api/place-search?${query}`, { signal: ctrl.signal })
         .then(r => {
-          if (!ctrl.signal.aborted) setResult({ query, items: r.items || [], error: '' });
+          if (!ctrl.signal.aborted) {
+            setResult({
+              query,
+              items: r.items || [],
+              error: r.unavailable ? r.message || '搜索暂时不可用，可以在地图上直接选点' : '',
+            });
+          }
         })
         .catch(e => {
           if (!ctrl.signal.aborted) setResult({ query, items: [], error: e.message || '地点查询失败' });

@@ -38,6 +38,7 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [photoPreview, setPhotoPreview] = useState('');
   const [busy, setBusy] = useState(false);
+  const [errMsg, setErrMsg] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const mountedRef = useRef(true);
@@ -59,21 +60,22 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    setErrMsg('');
     setBusy(true);
     try {
       const fd = new FormData();
       fd.append('status', status);
       fd.append('handlerRole', role);
       fd.append('handlerName', name.trim());
-      if (handlerOrg.trim()) fd.append('handlerOrg', handlerOrg.trim());
-      if (expectedFixDate) fd.append('expectedFixAt', expectedFixDate);
+      fd.append('handlerOrg', handlerOrg.trim());
+      fd.append('expectedFixAt', expectedFixDate.trim());
       fd.append('note', note.trim());
       if (photo) fd.append('photo', photo, 'handle.jpg');
       await api(`/api/admin/issues/${issue.id}/handle`, { method: 'POST', body: fd });
       onSaved();
       onClose();
     } catch (error) {
-      alert((error as Error).message);
+      if (mountedRef.current) setErrMsg((error as Error).message || '保存失败，请重试');
     } finally {
       if (mountedRef.current) setBusy(false);
     }
@@ -96,12 +98,12 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
       >
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h2 className="text-[17px] font-bold text-slate-900">受理与处置问题</h2>
-            <p className="mt-0.5 text-[12.5px] text-slate-500">
+            <h2 className="text-lg font-bold text-slate-900">受理与处置问题</h2>
+            <p className="mt-0.5 text-sm text-slate-500">
               {issue.title} · {issue.address}
             </p>
             {(issue.handlerName || issue.handlerNote) && (
-              <p className="mt-1 rounded-lg bg-slate-50 px-2.5 py-1 text-[11.5px] text-slate-600">
+              <p className="mt-1 rounded-lg bg-slate-50 px-2.5 py-1 text-sm text-slate-600">
                 此前跟进：{issue.handlerRole ? `${issue.handlerRole} · ` : ''}
                 {issue.handlerName || '未指定'}
                 {issue.handlerNote ? `（${issue.handlerNote}）` : ''}
@@ -120,11 +122,11 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
 
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
-            <span className="mb-1 block text-[12px] font-semibold text-slate-700">流转至状态</span>
+            <span className="mb-1 block text-sm font-semibold text-slate-700">流转至状态</span>
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value as IssueStatus)}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13.5px] outline-none focus:border-brand"
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand"
             >
               {Object.entries(STATUS_TEXT).map(([k, v]) => (
                 <option key={k} value={k}>
@@ -134,11 +136,11 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
             </select>
           </label>
           <label className="block">
-            <span className="mb-1 block text-[12px] font-semibold text-slate-700">处置单位 / 角色</span>
+            <span className="mb-1 block text-sm font-semibold text-slate-700">处置单位 / 角色</span>
             <select
               value={role}
               onChange={(e) => setRole(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13.5px] outline-none focus:border-brand"
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand"
             >
               {ADMIN_ROLES.map((r) => (
                 <option key={r} value={r}>
@@ -150,47 +152,50 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
         </div>
 
         <label className="block">
-          <span className="mb-1 block text-[12px] font-semibold text-slate-700">经办人 / 展示名称</span>
+          <span className="mb-1 block text-sm font-semibold text-slate-700">经办人 / 展示名称</span>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={24}
             placeholder="如：后勤维修班-张师傅 / 顺路管理员"
-            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[13.5px] outline-none focus:border-brand"
+            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand"
           />
         </label>
 
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
-            <span className="mb-1 block text-[12px] font-semibold text-slate-700">具体责任单位（可选）</span>
+            <span className="mb-1 block text-sm font-semibold text-slate-700">具体责任单位（可选）</span>
             <input
               value={handlerOrg}
               onChange={(e) => setHandlerOrg(e.target.value)}
-              maxLength={40}
+              maxLength={48}
               placeholder="如：吉大后勤保障处"
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[13.5px] outline-none focus:border-brand"
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand"
             />
           </label>
           <label className="block">
-            <span className="mb-1 block text-[12px] font-semibold text-slate-700">预计完成日期（可选）</span>
+            <span className="mb-1 block text-sm font-semibold text-slate-700">预计完成日期（可选）</span>
             <input
               type="date"
               value={expectedFixDate}
               onChange={(e) => setExpectedFixDate(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[13.5px] outline-none focus:border-brand"
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand"
             />
           </label>
         </div>
 
         <div>
-          <span className="mb-1 block text-[12px] font-semibold text-slate-700">处理措施说明（将公开展示在时间线中）</span>
+          <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="admin-handle-note">
+            处理措施说明（将公开展示在时间线中）
+          </label>
           <textarea
+            id="admin-handle-note"
             rows={3}
             maxLength={200}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="填写已采取的整改措施、联系部门进展或验收结果…"
-            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[13.5px] outline-none focus:border-brand"
+            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand"
           />
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {ADMIN_NOTE_PRESETS.map((preset) => (
@@ -198,7 +203,7 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
                 key={preset}
                 type="button"
                 onClick={() => setNote(preset)}
-                className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] text-slate-600 hover:bg-brand-soft hover:text-brand"
+                className="rounded-full bg-slate-100 px-2.5 py-0.5 text-sm text-slate-600 hover:bg-brand-soft hover:text-brand"
               >
                 {preset}
               </button>
@@ -207,7 +212,7 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
         </div>
 
         <div>
-          <span className="mb-1.5 block text-[12px] font-semibold text-slate-700">处理 / 整改现场凭证照（可选，服务端自动打码）</span>
+          <span className="mb-1.5 block text-sm font-semibold text-slate-700">处理 / 整改现场凭证照（可选，服务端自动打码）</span>
           <input
             ref={fileRef}
             type="file"
@@ -224,15 +229,20 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
                 setPhoto(compressed);
                 setPhotoPreview(nextUrl);
               } catch (err) {
-                alert((err as Error).message || '图片处理失败，请重新选择常见格式照片');
+                if (mountedRef.current) setErrMsg((err as Error).message || '图片处理失败，请重新选择常见格式照片');
               }
             }}
           />
+          {errMsg && (
+            <p role="alert" className="mb-2 rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+              {errMsg}
+            </p>
+          )}
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-100"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
             >
               <Camera className="h-4 w-4 text-brand" />
               {photo ? '更换凭证照' : '上传处理照片'}
@@ -244,13 +254,13 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
         </div>
 
         <div className="flex items-center justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className="rounded-xl border border-slate-200 px-4 py-2 text-[13.5px] font-medium text-slate-600">
+          <button type="button" onClick={onClose} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600">
             取消
           </button>
           <button
             type="submit"
             disabled={busy}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-5 py-2 text-[13.5px] font-semibold text-white hover:bg-brand-dark disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-5 py-2 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-50"
           >
             <CheckCircle2 className="h-4 w-4" />
             {busy ? '保存中…' : '保存处理记录'}

@@ -16,7 +16,7 @@ export type RouteMapOverlay = {
   origin: { lat: number; lng: number };
   destination: { lat: number; lng: number };
   obstacles: RouteObstacle[];
-  rating: 'smooth' | 'caution' | 'warning';
+  rating: 'smooth' | 'unknown' | 'caution' | 'warning';
 };
 
 let loader: Promise<any> | null = null;
@@ -105,6 +105,8 @@ type Props = {
   tmapKey: string;
   center: { lat: number; lng: number };
   zoom?: number;
+  /** 递增序号用于触发显式居中与缩放（解决用户手动缩放后再次点击「定位」或「聚焦路障」无反应的问题） */
+  cameraSeq?: number;
   issues?: Issue[];
   route?: RouteMapOverlay | null;
   onSelect?: (id: string) => void;
@@ -126,6 +128,7 @@ function MapViewInner({
   tmapKey,
   center,
   zoom = 15,
+  cameraSeq = 0,
   issues = EMPTY_ISSUES,
   route = null,
   onSelect,
@@ -315,7 +318,7 @@ function MapViewInner({
     routeLineRef.current.setGeometries([
       {
         id: 'walk-route',
-        styleId: r.rating === 'smooth' ? 'smooth' : 'alert',
+        styleId: r.rating === 'smooth' ? 'smooth' : r.rating === 'unknown' ? 'unknown' : 'alert',
         paths,
       },
     ]);
@@ -434,6 +437,7 @@ function MapViewInner({
             zIndex: 4,
             styles: {
               smooth: new TMap.PolylineStyle({ color: '#047857', width: 7, borderWidth: 2, borderColor: '#ffffff', lineCap: 'round' }),
+              unknown: new TMap.PolylineStyle({ color: '#64748b', width: 7, borderWidth: 2, borderColor: '#ffffff', lineCap: 'round' }),
               alert: new TMap.PolylineStyle({ color: '#0e5fd8', width: 7, borderWidth: 2, borderColor: '#ffffff', lineCap: 'round' }),
             },
             geometries: [],
@@ -531,7 +535,7 @@ function MapViewInner({
     if (Math.abs(c.getLat() - center.lat) > 1e-6 || Math.abs(c.getLng() - center.lng) > 1e-6) {
       map.setCenter(new window.TMap.LatLng(center.lat, center.lng));
     }
-  }, [center.lat, center.lng]);
+  }, [center.lat, center.lng, cameraSeq]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -539,7 +543,7 @@ function MapViewInner({
     if (typeof map.getZoom === 'function' && Math.abs(map.getZoom() - zoom) > 0.1) {
       map.setZoom(zoom);
     }
-  }, [zoom]);
+  }, [zoom, cameraSeq]);
 
   return (
     <div className={`relative isolate z-0 overflow-hidden bg-surface ${className || ''}`}>
@@ -562,14 +566,14 @@ function MapViewInner({
                 <MapPinOff className="h-5 w-5" />
               </div>
             )}
-            <p className={`font-bold text-ink ${onFallbackToList ? 'text-[15px]' : 'text-[14px]'}`}>{error.title}</p>
-            <p className={`mt-1 leading-relaxed text-slate-600 ${onFallbackToList ? 'text-[13px]' : 'text-[12px]'}`}>{error.detail}</p>
+            <p className={`font-bold text-ink ${onFallbackToList ? 'text-base' : 'text-base'}`}>{error.title}</p>
+            <p className={`mt-1 leading-relaxed text-slate-600 ${onFallbackToList ? 'text-sm' : 'text-sm'}`}>{error.detail}</p>
             <div className={`flex flex-col gap-2 ${onFallbackToList ? 'mt-4' : 'mt-2.5'}`}>
               {onFallbackToList && (
                 <button
                   type="button"
                   onClick={onFallbackToList}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-4 text-[14px] font-semibold text-white active:bg-brand-dark"
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-4 text-base font-semibold text-white active:bg-brand-dark"
                 >
                   <List className="h-4 w-4" />
                   切换到列表视图
@@ -578,7 +582,7 @@ function MapViewInner({
               <button
                 type="button"
                 onClick={() => setRetrySeq((n) => n + 1)}
-                className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-[13.5px] font-semibold text-slate-700 hover:bg-slate-50 active:bg-slate-100"
+                className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 active:bg-slate-100"
               >
                 <RotateCcw className="h-4 w-4" />
                 重试加载地图

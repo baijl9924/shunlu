@@ -22,6 +22,7 @@ type Props = {
 /** 一键生成城市无障碍体检报告长图（PNG） */
 export default function ReportPoster({ title, reportUrl, score, grade, gradeColor, total, byCategory, overview, suggestions, onClose }: Props) {
   const [url, setUrl] = useState('');
+  const [genError, setGenError] = useState('');
   const { toast } = useApp();
   const mode = useMemo(getShareMode, []);
   const [sharing, setSharing] = useState(false);
@@ -65,189 +66,201 @@ export default function ReportPoster({ title, reportUrl, score, grade, gradeColo
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    setGenError('');
     (async () => {
-      const W = 750;
-      const font = '"PingFang SC", "Microsoft YaHei", sans-serif';
+      try {
+        const W = 750;
+        const font = '"PingFang SC", "Microsoft YaHei", sans-serif';
 
-      // 先测量正文高度以动态计算长图总高
-      const tmp = document.createElement('canvas').getContext('2d')!;
-      tmp.font = `26px ${font}`;
-      const overviewLines = measureWrap(tmp, overview, W - 148);
-      const sugLines = suggestions.slice(0, 3).map((s) => measureWrap(tmp, s, W - 208));
-      const cats = byCategory.slice(0, 5);
-      const catH = cats.length * 46 + 90;
-      const summaryH = overviewLines.length * 40 + 100 + sugLines.reduce((acc, ls) => acc + ls.length * 38 + 26, 0) + 50;
-      const H = 260 + 230 + catH + summaryH + 240;
+        // 先测量正文高度以动态计算长图总高
+        const tmp = document.createElement('canvas').getContext('2d');
+        if (!tmp) throw new Error('当前环境不支持生成长图');
+        tmp.font = `26px ${font}`;
+        const overviewLines = measureWrap(tmp, overview, W - 148);
+        const sugLines = suggestions.slice(0, 3).map((s) => measureWrap(tmp, s, W - 208));
+        const cats = byCategory.slice(0, 5);
+        const catH = cats.length * 46 + 90;
+        const summaryH = overviewLines.length * 40 + 100 + sugLines.reduce((acc, ls) => acc + ls.length * 38 + 26, 0) + 50;
+        const H = 260 + 230 + catH + summaryH + 240;
 
-      const c = document.createElement('canvas');
-      c.width = W;
-      c.height = H;
-      const ctx = c.getContext('2d')!;
+        const c = document.createElement('canvas');
+        c.width = W;
+        c.height = H;
+        const ctx = c.getContext('2d');
+        if (!ctx) throw new Error('当前环境不支持生成长图');
 
-      // 背景
-      ctx.fillStyle = '#f7f8fa';
-      ctx.fillRect(0, 0, W, H);
+        // 背景
+        ctx.fillStyle = '#f7f8fa';
+        ctx.fillRect(0, 0, W, H);
 
-      // 顶部晴空蓝横幅
-      const g = ctx.createLinearGradient(0, 0, W, 270);
-      g.addColorStop(0, '#2563eb');
-      g.addColorStop(1, '#0e5fd8');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, 270);
+        // 顶部晴空蓝横幅
+        const g = ctx.createLinearGradient(0, 0, W, 270);
+        g.addColorStop(0, '#2563eb');
+        g.addColorStop(1, '#0e5fd8');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, 270);
 
-      ctx.fillStyle = 'rgba(255,255,255,0.78)';
-      ctx.font = `24px ${font}`;
-      ctx.fillText('顺路 · 城市无障碍环境体检', 48, 78);
-      ctx.fillStyle = '#ffffff';
-      let titleSize = 52;
-      while (titleSize > 30) {
-        ctx.font = `bold ${titleSize}px ${font}`;
-        if (ctx.measureText(title).width <= W - 96) break;
-        titleSize -= 4;
-      }
-      ctx.fillText(title, 48, 148, W - 96);
-      ctx.fillStyle = 'rgba(255,255,255,0.72)';
-      ctx.font = `22px ${font}`;
-      ctx.fillText(`生成日期：${new Date().toLocaleDateString('zh-CN')}`, 48, 195);
+        ctx.fillStyle = 'rgba(255,255,255,0.78)';
+        ctx.font = `24px ${font}`;
+        ctx.fillText('顺路 · 城市无障碍环境体检', 48, 78);
+        ctx.fillStyle = '#ffffff';
+        let titleSize = 52;
+        while (titleSize > 30) {
+          ctx.font = `bold ${titleSize}px ${font}`;
+          if (ctx.measureText(title).width <= W - 96) break;
+          titleSize -= 4;
+        }
+        ctx.fillText(title, 48, 148, W - 96);
+        ctx.fillStyle = 'rgba(255,255,255,0.72)';
+        ctx.font = `22px ${font}`;
+        ctx.fillText(`生成日期：${new Date().toLocaleDateString('zh-CN')}`, 48, 195);
 
-      // 健康度评分卡（悬浮压在蓝底上）
-      let y = 225;
-      ctx.fillStyle = '#ffffff';
-      roundRect(ctx, 40, y, W - 80, 210, 28);
-      ctx.fill();
-
-      // 环形进度条
-      const cx = 148;
-      const cy = y + 105;
-      const r = 64;
-      ctx.lineWidth = 14;
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.strokeStyle = gradeColor;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * score) / 100);
-      ctx.stroke();
-
-      ctx.fillStyle = '#0f172a';
-      ctx.font = `bold 44px ${font}`;
-      ctx.textAlign = 'center';
-      ctx.fillText(String(score), cx, cy + 12);
-      ctx.fillStyle = '#64748b';
-      ctx.font = `20px ${font}`;
-      ctx.fillText('健康度', cx, cy + 40);
-      ctx.textAlign = 'left';
-
-      // 右侧数据
-      ctx.fillStyle = '#0f172a';
-      ctx.font = `bold 30px ${font}`;
-      ctx.fillText(`综合评级：${grade}`, 254, y + 66);
-      const fixRate = total.n ? Math.round(((total.fixed || 0) / total.n) * 100) : 0;
-      const kpis = [
-        [`${total.n}`, '已记录'],
-        [`${total.severe || 0}`, '安全隐患'],
-        [`${fixRate}%`, '整改率'],
-        [`${total.users}`, '参与市民'],
-      ];
-      kpis.forEach(([val, lbl], idx) => {
-        const kx = 254 + idx * 112;
-        ctx.fillStyle = idx === 1 && Number(val) > 0 ? '#ef4444' : '#0f172a';
-        ctx.font = `bold 34px ${font}`;
-        ctx.fillText(val, kx, y + 132);
-        ctx.fillStyle = '#64748b';
-        ctx.font = `21px ${font}`;
-        ctx.fillText(lbl, kx, y + 166);
-      });
-
-      // 类型分布卡
-      y += 238;
-      ctx.fillStyle = '#ffffff';
-      roundRect(ctx, 40, y, W - 80, catH, 28);
-      ctx.fill();
-      ctx.fillStyle = '#0f172a';
-      ctx.font = `bold 28px ${font}`;
-      ctx.fillText('高发问题分布', 72, y + 52);
-      const maxCat = Math.max(1, ...cats.map((c) => c.n));
-      cats.forEach((item, idx) => {
-        const ry = y + 96 + idx * 46;
-        ctx.fillStyle = '#334155';
-        ctx.font = `23px ${font}`;
-        ctx.fillText(item.category.slice(0, 9), 72, ry);
-        const barX = 290;
-        const barW = 320;
-        ctx.fillStyle = '#f1f5f9';
-        roundRect(ctx, barX, ry - 18, barW, 20, 10);
+        // 健康度评分卡（悬浮压在蓝底上）
+        let y = 225;
+        ctx.fillStyle = '#ffffff';
+        roundRect(ctx, 40, y, W - 80, 210, 28);
         ctx.fill();
-        ctx.fillStyle = '#0e5fd8';
-        roundRect(ctx, barX, ry - 18, Math.max(20, (item.n / maxCat) * barW), 20, 10);
+
+        // 环形进度条
+        const cx = 148;
+        const cy = y + 105;
+        const r = 64;
+        ctx.lineWidth = 14;
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = gradeColor;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * score) / 100);
+        ctx.stroke();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `bold 44px ${font}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(String(score), cx, cy + 12);
+        ctx.fillStyle = '#64748b';
+        ctx.font = `20px ${font}`;
+        ctx.fillText('健康度', cx, cy + 40);
+        ctx.textAlign = 'left';
+
+        // 右侧数据
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `bold 30px ${font}`;
+        ctx.fillText(`综合评级：${grade}`, 254, y + 66);
+        const fixRate = total.n ? Math.round(((total.fixed || 0) / total.n) * 100) : 0;
+        const kpis = [
+          [`${total.n}`, '已记录'],
+          [`${total.severe || 0}`, '安全隐患'],
+          [`${fixRate}%`, '整改率'],
+          [`${total.users}`, '参与市民'],
+        ];
+        kpis.forEach(([val, lbl], idx) => {
+          const kx = 254 + idx * 112;
+          ctx.fillStyle = idx === 1 && Number(val) > 0 ? '#ef4444' : '#0f172a';
+          ctx.font = `bold 34px ${font}`;
+          ctx.fillText(val, kx, y + 132);
+          ctx.fillStyle = '#64748b';
+          ctx.font = `21px ${font}`;
+          ctx.fillText(lbl, kx, y + 166);
+        });
+
+        // 类型分布卡
+        y += 238;
+        ctx.fillStyle = '#ffffff';
+        roundRect(ctx, 40, y, W - 80, catH, 28);
         ctx.fill();
         ctx.fillStyle = '#0f172a';
-        ctx.font = `bold 23px ${font}`;
-        ctx.textAlign = 'right';
-        ctx.fillText(`${item.n} 处`, W - 72, ry);
-        ctx.textAlign = 'left';
-      });
-
-      // 结论与建议卡
-      y += catH + 24;
-      ctx.fillStyle = '#ffffff';
-      roundRect(ctx, 40, y, W - 80, summaryH, 28);
-      ctx.fill();
-      ctx.fillStyle = '#0f172a';
-      ctx.font = `bold 28px ${font}`;
-      ctx.fillText('体检结论与整改建议', 72, y + 52);
-
-      let ty = y + 98;
-      ctx.fillStyle = '#334155';
-      ctx.font = `25px ${font}`;
-      for (const line of overviewLines) {
-        ctx.fillText(line, 72, ty);
-        ty += 40;
-      }
-      ty += 16;
-      sugLines.forEach((lines, idx) => {
-        ctx.fillStyle = '#eaf2ff';
-        roundRect(ctx, 72, ty - 26, 42, 34, 10);
-        ctx.fill();
-        ctx.fillStyle = '#0e5fd8';
-        ctx.font = `bold 22px ${font}`;
-        ctx.textAlign = 'center';
-        ctx.fillText(`0${idx + 1}`, 93, ty - 2);
-        ctx.textAlign = 'left';
-        ctx.fillStyle = '#1e293b';
-        ctx.font = `24px ${font}`;
-        lines.forEach((line, li) => {
-          ctx.fillText(line, 128, ty + li * 38);
+        ctx.font = `bold 28px ${font}`;
+        ctx.fillText('高发问题分布', 72, y + 52);
+        const maxCat = Math.max(1, ...cats.map((c) => c.n));
+        cats.forEach((item, idx) => {
+          const ry = y + 96 + idx * 46;
+          ctx.fillStyle = '#334155';
+          ctx.font = `23px ${font}`;
+          ctx.fillText(item.category.slice(0, 9), 72, ry);
+          const barX = 290;
+          const barW = 320;
+          ctx.fillStyle = '#f1f5f9';
+          roundRect(ctx, barX, ry - 18, barW, 20, 10);
+          ctx.fill();
+          ctx.fillStyle = '#0e5fd8';
+          roundRect(ctx, barX, ry - 18, Math.max(20, (item.n / maxCat) * barW), 20, 10);
+          ctx.fill();
+          ctx.fillStyle = '#0f172a';
+          ctx.font = `bold 23px ${font}`;
+          ctx.textAlign = 'right';
+          ctx.fillText(`${item.n} 处`, W - 72, ry);
+          ctx.textAlign = 'left';
         });
-        ty += lines.length * 38 + 24;
-      });
 
-      // 底部二维码署名栏
-      const fy = H - 205;
-      ctx.fillStyle = '#0f172a';
-      roundRect(ctx, 40, fy, W - 80, 165, 28);
-      ctx.fill();
-      const qr = await QRCode.toDataURL(reportUrl, { margin: 1, width: 140, color: { dark: '#0f172a', light: '#ffffff' } });
-      const img = new Image();
-      img.src = qr;
-      await img.decode();
-      ctx.fillStyle = '#ffffff';
-      roundRect(ctx, 64, fy + 22, 120, 120, 16);
-      ctx.fill();
-      ctx.drawImage(img, 70, fy + 28, 108, 108);
+        // 结论与建议卡
+        y += catH + 24;
+        ctx.fillStyle = '#ffffff';
+        roundRect(ctx, 40, y, W - 80, summaryH, 28);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `bold 28px ${font}`;
+        ctx.fillText('体检结论与整改建议', 72, y + 52);
 
-      ctx.fillStyle = '#ffffff';
-      ctx.font = `bold 30px ${font}`;
-      ctx.fillText('顺路 · 让每条路都顺', 210, fy + 74);
-      ctx.fillStyle = 'rgba(255,255,255,0.72)';
-      ctx.font = `22px ${font}`;
-      ctx.fillText('扫码查看完整实时报告，随手拍参与城市共治', 210, fy + 116);
+        let ty = y + 98;
+        ctx.fillStyle = '#334155';
+        ctx.font = `25px ${font}`;
+        for (const line of overviewLines) {
+          ctx.fillText(line, 72, ty);
+          ty += 40;
+        }
+        ty += 16;
+        sugLines.forEach((lines, idx) => {
+          ctx.fillStyle = '#eaf2ff';
+          roundRect(ctx, 72, ty - 26, 42, 34, 10);
+          ctx.fill();
+          ctx.fillStyle = '#0e5fd8';
+          ctx.font = `bold 22px ${font}`;
+          ctx.textAlign = 'center';
+          ctx.fillText(`0${idx + 1}`, 93, ty - 2);
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#1e293b';
+          ctx.font = `24px ${font}`;
+          lines.forEach((line, li) => {
+            ctx.fillText(line, 128, ty + li * 38);
+          });
+          ty += lines.length * 38 + 24;
+        });
 
-      setUrl(c.toDataURL('image/png'));
+        // 底部二维码署名栏
+        const fy = H - 205;
+        ctx.fillStyle = '#0f172a';
+        roundRect(ctx, 40, fy, W - 80, 165, 28);
+        ctx.fill();
+        const qr = await QRCode.toDataURL(reportUrl, { margin: 1, width: 140, color: { dark: '#0f172a', light: '#ffffff' } });
+        const img = new Image();
+        img.src = qr;
+        await img.decode();
+        if (cancelled) return;
+        ctx.fillStyle = '#ffffff';
+        roundRect(ctx, 64, fy + 22, 120, 120, 16);
+        ctx.fill();
+        ctx.drawImage(img, 70, fy + 28, 108, 108);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold 30px ${font}`;
+        ctx.fillText('顺路 · 让每条路都顺', 210, fy + 74);
+        ctx.fillStyle = 'rgba(255,255,255,0.72)';
+        ctx.font = `22px ${font}`;
+        ctx.fillText('扫码查看完整实时报告，随手拍参与城市共治', 210, fy + 116);
+
+        setUrl(c.toDataURL('image/png'));
+      } catch (e) {
+        if (!cancelled) setGenError((e as Error)?.message || '报告长图生成失败，请稍后重试');
+      }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [title, reportUrl, score, grade, gradeColor, total, byCategory, overview, suggestions]);
 
   // 通过 Portal 挂到 body，避免被带 transform 的页面容器裁切
@@ -280,10 +293,12 @@ export default function ReportPoster({ title, reportUrl, score, grade, gradeColo
           style={{ maxHeight: 'calc(100dvh - var(--sat, 0px) - var(--sab, 0px) - 200px)' }}
           onClick={(e) => e.stopPropagation()}
         />
+      ) : genError ? (
+        <p role="alert" className="rounded-xl bg-white/15 px-4 py-3 text-base text-white">{genError}</p>
       ) : (
-        <p className="text-[14px] text-white">正在生成高清长图…</p>
+        <p className="text-base text-white">正在生成高清长图…</p>
       )}
-      <p className="mt-3 text-[13px] text-white/80">{mode === 'native' ? '保存到相册，或直接分享给微信好友' : '长按图片可直接保存到相册或转发给朋友'}</p>
+      <p className="mt-3 text-sm text-white/80">{mode === 'native' ? '保存到相册，或直接分享给微信好友' : '长按图片可直接保存到相册或转发给朋友'}</p>
       {url && (
         <div className="mt-3 flex flex-wrap items-center justify-center gap-3">
           {mode === 'native' && (
@@ -291,7 +306,7 @@ export default function ReportPoster({ title, reportUrl, score, grade, gradeColo
               type="button"
               disabled={sharing}
               onClick={doSave}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-[14px] font-semibold text-brand shadow-md disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-base font-semibold text-brand shadow-md disabled:opacity-60"
             >
               <Download className="h-4 w-4" />
               保存到相册
@@ -302,7 +317,7 @@ export default function ReportPoster({ title, reportUrl, score, grade, gradeColo
               type="button"
               disabled={sharing}
               onClick={doShare}
-              className={`inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-[14px] font-semibold shadow-md disabled:opacity-60 ${mode === 'native' ? 'bg-white/15 text-white' : 'bg-white text-brand'}`}
+              className={`inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-base font-semibold shadow-md disabled:opacity-60 ${mode === 'native' ? 'bg-white/15 text-white' : 'bg-white text-brand'}`}
             >
               <Share2 className="h-4 w-4" />
               {mode === 'native' ? '分享给好友' : '分享 / 保存长图'}
@@ -312,7 +327,7 @@ export default function ReportPoster({ title, reportUrl, score, grade, gradeColo
             <a
               href={url}
               download={`${title}.png`}
-              className={`inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-[14px] font-semibold shadow-md ${mode === 'none' ? 'bg-white text-brand' : 'bg-white/15 text-white'}`}
+              className={`inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-base font-semibold shadow-md ${mode === 'none' ? 'bg-white text-brand' : 'bg-white/15 text-white'}`}
               onClick={(e) => e.stopPropagation()}
             >
               <Download className="h-4 w-4" />

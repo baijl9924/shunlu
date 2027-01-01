@@ -67,12 +67,12 @@ export default function Rank() {
           >
             <ChevronLeft className="h-6 w-6" />
           </button>
-          <h1 className="text-[18px] font-bold tracking-tight text-ink">排行榜</h1>
+          <h1 className="text-xl font-bold tracking-tight text-ink">排行榜</h1>
           {tab === 'users' && (
             <button
               type="button"
               onClick={() => setPickerOpen(true)}
-              className="ml-auto inline-flex min-h-10 items-center gap-1 rounded-xl border border-slate-200 bg-surface px-3 text-[12.5px] font-semibold text-ink active:bg-slate-100"
+              className="ml-auto inline-flex min-h-10 items-center gap-1 rounded-xl border border-slate-200 bg-surface px-3 text-sm font-semibold text-ink active:bg-slate-100"
             >
               {city ? <MapPin className="h-3.5 w-3.5 text-brand" /> : <Globe className="h-3.5 w-3.5 text-brand" />}
               <span className="max-w-[96px] truncate">{city || '全国排行'}</span>
@@ -81,7 +81,7 @@ export default function Rank() {
           )}
         </div>
 
-        <div className="relative mx-1 mt-2 grid grid-cols-2 rounded-xl bg-slate-100 p-1" role="tablist">
+        <div className="relative mx-1 mt-2 grid grid-cols-2 rounded-xl bg-slate-100 p-1" role="tablist" aria-label="排行榜维度切换">
           <span
             aria-hidden
             className="pointer-events-none absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-lg bg-white shadow-xs transition-transform duration-200 ease-out"
@@ -92,7 +92,7 @@ export default function Rank() {
             role="tab"
             aria-selected={tab === 'users'}
             onClick={() => setTab('users')}
-            className={`relative z-10 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg text-[14px] font-semibold transition-colors ${
+            className={`relative z-10 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg text-base font-semibold transition-colors ${
               tab === 'users' ? 'text-brand' : 'text-slate-600'
             }`}
           >
@@ -104,7 +104,7 @@ export default function Rank() {
             role="tab"
             aria-selected={tab === 'cities'}
             onClick={() => setTab('cities')}
-            className={`relative z-10 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg text-[14px] font-semibold transition-colors ${
+            className={`relative z-10 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg text-base font-semibold transition-colors ${
               tab === 'cities' ? 'text-brand' : 'text-slate-600'
             }`}
           >
@@ -118,14 +118,14 @@ export default function Rank() {
         {tab === 'users' && loggedIn && isGuest && (
           <div className="flex items-center gap-3 rounded-2xl border border-brand/25 bg-white px-4 py-3">
             <UserCheck className="h-5 w-5 shrink-0 text-brand" />
-            <div className="min-w-0 flex-1 text-[12.5px] leading-relaxed text-slate-700">
+            <div className="min-w-0 flex-1 text-sm leading-relaxed text-slate-700">
               <p className="font-semibold text-ink">访客暂不计入体检官排行榜</p>
               <p className="tabular-nums">当前已累计 {guestPoints ?? 0} 分，设个昵称即可入榜并永久保存勋章。</p>
             </div>
             <button
               type="button"
               onClick={() => openAuth('upgrade')}
-              className="min-h-10 shrink-0 rounded-xl bg-brand px-3.5 text-[12.5px] font-semibold text-white active:bg-brand-dark"
+              className="min-h-10 shrink-0 rounded-xl bg-brand px-3.5 text-sm font-semibold text-white active:bg-brand-dark"
             >
               去入榜
             </button>
@@ -149,8 +149,8 @@ export default function Rank() {
                 <li key={u.id} className="flex items-center gap-3 px-4 py-3.5">
                   <RankNum idx={i} />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-semibold text-ink">{u.nickname}</p>
-                    <p className="mt-0.5 text-[12px] text-slate-600">
+                    <p className="truncate text-base font-semibold text-ink">{u.nickname}</p>
+                    <p className="mt-0.5 text-sm text-slate-600">
                       {u.issues > 0 && (u.handled ?? 0) > 0
                         ? `${u.issues} 处标记 · ${u.handled} 处处理`
                         : (u.handled ?? 0) > 0
@@ -158,12 +158,12 @@ export default function Rank() {
                           : `${u.issues} 处标记`}
                     </p>
                   </div>
-                  <span className="shrink-0 whitespace-nowrap text-right text-[15px] font-bold text-brand">{u.points} 分</span>
+                  <span className="shrink-0 whitespace-nowrap text-right text-base font-bold text-brand">{u.points} 分</span>
                 </li>
               ))}
             </ol>
           ) : (
-            <p className="rounded-2xl border border-slate-200 bg-white py-14 text-center text-[14px] text-slate-600">
+            <p className="rounded-2xl border border-slate-200 bg-white py-14 text-center text-base text-slate-600">
               还没有人上榜，去随手拍下第一条吧
             </p>
           )
@@ -177,8 +177,8 @@ export default function Rank() {
                 >
                   <RankNum idx={i} />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-semibold text-ink">{c.city}</p>
-                    <p className="mt-0.5 text-[12px] text-slate-600">
+                    <p className="truncate text-base font-semibold text-ink">{c.city}</p>
+                    <p className="mt-0.5 text-sm text-slate-600">
                       {c.issues} 处问题 · {c.fixed} 处已整改 · {c.users} 人参与
                     </p>
                   </div>
@@ -188,7 +188,7 @@ export default function Rank() {
             ))}
           </ol>
         ) : (
-          <p className="rounded-2xl border border-slate-200 bg-white py-14 text-center text-[14px] text-slate-600">暂无城市数据</p>
+          <p className="rounded-2xl border border-slate-200 bg-white py-14 text-center text-base text-slate-600">暂无城市数据</p>
         )}
       </div>
 
@@ -220,5 +220,5 @@ function RankNum({ idx }: { idx: number }) {
         : idx === 2
           ? 'bg-orange-100 text-orange-900'
           : 'bg-slate-100 text-slate-700';
-  return <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[13px] font-bold tabular-nums ${cls}`}>{idx + 1}</span>;
+  return <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm font-bold tabular-nums ${cls}`}>{idx + 1}</span>;
 }
