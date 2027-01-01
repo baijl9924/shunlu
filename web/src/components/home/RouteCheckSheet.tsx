@@ -1,7 +1,7 @@
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Route, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { assetUrl, formatFreshnessLine, isAiOnlyStructuralUnverified, isStaleDynamicIssue, isTrustedPassableForSafety, PASSABILITY_ROUTE_MS } from '../../lib/api';
+import { assetUrl, formatFreshnessLine, isAiOnlyStructuralUnverified, isPassFresh, isStaleDynamicIssue, isTrustedPassableForSafety, PASSABILITY_ROUTE_MS } from '../../lib/api';
 import {
   formatMetersZh,
   MOBILITY_PROFILES,
@@ -178,7 +178,9 @@ export default function RouteCheckSheet({
                     obs.passStatus === 'passable' && !isTrustedPassableForSafety(obs, PASSABILITY_ROUTE_MS)
                       ? ''
                       : obs.passStatus;
-                  const aiOnlyStructural = obs.status === 'fixed' && isAiOnlyStructuralUnverified(obs);
+                  const freshBlockedRecurrence =
+                    obs.status === 'fixed' && obs.passStatus === 'blocked' && isPassFresh(obs.passAt, PASSABILITY_ROUTE_MS);
+                  const aiOnlyStructural = obs.status === 'fixed' && !freshBlockedRecurrence && isAiOnlyStructuralUnverified(obs);
                   const staleDynamic = isStaleDynamicIssue(obs);
                   const freshness = formatFreshnessLine(obs);
                   return (
@@ -210,9 +212,13 @@ export default function RouteCheckSheet({
                             <span className="rounded-md bg-ink px-2 py-0.5 text-[12px] font-semibold tabular-nums text-white">
                               {formatMetersZh(obs.alongMeters)}处
                             </span>
-                            {aiOnlyStructural ? (
+                            {freshBlockedRecurrence ? (
+                              <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[12px] font-semibold text-rose-800">
+                                再次受阻
+                              </span>
+                            ) : aiOnlyStructural ? (
                               <span className="rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[12px] font-semibold text-teal-900">
-                                AI初审·待实测
+                                {obs.aiVerifiedFixed ? 'AI初审·待实测' : '整改·待实测'}
                               </span>
                             ) : obs.status === 'fixed' ? (
                               <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[12px] font-semibold text-rose-800">

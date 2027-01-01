@@ -51,6 +51,7 @@ export default function IssuePage() {
   const handleAnchorRef = useRef<HTMLDivElement>(null);
   const walkthroughAnchorRef = useRef<HTMLDivElement>(null);
   const scrolledRef = useRef(false);
+  const busyRef = useRef(false);
   const loadCtrlRef = useRef<AbortController | null>(null);
 
   const actionParam = searchParams.get('action');
@@ -75,6 +76,10 @@ export default function IssuePage() {
     scrolledRef.current = false;
     setIssue(null);
     setError('');
+    setVerifyError('');
+    setEditing(false);
+    setDeleteDialogOpen(false);
+    setLightbox(null);
   }, [id]);
 
   useEffect(() => {
@@ -98,21 +103,25 @@ export default function IssuePage() {
   }, [issue, loc.hash, actionParam]);
 
   async function confirm() {
-    if (busy || !(await ensureSession())) return;
+    if (busyRef.current || busy) return;
+    busyRef.current = true;
     setBusy(true);
     try {
+      if (!(await ensureSession())) return;
       await api(`/api/issues/${id}/confirm`, { method: 'POST' });
       toast('感谢确认，这会让问题更受重视');
       load();
     } catch (e) {
       toast((e as Error).message);
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
   async function submitPassability(status: 'passable' | 'blocked', note?: string): Promise<boolean> {
-    if (!id) return false;
+    if (!id || busyRef.current) return false;
+    busyRef.current = true;
     setBusy(true);
     try {
       const r = await submitQuickPass(id, status, note);
@@ -120,6 +129,7 @@ export default function IssuePage() {
       load();
       return true;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
@@ -131,9 +141,11 @@ export default function IssuePage() {
     photo?: Blob,
     extra?: { handlerOrg?: string; expectedFixAt?: string },
   ): Promise<boolean> {
-    if (!(await ensureSession())) return false;
+    if (busyRef.current) return false;
+    busyRef.current = true;
     setBusy(true);
     try {
+      if (!(await ensureSession())) return false;
       let r: { message?: string };
       if (photo) {
         const fd = new FormData();
@@ -163,16 +175,19 @@ export default function IssuePage() {
       toast((e as Error).message);
       return false;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
   async function submitResolve(roleLabel: HandlerRole, note: string, photo: Blob, handlerOrg?: string): Promise<boolean> {
-    if (!(await ensureSession())) return false;
+    if (busyRef.current) return false;
+    busyRef.current = true;
     setBusy(true);
     setVerifyingFixed(true);
     setVerifyError('');
     try {
+      if (!(await ensureSession())) return false;
       const fd = new FormData();
       fd.append('action', 'resolve');
       fd.append('roleLabel', roleLabel);
@@ -189,13 +204,15 @@ export default function IssuePage() {
       toast(msg);
       return false;
     } finally {
+      busyRef.current = false;
       setBusy(false);
       setVerifyingFixed(false);
     }
   }
 
   async function submitWalkthrough(payload: WalkthroughPayload): Promise<boolean> {
-    if (!(await ensureSession())) return false;
+    if (busyRef.current || !loggedIn || isGuest) return false;
+    busyRef.current = true;
     setBusy(true);
     try {
       const geo = await locate(3500).catch(() => userGeo || null);
@@ -232,14 +249,17 @@ export default function IssuePage() {
       toast((e as Error).message);
       return false;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
   async function submitReportReceipt(payload: ReportReceiptPayload): Promise<boolean> {
-    if (!(await ensureSession())) return false;
+    if (busyRef.current) return false;
+    busyRef.current = true;
     setBusy(true);
     try {
+      if (!(await ensureSession())) return false;
       let r: { message?: string };
       if (payload.photo) {
         const fd = new FormData();
@@ -267,14 +287,17 @@ export default function IssuePage() {
       toast((e as Error).message);
       return false;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
   async function submitReopen(note: string, photo?: Blob): Promise<boolean> {
-    if (!(await ensureSession())) return false;
+    if (busyRef.current) return false;
+    busyRef.current = true;
     setBusy(true);
     try {
+      if (!(await ensureSession())) return false;
       let r: { message?: string };
       if (photo) {
         const fd = new FormData();
@@ -292,14 +315,17 @@ export default function IssuePage() {
       toast((e as Error).message);
       return false;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
   async function addUpdate(type: 'reported' | 'recheck', photo?: Blob): Promise<boolean> {
-    if (!(await ensureSession())) return false;
+    if (busyRef.current) return false;
+    busyRef.current = true;
     setBusy(true);
     try {
+      if (!(await ensureSession())) return false;
       const fd = new FormData();
       fd.append('type', type);
       if (photo) fd.append('photo', photo, 'photo.jpg');
@@ -311,6 +337,7 @@ export default function IssuePage() {
       toast((e as Error).message);
       return false;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
@@ -557,7 +584,7 @@ export default function IssuePage() {
             }`}
           >
             {freshness.text}
-            {(issue.recurrenceCount ?? 0) >= 2 ? ` · 反复受阻 ${issue.recurrenceCount} 次` : ''}
+            {(issue.recurrenceCount ?? 0) >= 1 ? ` · 曾复发重开 ${issue.recurrenceCount} 次` : ''}
           </p>
 
           <p className="mt-3 text-[14.5px] leading-relaxed text-slate-700">{issue.description}</p>
@@ -587,16 +614,19 @@ export default function IssuePage() {
         {/* 1. 附近路人 1 秒顺手确认通行 */}
         <PassabilityBar issue={issue} busy={busy} onSubmitPassability={submitPassability} />
 
-        {/* 2. 已整改时把「实际使用者实测验收」置顶，避免照片初审被误当成实测结论 */}
+        {/* 2. 仅对已整改点位开放「实际使用者实测验收」，防止未整改高危隐患被无图直接关单 */}
         {issue.status === 'fixed' && (
           <div id="walkthrough" ref={walkthroughAnchorRef} className="scroll-mt-16">
             <WalkthroughVerifyCard
+              key={`${issue.id}:${issue.status}:${issue.userVerifiedAt || 0}`}
               issue={issue}
+              loggedIn={loggedIn}
               isGuest={isGuest}
               busy={busy}
               initialOpen={initialWalkthroughOpen}
+              onLogin={() => openAuth('login')}
+              onRegister={() => openAuth('register')}
               onUpgrade={() => openAuth('upgrade')}
-              onEnsureSession={ensureSession}
               onSubmitWalkthrough={submitWalkthrough}
               onPreviewPhoto={(src, caption) => setLightbox({ src, caption })}
             />
@@ -623,27 +653,12 @@ export default function IssuePage() {
           />
         </div>
 
-        {/* 未整改时也允许实际使用者直接提交实测记录 */}
-        {issue.status !== 'fixed' && (
-          <div id="walkthrough" ref={walkthroughAnchorRef} className="scroll-mt-16">
-            <WalkthroughVerifyCard
-              issue={issue}
-              isGuest={isGuest}
-              busy={busy}
-              initialOpen={initialWalkthroughOpen}
-              onUpgrade={() => openAuth('upgrade')}
-              onEnsureSession={ensureSession}
-              onSubmitWalkthrough={submitWalkthrough}
-              onPreviewPhoto={(src, caption) => setLightbox({ src, caption })}
-            />
-          </div>
-        )}
-
         {/* 4. 12345 / 12315 规范反映文书、工单回执台账与超期催办 */}
         <ReportTextCard
           text={issue.reportText}
           channel={issue.channel}
           issue={issue}
+          isGuest={isGuest}
           reported={issue.reportedByMe}
           fixed={issue.status === 'fixed'}
           busy={busy}

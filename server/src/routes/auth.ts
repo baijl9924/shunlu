@@ -49,6 +49,8 @@ async function registerFormalAccount(c: Context, opts: { pwdError: string; dupEr
 function syncDenormalizedNickname(userId: string, nickname: string): void {
   db.prepare('UPDATE issues SET handler_name = ? WHERE handler_user_id = ?').run(nickname, userId);
   db.prepare('UPDATE issues SET pass_by = ? WHERE pass_user_id = ?').run(nickname, userId);
+  db.prepare('UPDATE issues SET user_verified_by = ? WHERE user_verified_user_id = ?').run(nickname, userId);
+  db.prepare('UPDATE issues SET report_submitted_by = ? WHERE report_submitted_user_id = ?').run(nickname, userId);
 }
 
 authRoutes.post('/api/auth/register', (c) =>

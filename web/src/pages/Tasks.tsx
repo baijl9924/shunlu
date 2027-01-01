@@ -1,12 +1,14 @@
-import { ChevronRight, Flag, Footprints, Navigation, Wrench } from 'lucide-react';
+import { ChevronRight, Flag, Footprints, Navigation, Wrench, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import TaskCard from '../components/tasks/TaskCard';
-import { api, type ActionableIssue, type ActionableResponse, type HandlerRole, type IssueStatus } from '../lib/api';
+import { api, getPilotZone, type ActionableIssue, type ActionableResponse, type HandlerRole, type IssueStatus } from '../lib/api';
 import { useApp } from '../lib/store';
 import { useQuickPassability } from '../lib/useQuickPassability';
 
 type TabFilter = '' | 'need_confirm' | 'awaiting_verify' | IssueStatus;
+
+const VALID_TAB_FILTERS = new Set<TabFilter>(['', 'need_confirm', 'awaiting_verify', 'pending', 'reported', 'processing', 'fixed']);
 
 const TABS: { id: TabFilter; label: string }[] = [
   { id: '', label: '全部' },
@@ -20,9 +22,33 @@ const TABS: { id: TabFilter; label: string }[] = [
 
 export default function Tasks() {
   const { userGeo, refreshGeo, ensureSession, toast } = useApp();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlStatus = (searchParams.get('status') || '') as TabFilter;
+  const initialFilter: TabFilter = VALID_TAB_FILTERS.has(urlStatus) ? urlStatus : '';
+  const activePilotZoneId = searchParams.get('pilotZone') || '';
+  const activePilotZone = getPilotZone(activePilotZoneId);
   const submitPassability = useQuickPassability();
-  const [filter, setFilter] = useState<TabFilter>('');
+  const [filter, setFilter] = useState<TabFilter>(initialFilter);
   const [onlyMyCity, setOnlyMyCity] = useState(false);
+
+  useEffect(() => {
+    const next = (searchParams.get('status') || '') as TabFilter;
+    if (VALID_TAB_FILTERS.has(next)) setFilter(next);
+  }, [searchParams]);
+
+  function selectFilter(next: TabFilter) {
+    setFilter(next);
+    const p = new URLSearchParams(searchParams);
+    if (next) p.set('status', next);
+    else p.delete('status');
+    setSearchParams(p, { replace: true });
+  }
+
+  function clearPilotFilter() {
+    const p = new URLSearchParams(searchParams);
+    p.delete('pilotZone');
+    setSearchParams(p, { replace: true });
+  }
   const [data, setData] = useState<ActionableResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -45,6 +71,7 @@ export default function Tasks() {
         q.set('lng', String(userGeo.lng));
         if (onlyMyCity && userGeo.city) q.set('city', userGeo.city);
       }
+      if (activePilotZoneId) q.set('pilotZone', activePilotZoneId);
       if (filter) q.set('status', filter);
       q.set('limit', '60');
       if (offset) q.set('offset', String(offset));
@@ -67,7 +94,7 @@ export default function Tasks() {
           if (loadCtrlRef.current === ctrl) setLoading(false);
         });
     },
-    [userGeo?.lat, userGeo?.lng, userGeo?.city, onlyMyCity, filter],
+    [userGeo?.lat, userGeo?.lng, userGeo?.city, onlyMyCity, activePilotZoneId, filter],
   );
 
   useEffect(() => {
@@ -175,7 +202,7 @@ export default function Tasks() {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setFilter(t.id)}
+                onClick={() => selectFilter(t.id)}
                 className={`inline-flex min-h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3 text-[12.5px] font-semibold tabular-nums transition ${
                   active
                     ? 'border-brand bg-brand text-white'
@@ -193,16 +220,33 @@ export default function Tasks() {
       </header>
 
       <div className="space-y-3 p-4">
-        {/* 校园闭环试点快速入口 */}
-        <Link
-          to="/pilot"
-          className="flex min-h-12 items-center gap-2.5 rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-[12.5px] transition active:bg-slate-50"
-        >
-          <Flag className="h-4 w-4 shrink-0 text-emerald-700" />
-          <span className="min-w-0 flex-1 truncate font-semibold text-ink">校园闭环试点 · 吉林大学前卫南区</span>
-          <span className="shrink-0 font-semibold text-emerald-800">五步追踪</span>
-          <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-        </Link>
+        {/* 校园闭环试点筛选状态或快速入口 */}
+        {activePilotZoneId ? (
+          <div className="flex min-h-12 items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50/70 px-3.5 py-2 text-[12.5px]">
+            <Flag className="h-4 w-4 shrink-0 text-emerald-700" />
+            <span className="min-w-0 flex-1 truncate font-semibold text-emerald-950">
+              当前仅看试点：{activePilotZone?.shortName || activePilotZoneId}
+            </span>
+            <button
+              type="button"
+              onClick={clearPilotFilter}
+              className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 text-[12px] font-semibold text-emerald-900"
+            >
+              <X className="h-3.5 w-3.5" />
+              看全部区域
+            </button>
+          </div>
+        ) : (
+          <Link
+            to="/pilot"
+            className="flex min-h-12 items-center gap-2.5 rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-[12.5px] transition active:bg-slate-50"
+          >
+            <Flag className="h-4 w-4 shrink-0 text-emerald-700" />
+            <span className="min-w-0 flex-1 truncate font-semibold text-ink">校园闭环试点 · 吉林大学前卫南区</span>
+            <span className="shrink-0 font-semibold text-emerald-800">五步追踪</span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+          </Link>
+        )}
 
         {/* 克制纸面提示条 */}
         <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[12.5px] leading-snug text-slate-700">
@@ -245,10 +289,19 @@ export default function Tasks() {
               {filter && (
                 <button
                   type="button"
-                  onClick={() => setFilter('')}
+                  onClick={() => selectFilter('')}
                   className="min-h-11 rounded-xl bg-brand px-4 text-[13.5px] font-semibold text-white"
                 >
                   查看全部任务
+                </button>
+              )}
+              {activePilotZoneId && (
+                <button
+                  type="button"
+                  onClick={clearPilotFilter}
+                  className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-[13.5px] font-medium text-slate-700"
+                >
+                  取消试点筛选
                 </button>
               )}
               {onlyMyCity && (

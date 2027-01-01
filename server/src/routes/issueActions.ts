@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
-import { isStructuralHazard, REPORT_CHANNELS } from '../../../shared/passability.js';
+import { isStructuralHazard, parseDateEndOfDayCST, REPORT_CHANNELS } from '../../../shared/passability.js';
+import { moderateReceiptImage } from '../ai.js';
 import { db, type IssueRow } from '../db.js';
 import {
   clientIp,
@@ -14,7 +15,7 @@ import {
   readImage,
   uid,
 } from '../lib/http.js';
-import { hasPriorRecheckReward, latestReopenTs, queryPriorFormalResolution } from '../lib/issues.js';
+import { hasPriorRecheckReward, latestReopenTs, latestResolutionCycleTs, queryPriorFormalResolution } from '../lib/issues.js';
 import { moderateAndBlurUpdatePhoto, prepareCompareUpdatePhoto, runTxWithPhotoCleanup } from '../lib/media.js';
 import {
   decideHandleAction,
@@ -34,12 +35,7 @@ function normalizeReportChannel(raw: unknown): string {
 }
 
 function parseExpectedFixAt(raw: unknown, nowMs: number): number | null {
-  if (raw === undefined || raw === null || raw === '') return null;
-  const n = typeof raw === 'number' ? raw : Number(raw);
-  if (Number.isFinite(n) && n > nowMs - 86400_000 && n < nowMs + 365 * 86400_000) return Math.round(n);
-  const parsed = Date.parse(String(raw));
-  if (Number.isFinite(parsed) && parsed > nowMs - 86400_000 && parsed < nowMs + 365 * 86400_000) return parsed;
-  return null;
+  return parseDateEndOfDayCST(raw, nowMs);
 }
 
 export const issueActionRoutes = new Hono();
@@ -108,7 +104,14 @@ issueActionRoutes.post('/api/issues/:id/updates', async (c) => {
 
     let savedReceipt: string | null = null;
     if (receiptRaw) {
-      const saved = await moderateAndBlurUpdatePhoto(receiptRaw, { enforceAccept: false });
+      if (user.is_guest && !isAdmin(c)) {
+        return c.json({ error: '上传工单回执截图需正式账号，访客可直接登记提交渠道与工单号' }, 403);
+      }
+      const saved = await moderateAndBlurUpdatePhoto(receiptRaw, {
+        enforceAccept: true,
+        moderateFn: moderateReceiptImage,
+        rejectFallback: '请上传真实的 12345/后勤工单受理回执截图，勿上传广告或无关图片',
+      });
       if (!saved.ok) return c.json({ error: saved.error }, saved.status);
       savedReceipt = saved.photo;
     }
@@ -150,6 +153,7 @@ issueActionRoutes.post('/api/issues/:id/updates', async (c) => {
              report_channel_used = CASE WHEN ? <> '' THEN ? ELSE report_channel_used END,
              report_ticket_no = CASE WHEN ? <> '' THEN ? ELSE report_ticket_no END,
              report_receipt_photo = CASE WHEN ? <> '' THEN ? ELSE report_receipt_photo END,
+             report_submitted_user_id = COALESCE(NULLIF(report_submitted_user_id, ''), ?),
              report_submitted_by = COALESCE(NULLIF(report_submitted_by, ''), ?),
              updated_at = ?
          WHERE id = ?`,
@@ -162,6 +166,7 @@ issueActionRoutes.post('/api/issues/:id/updates', async (c) => {
         ticketNo,
         savedReceipt || '',
         savedReceipt || '',
+        user.id,
         user.nickname,
         ts,
         fresh.id,
@@ -246,7 +251,7 @@ issueActionRoutes.post('/api/issues/:id/updates', async (c) => {
   const commitUpdate = db.transaction((): TxOutcome => {
     const fresh = db.prepare('SELECT * FROM issues WHERE id = ? AND hidden = 0').get(issue.id) as IssueRow | undefined;
     if (!fresh) return { ok: false, status: 404, error: '问题点不存在' };
-    const freshReopenTs = latestReopenTs(fresh.id);
+    const freshCycleTs = latestResolutionCycleTs(fresh.id);
     const ts = now();
 
     if (fresh.status === 'fixed') return { ok: false, status: 400, error: '该问题点已标记为「已整改」，无需重复提交' };
@@ -257,7 +262,7 @@ issueActionRoutes.post('/api/issues/:id/updates', async (c) => {
 
     const prior =
       type === 'fixed' && !user.is_guest
-        ? queryPriorFormalResolution(fresh.id, user.id, freshReopenTs)
+        ? queryPriorFormalResolution(fresh.id, user.id, freshCycleTs)
         : { priorFormalClaims: 0, priorAiVerifiedClaim: false, priorAiVerifyNote: '' };
 
     const decision = decideRecheckOutcome({
@@ -603,7 +608,7 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
     const commitResolve = db.transaction(() => {
       const fresh = db.prepare('SELECT * FROM issues WHERE id = ? AND hidden = 0').get(issue.id) as IssueRow | undefined;
       if (!fresh) return { ok: false as const, status: 404 as const, error: '问题点不存在' };
-      const freshReopenTs = latestReopenTs(fresh.id);
+      const freshCycleTs = latestResolutionCycleTs(fresh.id);
       const ts = now();
 
       if (fresh.status === 'fixed') return { ok: false as const, status: 400 as const, error: '该问题点已标为「已整改」，无需重复办结' };
@@ -613,7 +618,7 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
       if (dupRecent && !adminActor) return { ok: false as const, status: 429 as const, error: '24 小时内已对该点位提交过处理办结，明天再来吧' };
 
       const prior = !user.is_guest
-        ? queryPriorFormalResolution(fresh.id, user.id, freshReopenTs)
+        ? queryPriorFormalResolution(fresh.id, user.id, freshCycleTs)
         : { priorFormalClaims: 0, priorAiVerifiedClaim: false, priorAiVerifyNote: '' };
 
       const decision = decideRecheckOutcome({
@@ -633,8 +638,8 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
 
       const finalNote = note || '已现场处理完成并上传前后对比照片';
       db.prepare(
-        `INSERT INTO updates (id, issue_id, user_id, type, note, photo, ai_verdict, ai_confidence, ai_reason, role_label, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO updates (id, issue_id, user_id, type, note, photo, ai_verdict, ai_confidence, ai_reason, role_label, handler_org, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         uid(),
         fresh.id,
@@ -646,6 +651,7 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
         aiCompare.confidence || 0,
         aiCompare.summary || '',
         normalizedRole,
+        handlerOrg,
         ts,
       );
 
@@ -723,11 +729,12 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
                handler_user_id = ?,
                handler_name = ?,
                handler_role = ?,
+               handler_org = CASE WHEN ? <> '' THEN ? ELSE handler_org END,
                handler_note = ?,
                handled_at = ?,
                updated_at = ?
            WHERE id = ?`,
-        ).run(fallbackStatus, user.id, user.nickname, normalizedRole, finalNote, ts, ts, fresh.id);
+        ).run(fallbackStatus, user.id, user.nickname, normalizedRole, handlerOrg, handlerOrg, finalNote, ts, ts, fresh.id);
       } else {
         db.prepare('UPDATE issues SET status = ?, updated_at = ? WHERE id = ?').run(fallbackStatus, ts, fresh.id);
       }
@@ -840,6 +847,7 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
              ai_verify_note = '',
              ai_verified_at = NULL,
              user_verified_at = NULL,
+             user_verified_user_id = '',
              user_verified_by = '',
              user_verified_profile = '',
              user_verified_checks = '',
@@ -849,6 +857,7 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
              report_channel_used = '',
              report_ticket_no = '',
              report_receipt_photo = '',
+             report_submitted_user_id = '',
              report_submitted_by = '',
              resolved_at = NULL,
              handler_user_id = '',
@@ -964,6 +973,8 @@ issueActionRoutes.post('/api/issues/:id/verify-walkthrough', async (c) => {
 
   const adminActor = user.role === 'admin' || isAdmin(c);
   const preDecision = decideWalkthroughVerification({
+    currentStatus: issue.status,
+    hasReportedAt: !!issue.reported_at,
     profile: profileRaw,
     passed,
     checks: checksRaw,
@@ -974,6 +985,20 @@ issueActionRoutes.post('/api/issues/:id/verify-walkthrough', async (c) => {
     isFirstWalkthroughByUser: true,
   });
   if (!preDecision.accepted) return c.json({ error: preDecision.error }, preDecision.httpStatus);
+
+  if (!adminActor) {
+    if (!passed) {
+      const recentFail = db
+        .prepare("SELECT 1 FROM updates WHERE issue_id = ? AND type = 'walkthrough_failed' AND created_at > ?")
+        .get(issue.id, now() - 3600_000);
+      if (recentFail) return c.json({ error: '该点位 1 小时内已被实测退回整改，请稍后再试' }, 429);
+    } else {
+      const recentMyVerify = db
+        .prepare("SELECT 1 FROM updates WHERE issue_id = ? AND user_id = ? AND type = 'user_verified' AND created_at > ?")
+        .get(issue.id, user.id, now() - 86400_000);
+      if (recentMyVerify) return c.json({ error: '24 小时内你已对该点位提交过实测验收，感谢支持' }, 429);
+    }
+  }
 
   let savedPhoto: string | null = null;
   if (rawPhoto) {
@@ -986,11 +1011,26 @@ issueActionRoutes.post('/api/issues/:id/verify-walkthrough', async (c) => {
     const fresh = db.prepare('SELECT * FROM issues WHERE id = ? AND hidden = 0').get(issue.id) as IssueRow | undefined;
     if (!fresh) return { ok: false as const, status: 404 as const, error: '问题点不存在' };
     const ts = now();
+    if (!adminActor) {
+      if (!passed) {
+        const recentFail = db
+          .prepare("SELECT 1 FROM updates WHERE issue_id = ? AND type = 'walkthrough_failed' AND created_at > ?")
+          .get(fresh.id, ts - 3600_000);
+        if (recentFail) return { ok: false as const, status: 429 as const, error: '该点位 1 小时内已被实测退回整改，请稍后再试' };
+      } else {
+        const recentMyVerify = db
+          .prepare("SELECT 1 FROM updates WHERE issue_id = ? AND user_id = ? AND type = 'user_verified' AND created_at > ?")
+          .get(fresh.id, user.id, ts - 86400_000);
+        if (recentMyVerify) return { ok: false as const, status: 429 as const, error: '24 小时内你已对该点位提交过实测验收，感谢支持' };
+      }
+    }
     const alreadyVerifiedByMe = !!db
       .prepare("SELECT 1 FROM updates WHERE issue_id = ? AND user_id = ? AND type = 'user_verified'")
       .get(fresh.id, user.id);
 
     const decision = decideWalkthroughVerification({
+      currentStatus: fresh.status,
+      hasReportedAt: !!fresh.reported_at,
       profile: profileRaw,
       passed,
       checks: checksRaw,
@@ -1024,6 +1064,7 @@ issueActionRoutes.post('/api/issues/:id/verify-walkthrough', async (c) => {
          SET status = 'fixed',
              resolved_at = COALESCE(resolved_at, ?),
              user_verified_at = ?,
+             user_verified_user_id = ?,
              user_verified_by = ?,
              user_verified_profile = ?,
              user_verified_checks = ?,
@@ -1041,6 +1082,7 @@ issueActionRoutes.post('/api/issues/:id/verify-walkthrough', async (c) => {
       ).run(
         ts,
         ts,
+        user.id,
         user.nickname,
         decision.profile,
         checksJson,
@@ -1064,6 +1106,7 @@ issueActionRoutes.post('/api/issues/:id/verify-walkthrough', async (c) => {
              ai_verified_at = NULL,
              resolved_at = NULL,
              user_verified_at = NULL,
+             user_verified_user_id = '',
              user_verified_by = '',
              user_verified_profile = '',
              user_verified_checks = '',

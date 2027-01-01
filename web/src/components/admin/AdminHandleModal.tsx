@@ -1,6 +1,6 @@
 import { Camera, CheckCircle2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { api, HANDLER_ROLES, STATUS_TEXT, type Issue, type IssueStatus } from '../../lib/api';
+import { api, formatDateInputCST, HANDLER_ROLES, STATUS_TEXT, type Issue, type IssueStatus } from '../../lib/api';
 import { compressImage } from '../../lib/image';
 import { useModalDismiss } from '../../lib/useModalDismiss';
 
@@ -33,9 +33,7 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
   const [role, setRole] = useState<string>('平台管理员');
   const [name, setName] = useState(defaultActorName);
   const [handlerOrg, setHandlerOrg] = useState(issue.handlerOrg || '');
-  const [expectedFixDate, setExpectedFixDate] = useState(
-    issue.expectedFixAt ? new Date(issue.expectedFixAt).toISOString().slice(0, 10) : '',
-  );
+  const [expectedFixDate, setExpectedFixDate] = useState(formatDateInputCST(issue.expectedFixAt));
   const [note, setNote] = useState('');
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [photoPreview, setPhotoPreview] = useState('');
@@ -114,9 +112,9 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
             type="button"
             onClick={onClose}
             aria-label="关闭受理与处置弹窗"
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
@@ -219,11 +217,15 @@ export default function AdminHandleModal({ issue, defaultActorName, onClose, onS
               const f = e.target.files?.[0];
               e.target.value = '';
               if (!f) return;
-              const compressed = await compressImage(f);
-              if (!mountedRef.current) return;
-              const nextUrl = URL.createObjectURL(compressed);
-              setPhoto(compressed);
-              setPhotoPreview(nextUrl);
+              try {
+                const compressed = await compressImage(f);
+                if (!mountedRef.current) return;
+                const nextUrl = URL.createObjectURL(compressed);
+                setPhoto(compressed);
+                setPhotoPreview(nextUrl);
+              } catch (err) {
+                alert((err as Error).message || '图片处理失败，请重新选择常见格式照片');
+              }
             }}
           />
           <div className="flex items-center gap-3">

@@ -1,7 +1,8 @@
 import Database from 'better-sqlite3';
-import { hashToken } from './auth.js';
 import fs from 'node:fs';
 import path from 'node:path';
+import { PILOT_ZONES } from '../../shared/pilot.js';
+import { hashToken } from './auth.js';
 
 const DATA_DIR = path.resolve(import.meta.dirname, '../data');
 const inMemory = process.env.SHUNLU_TEST_IN_MEMORY === '1';
@@ -82,6 +83,7 @@ CREATE TABLE IF NOT EXISTS issues (
   pass_distance INTEGER,
   pass_note TEXT NOT NULL DEFAULT '',
   user_verified_at INTEGER,
+  user_verified_user_id TEXT NOT NULL DEFAULT '',
   user_verified_by TEXT NOT NULL DEFAULT '',
   user_verified_profile TEXT NOT NULL DEFAULT '',
   user_verified_checks TEXT NOT NULL DEFAULT '',
@@ -90,6 +92,7 @@ CREATE TABLE IF NOT EXISTS issues (
   report_channel_used TEXT NOT NULL DEFAULT '',
   report_ticket_no TEXT NOT NULL DEFAULT '',
   report_receipt_photo TEXT NOT NULL DEFAULT '',
+  report_submitted_user_id TEXT NOT NULL DEFAULT '',
   report_submitted_by TEXT NOT NULL DEFAULT '',
   handler_org TEXT NOT NULL DEFAULT '',
   expected_fix_at INTEGER,
@@ -245,6 +248,12 @@ if (!issueCols.includes('handler_org')) {
 if (!issueCols.includes('expected_fix_at')) {
   db.exec('ALTER TABLE issues ADD COLUMN expected_fix_at INTEGER');
 }
+if (!issueCols.includes('user_verified_user_id')) {
+  db.exec("ALTER TABLE issues ADD COLUMN user_verified_user_id TEXT NOT NULL DEFAULT ''");
+}
+if (!issueCols.includes('report_submitted_user_id')) {
+  db.exec("ALTER TABLE issues ADD COLUMN report_submitted_user_id TEXT NOT NULL DEFAULT ''");
+}
 if (!issueCols.includes('pilot_zone')) {
   db.exec("ALTER TABLE issues ADD COLUMN pilot_zone TEXT NOT NULL DEFAULT ''");
 }
@@ -321,6 +330,36 @@ db.exec(`
   )
   WHERE status = 'fixed' AND resolved_at IS NULL;
 `);
+
+// 按精准球面距离回填老数据中的 pilot_zone，确保历史校园/社区记录也能纳入试点统计与筛选索引
+{
+  const haversineMeters = (lat1: number, lng1: number, lat2: number, lng2: number): number => {
+    const rad = (d: number) => (d * Math.PI) / 180;
+    const dLat = rad(lat2 - lat1);
+    const dLng = rad(lng2 - lng1);
+    const s = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
+    return 6371000 * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+  };
+  const untagged = db.prepare("SELECT id, lat, lng FROM issues WHERE pilot_zone = ''").all() as {
+    id: string;
+    lat: number;
+    lng: number;
+  }[];
+  if (untagged.length > 0) {
+    const tagStmt = db.prepare('UPDATE issues SET pilot_zone = ? WHERE id = ?');
+    const backfill = db.transaction(() => {
+      for (const row of untagged) {
+        for (const z of PILOT_ZONES) {
+          if (haversineMeters(row.lat, row.lng, z.lat, z.lng) <= z.radiusMeters) {
+            tagStmt.run(z.id, row.id);
+            break;
+          }
+        }
+      }
+    });
+    backfill();
+  }
+}
 
 // 仅迁移历史上尚未拥有 session 的免密老正式账号，绝不把 system_admin 或已被重置密码撤销的旧 token 重新注入 sessions
 db.exec(`
@@ -459,6 +498,7 @@ export type IssueRow = {
   pass_distance?: number | null;
   pass_note?: string;
   user_verified_at?: number | null;
+  user_verified_user_id?: string;
   user_verified_by?: string;
   user_verified_profile?: string;
   user_verified_checks?: string;
@@ -467,6 +507,7 @@ export type IssueRow = {
   report_channel_used?: string;
   report_ticket_no?: string;
   report_receipt_photo?: string;
+  report_submitted_user_id?: string;
   report_submitted_by?: string;
   handler_org?: string;
   expected_fix_at?: number | null;

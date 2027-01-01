@@ -81,11 +81,24 @@ function markerStyleKey(item: Issue): PinStyleKey {
   return item.status;
 }
 
-function clusterPriorityStatus(items: Issue[]): Issue['status'] {
-  if (items.some((i) => markerStatus(i) === 'pending')) return 'pending';
-  if (items.some((i) => i.status === 'reported')) return 'reported';
-  if (items.some((i) => i.status === 'processing')) return 'processing';
-  return 'fixed';
+function clusterPriorityStyle(items: Issue[]): { key: Issue['status'] | 'stale'; color: string } {
+  const nonFixed = items.filter((i) => i.status !== 'fixed' || (i.passStatus === 'blocked' && isPassFresh(i.passAt)));
+  if (nonFixed.length > 0 && nonFixed.every((i) => markerStyleKey(i) === 'stale')) {
+    return { key: 'stale', color: '#64748b' };
+  }
+  if (items.some((i) => markerStatus(i) === 'pending' && markerStyleKey(i) !== 'stale')) {
+    return { key: 'pending', color: STATUS_COLOR.pending };
+  }
+  if (items.some((i) => i.status === 'reported' && markerStyleKey(i) !== 'stale')) {
+    return { key: 'reported', color: STATUS_COLOR.reported };
+  }
+  if (items.some((i) => i.status === 'processing')) {
+    return { key: 'processing', color: STATUS_COLOR.processing };
+  }
+  if (nonFixed.length > 0) {
+    return { key: 'stale', color: '#64748b' };
+  }
+  return { key: 'fixed', color: STATUS_COLOR.fixed };
 }
 
 type Props = {
@@ -176,7 +189,7 @@ function MapViewInner({
         return;
       }
 
-      const statusKey = clusterPriorityStatus(items);
+      const { key: statusKey, color: statusColor } = clusterPriorityStyle(items);
       const count = items.length;
       const label = count > 99 ? '99+' : String(count);
       const size = count >= 100 ? 50 : count >= 10 ? 44 : 38;
@@ -186,7 +199,7 @@ function MapViewInner({
           width: size,
           height: size,
           anchor: { x: size / 2, y: size / 2 },
-          src: clusterSvg(label, STATUS_COLOR[statusKey], size),
+          src: clusterSvg(label, statusColor, size),
         });
         stylesDirty = true;
       }

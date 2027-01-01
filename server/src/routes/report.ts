@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { REPORT_OVERDUE_ACCEPT_MS } from '../../../shared/passability.js';
+import { HANDLE_OVERDUE_FIX_MS, REPORT_OVERDUE_ACCEPT_MS } from '../../../shared/passability.js';
 import { AI_MOCK, CATEGORIES, summarizeCity } from '../ai.js';
 import { db, HANDLED_UPDATE_TYPES_SQL, type IssueRow } from '../db.js';
 import { now } from '../lib/http.js';
@@ -189,16 +189,24 @@ reportRoutes.get('/api/report', async (c) => {
   ).map(publicIssue);
   const scope = city ? city + district : district ? `全国同名区县（${district}）` : '全国';
 
+  const tsNow = now();
   const closedLoop = db
     .prepare(
       `SELECT
-         COALESCE(SUM(CASE WHEN user_verified_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS userVerified,
+         COALESCE(SUM(CASE WHEN status = 'fixed' AND user_verified_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS userVerified,
          COALESCE(SUM(CASE WHEN status = 'fixed' AND user_verified_at IS NULL THEN 1 ELSE 0 END), 0) AS awaitingVerify,
          COALESCE(SUM(CASE WHEN report_ticket_no <> '' OR report_receipt_photo <> '' THEN 1 ELSE 0 END), 0) AS withTicket,
-         COALESCE(SUM(CASE WHEN status = 'reported' AND reported_at IS NOT NULL AND reported_at <= ? THEN 1 ELSE 0 END), 0) AS overdue
+         COALESCE(SUM(CASE
+           WHEN status = 'reported' AND reported_at IS NOT NULL AND reported_at <= ? THEN 1
+           WHEN status = 'processing' AND (
+             (expected_fix_at IS NOT NULL AND expected_fix_at < ?)
+             OR (handled_at IS NOT NULL AND handled_at <= ?)
+           ) THEN 1
+           ELSE 0
+         END), 0) AS overdue
        FROM issues WHERE ${w}`,
     )
-    .get(now() - REPORT_OVERDUE_ACCEPT_MS, ...params) as Record<string, number>;
+    .get(tsNow - REPORT_OVERDUE_ACCEPT_MS, tsNow, tsNow - HANDLE_OVERDUE_FIX_MS, ...params) as Record<string, number>;
 
   let summary = '';
   if (total.n > 0) {

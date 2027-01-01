@@ -8,9 +8,10 @@ import {
   Wrench,
   XCircle,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
-import { formatElapsedZh, HANDLER_ROLES, isStructuralHazard, type HandlerRole, type IssueDetail } from '../../lib/api';
+import { useEffect, useRef, useState } from 'react';
+import { formatDateInputCST, formatElapsedZh, HANDLER_ROLES, isStructuralHazard, type HandlerRole, type IssueDetail } from '../../lib/api';
 import { compressImage } from '../../lib/image';
+import { useApp } from '../../lib/store';
 import { BeforeAfterCompareCard, HandleProgressStepper, HandlerSummaryCard, ReopenPanel } from './HandleParts';
 
 const CLAIM_PRESETS = [
@@ -67,18 +68,27 @@ export default function HandleSection({
   onReopen,
   onPreviewPhoto,
 }: Props) {
+  const { toast } = useApp();
   const [mode, setMode] = useState<Mode>(issue.status === 'fixed' ? 'none' : initialMode);
   const [roleLabel, setRoleLabel] = useState<HandlerRole>('热心路人');
   const [handlerOrg, setHandlerOrg] = useState(issue.handlerOrg || '');
-  const [expectedFixDate, setExpectedFixDate] = useState(
-    issue.expectedFixAt ? new Date(issue.expectedFixAt).toISOString().slice(0, 10) : '',
-  );
+  const [expectedFixDate, setExpectedFixDate] = useState(formatDateInputCST(issue.expectedFixAt));
   const [note, setNote] = useState('');
   const [reopenNote, setReopenNote] = useState('');
   const resolveFileRef = useRef<HTMLInputElement>(null);
   const progressFileRef = useRef<HTMLInputElement>(null);
   const recheckFileRef = useRef<HTMLInputElement>(null);
   const reopenFileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setHandlerOrg(issue.handlerOrg || '');
+    setExpectedFixDate(formatDateInputCST(issue.expectedFixAt));
+  }, [issue.id, issue.handlerOrg, issue.expectedFixAt]);
+
+  useEffect(() => {
+    if (issue.status === 'fixed' && (mode === 'claim' || mode === 'resolve')) setMode('none');
+    if (issue.status !== 'fixed' && mode === 'reopen') setMode('none');
+  }, [issue.status, mode]);
 
   let lastReopenIdx = -1;
   for (let idx = issue.updates.length - 1; idx >= 0; idx--) {
@@ -203,10 +213,15 @@ export default function HandleSection({
           e.target.value = '';
           if (f) {
             onClearVerifyError();
-            const ok = await onResolveWithPhoto(roleLabel, note.trim(), await compressImage(f), handlerOrg.trim() || undefined);
-            if (ok) {
-              setNote('');
-              setMode('none');
+            try {
+              const compressed = await compressImage(f);
+              const ok = await onResolveWithPhoto(roleLabel, note.trim(), compressed, handlerOrg.trim() || undefined);
+              if (ok) {
+                setNote('');
+                setMode('none');
+              }
+            } catch (err) {
+              toast((err as Error).message || '图片处理失败，请重新选择常见格式照片');
             }
           }
         }}
@@ -219,7 +234,13 @@ export default function HandleSection({
         onChange={async (e) => {
           const f = e.target.files?.[0];
           e.target.value = '';
-          if (f) await submitClaim(await compressImage(f));
+          if (f) {
+            try {
+              await submitClaim(await compressImage(f));
+            } catch (err) {
+              toast((err as Error).message || '图片处理失败，请重新选择常见格式照片');
+            }
+          }
         }}
       />
       <input
@@ -230,7 +251,13 @@ export default function HandleSection({
         onChange={async (e) => {
           const f = e.target.files?.[0];
           e.target.value = '';
-          if (f) await onSubmitRecheckStillBlocked(await compressImage(f));
+          if (f) {
+            try {
+              await onSubmitRecheckStillBlocked(await compressImage(f));
+            } catch (err) {
+              toast((err as Error).message || '图片处理失败，请重新选择常见格式照片');
+            }
+          }
         }}
       />
       <input
@@ -241,7 +268,13 @@ export default function HandleSection({
         onChange={async (e) => {
           const f = e.target.files?.[0];
           e.target.value = '';
-          if (f) await submitReopen(await compressImage(f));
+          if (f) {
+            try {
+              await submitReopen(await compressImage(f));
+            } catch (err) {
+              toast((err as Error).message || '图片处理失败，请重新选择常见格式照片');
+            }
+          }
         }}
       />
 

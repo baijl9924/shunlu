@@ -42,6 +42,7 @@ export type RouteCandidateIssue = {
   userVerifiedProfile?: string;
   recurrenceCount?: number;
   handlerName?: string;
+  handledAt?: number | null;
   createdAt: number;
 };
 
@@ -121,17 +122,35 @@ export function normalizeMobilityProfile(raw: unknown): MobilityProfile {
 export function classifyObstacleForProfile(
   issue: Pick<RouteCandidateIssue, 'category' | 'severity'> & {
     status?: RouteCandidateIssue['status'];
+    passStatus?: RouteCandidateIssue['passStatus'];
+    passAt?: number | null;
     aiVerifiedFixed?: boolean;
     userVerifiedAt?: number | null;
   },
   profile: MobilityProfile,
+  nowMs = Date.now(),
 ): { priority: 'critical' | 'normal'; focusReason: string } {
   const cfg = PROFILE_CONFIG[profile];
   if (issue.status === 'fixed') {
-    if (isAiOnlyStructuralUnverified({ status: issue.status, category: issue.category, aiVerifiedFixed: issue.aiVerifiedFixed, userVerifiedAt: issue.userVerifiedAt })) {
+    // 近期路人明确确认「仍挡道」的复发告警优先级最高，绝不能被「照片初审待实测」降级
+    const freshBlocked = issue.passStatus === 'blocked' && isPassabilityFresh(issue.passAt, nowMs, PASSABILITY_ROUTE_MS);
+    if (freshBlocked) {
+      const focus = profile === 'all' ? issue.severity >= 3 : cfg.focusCategories.has(issue.category);
+      return { priority: focus ? 'critical' : 'normal', focusReason: '此前已整改，近期再次收到受阻反馈' };
+    }
+    if (
+      isAiOnlyStructuralUnverified({
+        status: issue.status,
+        category: issue.category,
+        aiVerifiedFixed: issue.aiVerifiedFixed,
+        userVerifiedAt: issue.userVerifiedAt,
+      })
+    ) {
       return {
         priority: 'normal',
-        focusReason: '仅 AI 照片初审通过，尚未经轮椅/视障用户实测，请留意坡度与宽度',
+        focusReason: issue.aiVerifiedFixed
+          ? '仅 AI 照片初审通过，尚未经轮椅/视障用户实测，请留意坡度与宽度'
+          : '已标记整改，尚未经轮椅/视障用户实测，请留意坡度与宽度',
       };
     }
     const focus = profile === 'all' ? issue.severity >= 3 : cfg.focusCategories.has(issue.category);
@@ -249,7 +268,7 @@ export function buildRouteSummary(
       const dup = o.reportCount > 1 ? `，共${o.reportCount}次上报` : '';
       let note = '';
       if (aiOnlyCaution(o)) {
-        note = '，仅AI照片初审通过，尚未经实际使用者实测';
+        note = o.aiVerifiedFixed ? '，仅AI照片初审通过，尚未经实际使用者实测' : '，已标记整改，尚未经实际使用者实测';
       } else if (o.passAt && (blocked(o) || isTrustedPassableForRoute(o, nowMs))) {
         const who = o.passNearby ? '附近路人' : '路人';
         const signal = blocked(o) ? '目前仍挡道' : '现在可以走了';
@@ -272,7 +291,7 @@ export function recomputeRouteForProfile(
 ): RouteAccessibilityReport {
   const obstacles = base.obstacles
     .filter((o) => shouldIncludeFixedOnRoute(o, nowMs))
-    .map((o) => ({ ...o, ...classifyObstacleForProfile(o, profile) }))
+    .map((o) => ({ ...o, ...classifyObstacleForProfile(o, profile, nowMs) }))
     .sort(compareAlongRoute);
   return {
     ...base,

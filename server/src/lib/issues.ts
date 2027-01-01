@@ -8,7 +8,7 @@ export const ISSUE_SELECT = `
   SELECT i.*, u.nickname, u.is_guest AS is_guest_author,
     (SELECT COUNT(*) FROM confirmations c WHERE c.issue_id = i.id) AS confirm_count,
     (SELECT pu.is_guest FROM users pu WHERE pu.id = i.pass_user_id) AS pass_is_guest,
-    (SELECT COUNT(*) FROM updates ru WHERE ru.issue_id = i.id AND ru.type IN ('reopened','still_blocked','walkthrough_failed')) AS recurrence_count
+    (SELECT COUNT(*) FROM updates ru WHERE ru.issue_id = i.id AND ru.type IN ('reopened','walkthrough_failed')) AS recurrence_count
   FROM issues i JOIN users u ON u.id = i.user_id`;
 
 export type EnrichedIssueRow = IssueRow & {
@@ -146,8 +146,17 @@ const nearbyBoxStmt = db.prepare(
      AND i.lng BETWEEN ? AND ?`,
 );
 
-/** 返回某问题点最近一次「重新开启」或「实测不通过退回」时间戳，用于隔离不同处置轮次的复查与结案共识 */
+/** 返回某问题点最近一次完整「重新开启」时间戳（用于隔离不同工单周期的 reportedByMe 判断） */
 export function latestReopenTs(issueId: string): number {
+  return (
+    db
+      .prepare("SELECT COALESCE(MAX(created_at), 0) AS ts FROM updates WHERE issue_id = ? AND type = 'reopened'")
+      .get(issueId) as { ts: number }
+  ).ts;
+}
+
+/** 返回某问题点最近一次「重新开启」或「实测不通过退回」时间戳（用于隔离不同结案共识轮次） */
+export function latestResolutionCycleTs(issueId: string): number {
   return (
     db
       .prepare("SELECT COALESCE(MAX(created_at), 0) AS ts FROM updates WHERE issue_id = ? AND type IN ('reopened','walkthrough_failed')")
@@ -254,26 +263,26 @@ export function findNearbyDuplicates(params: {
 const STRUCTURAL_SQL_LIST = [...STRUCTURAL_HAZARDS].map((c) => `'${c.replace(/'/g, "''")}'`).join(',');
 
 // 外包框还包括不沿路的点位，不能在投影到折线之前按任意顺序截断。
-// 结构性隐患若仅通过 AI 照片初审而尚未经轮椅/视障用户实测，同样纳入沿途谨慎提醒。
+// 结构性隐患已标为整改但尚未经轮椅/视障用户实测（无论是否过 AI 照片初审），均纳入沿途谨慎提醒。
 const routeBoxStmt = db.prepare(
   `SELECT i.id, i.lat, i.lng, i.address, i.city, i.district, i.category, i.severity, i.title,
           i.description, i.photo, i.status, i.pass_status, i.pass_at, i.pass_by, i.pass_nearby,
           i.ai_verified_fixed, i.user_verified_at, i.user_verified_profile,
-          i.handler_name, i.created_at, pu.is_guest AS pass_is_guest,
+          i.handler_name, i.handled_at, i.created_at, pu.is_guest AS pass_is_guest,
           (SELECT COUNT(*) FROM confirmations c WHERE c.issue_id = i.id) AS confirm_count,
-          (SELECT COUNT(*) FROM updates ru WHERE ru.issue_id = i.id AND ru.type IN ('reopened','still_blocked','walkthrough_failed')) AS recurrence_count
+          (SELECT COUNT(*) FROM updates ru WHERE ru.issue_id = i.id AND ru.type IN ('reopened','walkthrough_failed')) AS recurrence_count
    FROM issues i LEFT JOIN users pu ON pu.id = i.pass_user_id
    WHERE i.hidden = 0
      AND (
        i.status <> 'fixed'
        OR (i.pass_status = 'blocked' AND i.pass_at >= ?)
-       OR (i.status = 'fixed' AND i.ai_verified_fixed = 1 AND i.user_verified_at IS NULL AND i.category IN (${STRUCTURAL_SQL_LIST}))
+       OR (i.status = 'fixed' AND i.user_verified_at IS NULL AND i.category IN (${STRUCTURAL_SQL_LIST}))
      )
      AND i.lat BETWEEN ? AND ?
      AND i.lng BETWEEN ? AND ?`,
 );
 
-/** 已整改工单若收到近期受阻反馈，或结构性隐患仅靠 AI 照片初审尚未实测，仍需提醒出行者 */
+/** 已整改工单若收到近期受阻反馈，或结构性隐患尚未经实际使用者实测，仍需提醒出行者 */
 export function queryRouteCandidates(polyline: LatLng[], padMeters: number, nowMs = Date.now()): RouteCandidateIssue[] {
   if (polyline.length === 0) return [];
   const box = polylineBounds(polyline, padMeters);
@@ -302,6 +311,7 @@ export function queryRouteCandidates(polyline: LatLng[], padMeters: number, nowM
     userVerifiedAt: row.user_verified_at || null,
     userVerifiedProfile: row.user_verified_profile || '',
     handlerName: row.handler_name || '',
+    handledAt: row.handled_at || null,
     createdAt: row.created_at,
   }));
 }
@@ -325,15 +335,9 @@ export function queryActionableIssues(params: {
     baseArgs.push(params.city);
   }
   if (params.pilotZone) {
-    const zone = getPilotZone(params.pilotZone);
-    if (zone) {
-      const box = boundingBox(zone.lat, zone.lng, zone.radiusMeters);
-      baseWhere.push('(i.pilot_zone = ? OR (i.lat BETWEEN ? AND ? AND i.lng BETWEEN ? AND ?))');
-      baseArgs.push(zone.id, box.minLat, box.maxLat, box.minLng, box.maxLng);
-    } else {
-      baseWhere.push('i.pilot_zone = ?');
-      baseArgs.push(params.pilotZone);
-    }
+    // 历史与新建记录均已按精准球面半径回填/写入 pilot_zone，直接走索引精确筛选，避免外包框四角越界
+    baseWhere.push('i.pilot_zone = ?');
+    baseArgs.push(params.pilotZone);
   }
   const baseSql = baseWhere.join(' AND ');
 
@@ -460,7 +464,7 @@ export function queryActionableIssues(params: {
   return { counts, needConfirm: quick.map(enrich), items: selected.map(enrich), nextOffset };
 }
 
-/** 校园/社区单点闭环试点看板查询：输出 5 步真实闭环漏斗与按证据完整度排序的示范案例 */
+/** 校园/社区单点闭环试点看板查询：漏斗严格仅统计试点半径内的真实点位，绝不拿同区县校外记录冒充校园闭环率 */
 export function queryPilotZoneOverview(zone: PilotZoneConfig) {
   const box = boundingBox(zone.lat, zone.lng, zone.radiusMeters);
   const candidates = db
@@ -471,51 +475,58 @@ export function queryPilotZoneOverview(zone: PilotZoneConfig) {
            i.pilot_zone = ?
            OR (i.lat BETWEEN ? AND ? AND i.lng BETWEEN ? AND ?)
          )
-       ORDER BY i.updated_at DESC
-       LIMIT 200`,
+       ORDER BY i.updated_at DESC`,
     )
     .all(zone.id, box.minLat, box.maxLat, box.minLng, box.maxLng) as EnrichedIssueRow[];
 
-  // 严格按半径过滤或显式 pilot_zone 归属；若该校区尚无坐标命中的真实记录，则补充展示同区县示范记录并标记 matchedInRadius
+  // 先按精准球面半径过滤后再截取，防止外包框四角占满上限
   const matched = candidates.filter(
     (r) => r.pilot_zone === zone.id || distanceMeters({ lat: r.lat, lng: r.lng }, { lat: zone.lat, lng: zone.lng }) <= zone.radiusMeters,
   );
 
-  let rows = matched;
-  let scopeNote = `覆盖 ${zone.shortName} 半径 ${(zone.radiusMeters / 1000).toFixed(1)} 公里范围`;
-  if (rows.length === 0) {
-    rows = db
-      .prepare(`${ISSUE_SELECT} WHERE i.hidden = 0 AND i.city = ? AND i.district = ? ORDER BY i.updated_at DESC LIMIT 40`)
-      .all(zone.city, zone.district) as EnrichedIssueRow[];
-    scopeNote = `${zone.shortName} 周边 ${zone.city}${zone.district} 示范点位`;
-  }
+  const sortByCompleteness = (rows: EnrichedIssueRow[]) =>
+    rows.map(publicIssue).sort((a, b) => {
+      const completeness = (x: ReturnType<typeof publicIssue>) =>
+        (x.userVerifiedAt ? 100 : 0) +
+        (x.status === 'fixed' ? 40 : 0) +
+        (x.aiVerifiedFixed ? 20 : 0) +
+        (x.handlerName || x.handlerOrg ? 15 : 0) +
+        (x.reportTicketNo || x.reportedAt ? 10 : 0);
+      return completeness(b) - completeness(a) || b.createdAt - a.createdAt;
+    });
 
-  const items = rows.map(publicIssue).sort((a, b) => {
-    const completeness = (x: ReturnType<typeof publicIssue>) =>
-      (x.userVerifiedAt ? 100 : 0) +
-      (x.status === 'fixed' ? 40 : 0) +
-      (x.aiVerifiedFixed ? 20 : 0) +
-      (x.handlerName || x.handlerOrg ? 15 : 0) +
-      (x.reportTicketNo || x.reportedAt ? 10 : 0);
-    return completeness(b) - completeness(a) || b.createdAt - a.createdAt;
-  });
+  const allItems = sortByCompleteness(matched);
+  const items = allItems.slice(0, 200);
+  const matchedInRadius = allItems.length > 0;
+  const scopeNote = `严格统计 ${zone.shortName} 半径 ${(zone.radiusMeters / 1000).toFixed(1)} 公里范围内点位`;
+
+  // 若本试点半径内尚无记录，单独返回同区县参考点位供查看，但不计入本校区闭环漏斗
+  const nearbyReferenceItems = matchedInRadius
+    ? []
+    : sortByCompleteness(
+        db
+          .prepare(`${ISSUE_SELECT} WHERE i.hidden = 0 AND i.city = ? AND i.district = ? ORDER BY i.updated_at DESC LIMIT 6`)
+          .all(zone.city, zone.district) as EnrichedIssueRow[],
+      );
 
   const funnel = {
-    discovered: items.length,
-    reported: items.filter((i) => i.status !== 'pending' || !!i.reportedAt || !!i.reportTicketNo).length,
-    withTicket: items.filter((i) => !!i.reportTicketNo || !!i.reportReceiptPhoto).length,
-    processing: items.filter((i) => i.status === 'processing' || i.status === 'fixed' || !!i.handlerName || !!i.handlerOrg).length,
-    photoFixed: items.filter((i) => i.status === 'fixed').length,
-    userVerified: items.filter((i) => i.status === 'fixed' && !!i.userVerifiedAt).length,
-    awaitingVerify: items.filter((i) => i.status === 'fixed' && !i.userVerifiedAt).length,
-    overdue: items.filter((i) => i.slaStatus === 'overdue_accept' || i.slaStatus === 'overdue_fix').length,
+    discovered: allItems.length,
+    reported: allItems.filter((i) => i.status !== 'pending' || !!i.reportedAt || !!i.reportTicketNo).length,
+    withTicket: allItems.filter((i) => !!i.reportTicketNo || !!i.reportReceiptPhoto).length,
+    processing: allItems.filter((i) => i.status === 'processing' || i.status === 'fixed' || !!i.handlerName || !!i.handlerOrg).length,
+    photoFixed: allItems.filter((i) => i.status === 'fixed').length,
+    userVerified: allItems.filter((i) => i.status === 'fixed' && !!i.userVerifiedAt).length,
+    awaitingVerify: allItems.filter((i) => i.status === 'fixed' && !i.userVerifiedAt).length,
+    overdue: allItems.filter((i) => i.slaStatus === 'overdue_accept' || i.slaStatus === 'overdue_fix').length,
   };
 
   return {
     zone,
+    matchedInRadius,
     scopeNote,
     funnel,
     items,
+    nearbyReferenceItems,
   };
 }
 
@@ -540,15 +551,8 @@ export function browseIssues(params: {
     }
   }
   if (params.pilotZone) {
-    const zone = getPilotZone(params.pilotZone);
-    if (zone) {
-      const box = boundingBox(zone.lat, zone.lng, zone.radiusMeters);
-      clauses.push('(i.pilot_zone = ? OR (i.lat BETWEEN ? AND ? AND i.lng BETWEEN ? AND ?))');
-      args.push(zone.id, box.minLat, box.maxLat, box.minLng, box.maxLng);
-    } else {
-      clauses.push('i.pilot_zone = ?');
-      args.push(params.pilotZone);
-    }
+    clauses.push('i.pilot_zone = ?');
+    args.push(params.pilotZone);
   }
   // instr 将 % 和 _ 作为普通字符，与原先前端 includes 的语义一致。
   if (params.keyword) {

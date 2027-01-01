@@ -67,7 +67,7 @@ export default function TaskCard({
 
   const metaParts: string[] = [];
   if (item.distanceMeters !== null) metaParts.push(formatDistance(item.distanceMeters));
-  if ((item.recurrenceCount ?? 0) >= 2) metaParts.push(`反复受阻 ${item.recurrenceCount} 次`);
+  if ((item.recurrenceCount ?? 0) >= 1) metaParts.push(`复发重开 ${item.recurrenceCount} 次`);
   if (item.status !== 'fixed' && item.daysSinceReported !== null) {
     metaParts.push(item.daysSinceReported >= 1 ? `已反映 ${item.daysSinceReported} 天` : '今日已反映');
     if (item.slaStatus === 'overdue_accept') metaParts.push('超期未受理');

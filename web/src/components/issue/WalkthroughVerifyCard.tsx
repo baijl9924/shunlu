@@ -10,7 +10,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   assetUrl,
   timeAgo,
@@ -20,6 +20,7 @@ import {
   type VerifierProfile,
 } from '../../lib/api';
 import { compressImage } from '../../lib/image';
+import { useApp } from '../../lib/store';
 
 const FAIL_PRESETS = [
   '坡道仍然过陡或接缝过高，轮椅易卡轮',
@@ -38,25 +39,30 @@ export type WalkthroughPayload = {
 
 type Props = {
   issue: IssueDetail;
+  loggedIn: boolean;
   isGuest: boolean;
   busy: boolean;
   initialOpen?: boolean;
+  onLogin: () => void;
+  onRegister: () => void;
   onUpgrade: () => void;
-  onEnsureSession: () => Promise<boolean>;
   onSubmitWalkthrough: (payload: WalkthroughPayload) => Promise<boolean>;
   onPreviewPhoto?: (src: string, caption?: string) => void;
 };
 
 export default function WalkthroughVerifyCard({
   issue,
+  loggedIn,
   isGuest,
   busy,
   initialOpen = false,
+  onLogin,
+  onRegister,
   onUpgrade,
-  onEnsureSession,
   onSubmitWalkthrough,
   onPreviewPhoto,
 }: Props) {
+  const { toast } = useApp();
   const awaitingVerify = issue.status === 'fixed' && !issue.userVerifiedAt;
   const [formOpen, setFormOpen] = useState(initialOpen || awaitingVerify);
   const [profile, setProfile] = useState<VerifierProfile>('wheelchair');
@@ -67,6 +73,20 @@ export default function WalkthroughVerifyCard({
   const [photoPreview, setPhotoPreview] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (photoPreview) URL.revokeObjectURL(photoPreview);
+    };
+  }, [photoPreview]);
 
   const currentProfileSpec = VERIFIER_PROFILES.find((p) => p.id === profile) || VERIFIER_PROFILES[0];
 
@@ -80,21 +100,24 @@ export default function WalkthroughVerifyCard({
   }
 
   async function pickPhoto(file: File) {
-    const blob = await compressImage(file);
-    if (photoPreview) URL.revokeObjectURL(photoPreview);
-    setPhoto(blob);
-    setPhotoPreview(URL.createObjectURL(blob));
+    try {
+      const blob = await compressImage(file);
+      if (!mountedRef.current) return;
+      const nextUrl = URL.createObjectURL(blob);
+      setPhoto(blob);
+      setPhotoPreview(nextUrl);
+    } catch (err) {
+      toast((err as Error).message || '图片处理失败，请重新选择常见格式照片');
+    }
   }
 
   function clearPhoto() {
-    if (photoPreview) URL.revokeObjectURL(photoPreview);
     setPhoto(null);
     setPhotoPreview('');
   }
 
   async function submit() {
-    if (submitting || busy) return;
-    if (!(await onEnsureSession())) return;
+    if (submitting || busy || !loggedIn || isGuest) return;
     setSubmitting(true);
     try {
       const ok = await onSubmitWalkthrough({
@@ -104,14 +127,14 @@ export default function WalkthroughVerifyCard({
         note: note.trim(),
         photo: photo || undefined,
       });
-      if (ok) {
+      if (ok && mountedRef.current) {
         setChecks([]);
         setNote('');
         clearPhoto();
         setFormOpen(false);
       }
     } finally {
-      setSubmitting(false);
+      if (mountedRef.current) setSubmitting(false);
     }
   }
 
@@ -198,10 +221,7 @@ export default function WalkthroughVerifyCard({
       {!formOpen ? (
         <button
           type="button"
-          onClick={async () => {
-            if (!(await onEnsureSession())) return;
-            setFormOpen(true);
-          }}
+          onClick={() => setFormOpen(true)}
           className={`mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl text-[13.5px] font-semibold transition active:scale-[0.98] ${
             issue.userVerifiedAt
               ? 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -213,13 +233,33 @@ export default function WalkthroughVerifyCard({
         </button>
       ) : (
         <div className="mt-3.5 space-y-3 border-t border-slate-100 pt-3.5">
-          {isGuest ? (
+          {!loggedIn ? (
+            <div className="space-y-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[13px] text-amber-950">
+              <p className="leading-relaxed">实测验收涉及轮椅与视障出行安全，需要正式账号记录责任留痕。请先登录或注册正式账号。</p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={onLogin}
+                  className="min-h-11 flex-1 rounded-xl bg-brand px-3.5 text-[13px] font-semibold text-white"
+                >
+                  登录正式账号
+                </button>
+                <button
+                  type="button"
+                  onClick={onRegister}
+                  className="min-h-11 flex-1 rounded-xl border border-brand/30 bg-white px-3.5 text-[13px] font-semibold text-brand"
+                >
+                  注册新账号
+                </button>
+              </div>
+            </div>
+          ) : isGuest ? (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[13px] text-amber-950">
               <span>实测验收涉及轮椅与视障出行安全，请升级正式账号后提交。</span>
               <button
                 type="button"
                 onClick={onUpgrade}
-                className="min-h-10 shrink-0 rounded-xl bg-brand px-3.5 text-[12.5px] font-semibold text-white"
+                className="min-h-11 shrink-0 rounded-xl bg-brand px-3.5 text-[12.5px] font-semibold text-white"
               >
                 去转正
               </button>
@@ -364,10 +404,12 @@ export default function WalkthroughVerifyCard({
                   <button
                     type="button"
                     onClick={clearPhoto}
-                    className="absolute -right-2 -top-2 grid h-7 w-7 place-items-center rounded-full bg-ink text-white shadow-xs"
+                    className="absolute -right-3 -top-3 grid h-11 w-11 place-items-center"
                     aria-label="移除实测照片"
                   >
-                    <X className="h-4 w-4" />
+                    <span className="grid h-7 w-7 place-items-center rounded-full bg-ink text-white shadow-xs">
+                      <X className="h-4 w-4" />
+                    </span>
                   </button>
                 </div>
               ) : (

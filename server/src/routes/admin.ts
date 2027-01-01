@@ -1,4 +1,5 @@
 import { Hono, type Context } from 'hono';
+import { parseDateEndOfDayCST } from '../../../shared/passability.js';
 import { normalizePilotZone } from '../../../shared/pilot.js';
 import { hashPassword, hashToken, newToken, safeEqual } from '../auth.js';
 import { db, type IssueRow, type IssueStatus } from '../db.js';
@@ -141,6 +142,8 @@ function applyAdminDisposition(params: {
              handler_name = @handlerName,
              handler_role = @handlerRole,
              handler_org = CASE WHEN @handlerOrg <> '' THEN @handlerOrg ELSE handler_org END,
+             report_ticket_no = CASE WHEN @reportTicketNo <> '' THEN @reportTicketNo ELSE report_ticket_no END,
+             report_channel_used = CASE WHEN @reportChannelUsed <> '' THEN @reportChannelUsed ELSE report_channel_used END,
              handler_note = CASE WHEN @note <> '' THEN @note WHEN @replaceEmptyNote = 1 THEN @fallbackHandlerNote ELSE handler_note END,
              handled_at = @ts,
              resolved_at = COALESCE(resolved_at, @ts),
@@ -163,6 +166,7 @@ function applyAdminDisposition(params: {
              ai_verify_note = '',
              ai_verified_at = NULL,
              user_verified_at = NULL,
+             user_verified_user_id = '',
              user_verified_by = '',
              user_verified_profile = '',
              user_verified_checks = '',
@@ -172,6 +176,7 @@ function applyAdminDisposition(params: {
              report_channel_used = '',
              report_ticket_no = '',
              report_receipt_photo = '',
+             report_submitted_user_id = '',
              report_submitted_by = '',
              resolved_at = NULL,
              handler_user_id = '',
@@ -203,6 +208,7 @@ function applyAdminDisposition(params: {
              ai_verify_note = '',
              ai_verified_at = NULL,
              user_verified_at = NULL,
+             user_verified_user_id = '',
              user_verified_by = '',
              user_verified_profile = '',
              user_verified_checks = '',
@@ -210,8 +216,11 @@ function applyAdminDisposition(params: {
              user_verified_nearby = 0,
              resolved_at = NULL,
              reported_at = CASE WHEN @leavingFixed = 1 THEN @ts ELSE COALESCE(reported_at, @ts) END,
-             report_ticket_no = CASE WHEN @reportTicketNo <> '' THEN @reportTicketNo ELSE report_ticket_no END,
-             report_channel_used = CASE WHEN @reportChannelUsed <> '' THEN @reportChannelUsed ELSE report_channel_used END,
+             report_ticket_no = CASE WHEN @reportTicketNo <> '' THEN @reportTicketNo WHEN @leavingFixed = 1 THEN '' ELSE report_ticket_no END,
+             report_channel_used = CASE WHEN @reportChannelUsed <> '' THEN @reportChannelUsed WHEN @leavingFixed = 1 THEN '' ELSE report_channel_used END,
+             report_receipt_photo = CASE WHEN @leavingFixed = 1 THEN '' ELSE report_receipt_photo END,
+             report_submitted_user_id = CASE WHEN @leavingFixed = 1 THEN '' ELSE report_submitted_user_id END,
+             report_submitted_by = CASE WHEN @leavingFixed = 1 THEN '' ELSE report_submitted_by END,
              handler_user_id = CASE WHEN @clearHandler = 1 THEN '' ELSE handler_user_id END,
              handler_name = CASE WHEN @clearHandler = 1 THEN '' ELSE handler_name END,
              handler_role = CASE WHEN @clearHandler = 1 THEN '' ELSE handler_role END,
@@ -230,7 +239,7 @@ function applyAdminDisposition(params: {
          WHERE id = @id`,
       ).run({ ...baseNamed, clearHandler });
     } else {
-      // processing（若由已整改重开并进入处理中，清空旧轮次的 reported_at、实测验收与 pass_*）
+      // processing（若由已整改重开并进入处理中，完整清空旧轮次的 reported_*、实测验收与 pass_*）
       db.prepare(
         `UPDATE issues
          SET status = 'processing',
@@ -238,12 +247,18 @@ function applyAdminDisposition(params: {
              ai_verify_note = '',
              ai_verified_at = NULL,
              user_verified_at = NULL,
+             user_verified_user_id = '',
              user_verified_by = '',
              user_verified_profile = '',
              user_verified_checks = '',
              user_verified_note = '',
              user_verified_nearby = 0,
              reported_at = CASE WHEN @leavingFixed = 1 THEN NULL ELSE reported_at END,
+             report_channel_used = CASE WHEN @reportChannelUsed <> '' THEN @reportChannelUsed WHEN @leavingFixed = 1 THEN '' ELSE report_channel_used END,
+             report_ticket_no = CASE WHEN @reportTicketNo <> '' THEN @reportTicketNo WHEN @leavingFixed = 1 THEN '' ELSE report_ticket_no END,
+             report_receipt_photo = CASE WHEN @leavingFixed = 1 THEN '' ELSE report_receipt_photo END,
+             report_submitted_user_id = CASE WHEN @leavingFixed = 1 THEN '' ELSE report_submitted_user_id END,
+             report_submitted_by = CASE WHEN @leavingFixed = 1 THEN '' ELSE report_submitted_by END,
              resolved_at = NULL,
              handler_user_id = @sysId,
              handler_name = @handlerName,
@@ -312,7 +327,7 @@ adminRoutes.patch('/api/admin/issues/:id', async (c) => {
     const handlerName = String(body.handlerName || actorName).trim().slice(0, 24) || actorName;
     const handlerRole = String(body.handlerRole || '平台管理员').trim().slice(0, 24) || '平台管理员';
     const handlerOrg = String(body.handlerOrg || '').trim().slice(0, 40);
-    const expectedFixAt = Number.isFinite(Number(body.expectedFixAt)) && Number(body.expectedFixAt) > 0 ? Math.floor(Number(body.expectedFixAt)) : null;
+    const expectedFixAt = parseDateEndOfDayCST(body.expectedFixAt, ts);
     const reportTicketNo = String(body.reportTicketNo || '').trim().slice(0, 48);
     const reportChannelUsed = String(body.reportChannelUsed || '').trim().slice(0, 24);
     const note = String(body.note || '').trim().slice(0, 200);
@@ -351,13 +366,7 @@ adminRoutes.post('/api/admin/issues/:id/handle', async (c) => {
   let note = '';
   let rawPhoto: Buffer | null = null;
 
-  const parseExpectedTs = (v: unknown): number | null => {
-    if (v === undefined || v === null || v === '') return null;
-    const n = Number(v);
-    if (Number.isFinite(n) && n > 1_000_000_000_000) return Math.floor(n);
-    const parsed = Date.parse(String(v));
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-  };
+  const parseExpectedTs = (v: unknown): number | null => parseDateEndOfDayCST(v, now());
 
   if (ct.includes('multipart/form-data')) {
     const body = await c.req.parseBody();

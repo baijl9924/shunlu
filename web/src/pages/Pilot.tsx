@@ -175,7 +175,7 @@ export default function Pilot() {
               </span>
             </div>
             <p className="mt-1 text-[12.5px] leading-relaxed text-slate-600">
-              有人上传不等于路真的好走了。试点区逐项追踪工单受理、照片初审与轮椅/视障使用者实测结果。
+              {data?.scopeNote || '有人上传不等于路真的好走了。试点区逐项追踪工单受理、照片初审与轮椅/视障使用者实测结果。'}
             </p>
 
             <ul className="mt-3.5 space-y-2.5">
@@ -204,7 +204,7 @@ export default function Pilot() {
               </div>
               <div>
                 <p className="text-[18px] font-bold text-rose-700">{funnel.overdue}</p>
-                <p className="mt-0.5 text-[12px] text-slate-600">超期未受理</p>
+                <p className="mt-0.5 text-[12px] text-slate-600">超期待督办</p>
               </div>
             </div>
           </section>
@@ -295,10 +295,10 @@ export default function Pilot() {
                               <UserVerifiedBadge profile={item.userVerifiedProfile} compact />
                             ) : item.status === 'fixed' && item.aiVerifiedFixed ? (
                               <AiVerifiedBadge compact />
-                            ) : item.slaStatus === 'overdue_accept' ? (
+                            ) : item.slaStatus === 'overdue_accept' || item.slaStatus === 'overdue_fix' ? (
                               <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[12px] font-semibold text-amber-900">
                                 <AlertTriangle className="h-3 w-3 text-amber-700" />
-                                超期未受理
+                                {item.slaStatus === 'overdue_fix' ? '处理超期' : '超期未受理'}
                               </span>
                             ) : null}
                             <span className="ml-auto shrink-0 text-[12px] tabular-nums text-slate-600">{timeAgo(item.createdAt)}</span>
@@ -326,7 +326,7 @@ export default function Pilot() {
                                       : node.step === 4
                                         ? 'bg-teal-700 text-white'
                                         : 'bg-brand text-white'
-                                    : 'border border-slate-300 bg-white text-slate-400'
+                                    : 'border border-slate-300 bg-white text-slate-600'
                                 }`}
                               >
                                 {done ? <Check className="h-3 w-3" /> : node.step}
@@ -390,6 +390,38 @@ export default function Pilot() {
           </section>
         )}
 
+        {/* 同区县历史参考点位（仅当校区半径内暂无记录时单独展示，绝不混入本校区闭环漏斗） */}
+        {data && !data.matchedInRadius && data.nearbyReferenceItems && data.nearbyReferenceItems.length > 0 && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-4" aria-label="周边同区县参考点位">
+            <h3 className="text-[14.5px] font-bold text-ink">周边 {zone.city}{zone.district} 参考点位</h3>
+            <p className="mt-0.5 text-[12px] text-slate-600">以下点位位于试点区 2.2 公里半径外，仅作参考，不计入本校区闭环统计。</p>
+            <ul className="mt-2.5 divide-y divide-slate-100">
+              {data.nearbyReferenceItems.map((refItem) => (
+                <li key={refItem.id}>
+                  <Link to={`/issue/${refItem.id}`} className="flex items-center gap-3 py-2.5 active:bg-slate-50">
+                    <img
+                      src={assetUrl(refItem.photo)}
+                      alt={refItem.title}
+                      width={48}
+                      height={48}
+                      className="h-12 w-12 shrink-0 rounded-lg bg-slate-100 object-cover"
+                      loading="lazy"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <StatusBadge status={refItem.status} />
+                        <span className="truncate text-[13.5px] font-semibold text-ink">{refItem.title}</span>
+                      </div>
+                      <p className="mt-0.5 truncate text-[12px] text-slate-600">{refItem.address}</p>
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {/* 底部试点行动入口 */}
         <div className="grid grid-cols-2 gap-2.5 pt-1">
           <Link
@@ -400,7 +432,7 @@ export default function Pilot() {
             试点区随手拍
           </Link>
           <Link
-            to="/tasks"
+            to={`/tasks?status=awaiting_verify&pilotZone=${encodeURIComponent(zone.id)}`}
             className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-[14px] font-semibold text-ink active:bg-slate-50"
           >
             <Footprints className="h-4 w-4 text-teal-700" />

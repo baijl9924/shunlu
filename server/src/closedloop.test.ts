@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
+import sharp from 'sharp';
 import {
   computeSlaStatus,
   DYNAMIC_STALE_MS,
   isAiOnlyStructuralUnverified,
   isStaleDynamicIssue,
+  parseDateEndOfDayCST,
 } from '../../shared/passability.js';
-import { recomputeRouteForProfile, type RouteCandidateIssue } from '../../shared/route.js';
+import { classifyObstacleForProfile, recomputeRouteForProfile, type RouteCandidateIssue } from '../../shared/route.js';
 
 process.env.SHUNLU_TEST_IN_MEMORY = '1';
 process.env.DASHSCOPE_API_KEY = '';
@@ -179,7 +181,35 @@ describe('Pillar 1: Information freshness, decay & route honesty', () => {
     const blindServer = analyzeRouteAccessibility(route, [staleDynamicCandidate, aiOnlyRampCandidate], 'blind', 55, nowTs);
     assert.deepEqual(blindClient, blindServer);
 
-    // 一旦轮椅用户实地走通验收，该坡道不再作为沿途障碍报警
+    // 1) 未通过 AI 照片验真（人工结案）的结构性隐患若无实测，同样不能在路线中被静默隐藏（P0-3）
+    const manualOnlyRamp: RouteCandidateIssue = { ...aiOnlyRampCandidate, id: 'ramp_manual', aiVerifiedFixed: false };
+    assert.equal(isAiOnlyStructuralUnverified(manualOnlyRamp), true);
+    const manualReport = analyzeRouteAccessibility(route, [manualOnlyRamp], 'wheelchair', 55, nowTs);
+    assert.equal(manualReport.obstacles.length, 1);
+    assert.match(manualReport.obstacles[0].focusReason, /尚未经轮椅\/视障用户实测/);
+
+    // 2) 未实测的结构性隐患若刚收到「仍挡道」复发报告，必须升级为红色 critical「再次受阻」，绝不降级成普通提示（P0-3）
+    const freshBlockedRamp: RouteCandidateIssue = {
+      ...aiOnlyRampCandidate,
+      passStatus: 'blocked',
+      passAt: nowTs - 600_000,
+      passNearby: true,
+    };
+    const cls = classifyObstacleForProfile(freshBlockedRamp, 'wheelchair', nowTs);
+    assert.equal(cls.priority, 'critical');
+    assert.match(cls.focusReason, /再次收到受阻反馈/);
+
+    // 3) 超过 48h 的动态占道若 10 分钟前更新了处理进展（handledAt），不应被误报为超 48h 未复核（P1-3）
+    const activelyHandledDynamic: RouteCandidateIssue = {
+      ...staleDynamicCandidate,
+      id: 'dyn_handled',
+      status: 'processing',
+      handledAt: nowTs - 600_000,
+    };
+    const handledReport = analyzeRouteAccessibility(route, [activelyHandledDynamic], 'blind', 55, nowTs);
+    assert.equal(handledReport.speechText.includes('超48小时无人复核可能已变化'), false);
+
+    // 4) 一旦轮椅用户实地走通验收，该坡道不再作为沿途障碍报警
     const verifiedRamp: RouteCandidateIssue = { ...aiOnlyRampCandidate, userVerifiedAt: nowTs - 1000, userVerifiedProfile: 'wheelchair' };
     const afterVerify = analyzeRouteAccessibility(route, [verifiedRamp], 'wheelchair', 55, nowTs);
     assert.equal(afterVerify.obstacles.length, 0);
@@ -188,8 +218,25 @@ describe('Pillar 1: Information freshness, decay & route honesty', () => {
 });
 
 describe('Pillar 2: Honest walkthrough verification & fail-reopen loop', () => {
-  it('enforces walkthrough policy rules in pure decision function', () => {
+  it('enforces walkthrough policy rules in pure decision function (including P0-2 fixed-only & SLA-safe fallback)', () => {
+    const unfixedBlocked = decideWalkthroughVerification({
+      currentStatus: 'pending',
+      hasReportedAt: false,
+      profile: 'wheelchair',
+      passed: true,
+      checks: ['坡度平缓不卡轮'],
+      note: '',
+      isGuest: false,
+      isAdmin: false,
+      hasHandler: false,
+      isFirstWalkthroughByUser: true,
+    });
+    assert.equal(unfixedBlocked.accepted, false);
+    assert.equal(unfixedBlocked.httpStatus, 400);
+
     const guestRes = decideWalkthroughVerification({
+      currentStatus: 'fixed',
+      hasReportedAt: false,
       profile: 'wheelchair',
       passed: true,
       checks: ['坡度平缓不卡轮'],
@@ -203,6 +250,8 @@ describe('Pillar 2: Honest walkthrough verification & fail-reopen loop', () => {
     assert.equal(guestRes.httpStatus, 403);
 
     const noChecks = decideWalkthroughVerification({
+      currentStatus: 'fixed',
+      hasReportedAt: false,
       profile: 'wheelchair',
       passed: true,
       checks: [],
@@ -215,6 +264,8 @@ describe('Pillar 2: Honest walkthrough verification & fail-reopen loop', () => {
     assert.equal(noChecks.accepted, false);
 
     const shortFail = decideWalkthroughVerification({
+      currentStatus: 'fixed',
+      hasReportedAt: false,
       profile: 'blind',
       passed: false,
       checks: [],
@@ -227,6 +278,8 @@ describe('Pillar 2: Honest walkthrough verification & fail-reopen loop', () => {
     assert.equal(shortFail.accepted, false);
 
     const validFailWithHandler = decideWalkthroughVerification({
+      currentStatus: 'fixed',
+      hasReportedAt: true,
       profile: 'wheelchair',
       passed: false,
       checks: [],
@@ -240,7 +293,25 @@ describe('Pillar 2: Honest walkthrough verification & fail-reopen loop', () => {
     assert.equal(validFailWithHandler.nextStatus, 'processing');
     assert.equal(validFailWithHandler.storedType, 'walkthrough_failed');
 
+    // 无处理人但曾提交工单（reported_at 非空）时，实测退回保留 reported 状态以维持 3 天 SLA（P0-2）
+    const failPreservesReported = decideWalkthroughVerification({
+      currentStatus: 'fixed',
+      hasReportedAt: true,
+      profile: 'wheelchair',
+      passed: false,
+      checks: [],
+      note: '坡道仍太陡轮椅上不去',
+      isGuest: false,
+      isAdmin: false,
+      hasHandler: false,
+      isFirstWalkthroughByUser: true,
+    });
+    assert.equal(failPreservesReported.accepted, true);
+    assert.equal(failPreservesReported.nextStatus, 'reported');
+
     const repeatPass = decideWalkthroughVerification({
+      currentStatus: 'fixed',
+      hasReportedAt: false,
       profile: 'wheelchair',
       passed: true,
       checks: ['坡度平缓不卡轮'],
@@ -254,10 +325,13 @@ describe('Pillar 2: Honest walkthrough verification & fail-reopen loop', () => {
     assert.equal(repeatPass.message.includes('+25'), false);
   });
 
-  it('reopens AI-only fixed issue on walkthrough fail, then stamps verified + awards +25 pts & badge on pass', async () => {
+  it('reopens AI-only fixed issue on walkthrough fail, preserves reportedByMe, enforces cooldown, then stamps verified + awards +25 pts & badge on pass', async () => {
     const nowTs = Date.now();
     seedIssue('iss_walk', {
       status: 'fixed',
+      reportedAt: nowTs - 3 * 86400_000,
+      reportChannel: '12345 热线/小程序',
+      ticketNo: 'CC-WALK-01',
       aiFixed: 1,
       aiNote: 'AI 照片初审障碍已移除',
       aiAt: nowTs - 1200_000,
@@ -267,6 +341,10 @@ describe('Pillar 2: Honest walkthrough verification & fail-reopen loop', () => {
       handlerOrg: '吉林大学后勤保障处',
       resolvedAt: nowTs - 1200_000,
     });
+    // 模拟正式用户此前已提交反映回执
+    db.prepare("INSERT INTO updates (id, issue_id, user_id, type, note, created_at) VALUES ('up_rep_walk', 'iss_walk', 'u_formal', 'reported', '', ?)").run(
+      nowTs - 3 * 86400_000,
+    );
 
     // 1) 访客被拦截
     const guestResp = await issueActionRoutes.request('/api/issues/iss_walk/verify-walkthrough', {
@@ -276,7 +354,7 @@ describe('Pillar 2: Honest walkthrough verification & fail-reopen loop', () => {
     });
     assert.equal(guestResp.status, 403);
 
-    // 2) 轮椅用户实测不通过 -> 退回 processing 并清除 AI 初审状态
+    // 2) 轮椅用户实测不通过 -> 退回 processing 并清除 AI 初审状态，但保留原工单 reportedByMe（P1-5）
     const failResp = await issueActionRoutes.request('/api/issues/iss_walk/verify-walkthrough', {
       method: 'POST',
       headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
@@ -293,21 +371,44 @@ describe('Pillar 2: Honest walkthrough verification & fail-reopen loop', () => {
     assert.equal(failBody.status, 'processing');
     assert.equal(failBody.passed, false);
 
-    let detail = (await (await issueRoutes.request('/api/issues/iss_walk')).json()) as {
+    // 对非 fixed 状态（processing）再次提交实测通过必须被拒（P0-2）
+    const prematurePass = await issueActionRoutes.request('/api/issues/iss_walk/verify-walkthrough', {
+      method: 'POST',
+      headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ profile: 'wheelchair', passed: true, checks: ['坡度平缓不卡轮'] }),
+    });
+    assert.equal(prematurePass.status, 400);
+
+    let detail = (await (
+      await issueRoutes.request('/api/issues/iss_walk', { headers: { 'x-user-token': formalToken } })
+    ).json()) as {
       status: string;
+      reportedByMe: boolean;
+      recurrenceCount: number;
       aiVerifiedFixed: boolean;
       userVerifiedAt: number | null;
       passStatus: string;
       updates: { type: string; verifierProfile?: string }[];
     };
     assert.equal(detail.status, 'processing');
+    assert.equal(detail.reportedByMe, true, 'walkthrough_failed must not wipe reportedByMe on active ticket');
+    assert.equal(detail.recurrenceCount, 1);
     assert.equal(detail.aiVerifiedFixed, false);
     assert.equal(detail.userVerifiedAt, null);
     assert.equal(detail.passStatus, 'blocked');
     assert.equal(detail.updates.at(-1)?.type, 'walkthrough_failed');
     assert.equal(detail.updates.at(-1)?.verifierProfile, 'wheelchair');
 
-    // 3) 整改完善后，轮椅用户现场实测走通 -> 标记实测可通行 + 获得 25 分与「实测验收官」勋章
+    // 3) 再次整改完成进入 fixed 后，1 小时内连刷实测退回会被 429 限流（P0-2）
+    db.prepare("UPDATE issues SET status = 'fixed', resolved_at = ? WHERE id = 'iss_walk'").run(Date.now());
+    const spamFail = await issueActionRoutes.request('/api/issues/iss_walk/verify-walkthrough', {
+      method: 'POST',
+      headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ profile: 'wheelchair', passed: false, note: '连刷测试实测退回' }),
+    });
+    assert.equal(spamFail.status, 429);
+
+    // 4) 整改完善后，轮椅用户现场实测走通 -> 标记实测可通行 + 获得 25 分与「实测验收官」勋章
     const passResp = await issueActionRoutes.request('/api/issues/iss_walk/verify-walkthrough', {
       method: 'POST',
       headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
@@ -324,6 +425,14 @@ describe('Pillar 2: Honest walkthrough verification & fail-reopen loop', () => {
     const passBody = (await passResp.json()) as { status: string; passed: boolean };
     assert.equal(passBody.status, 'fixed');
     assert.equal(passBody.passed, true);
+
+    // 24 小时内同一用户重复提交实测通过被 429 限流（P0-2）
+    const dupPass = await issueActionRoutes.request('/api/issues/iss_walk/verify-walkthrough', {
+      method: 'POST',
+      headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ profile: 'wheelchair', passed: true, checks: ['坡度平缓不卡轮'] }),
+    });
+    assert.equal(dupPass.status, 429);
 
     const detailAfter = (await (await issueRoutes.request('/api/issues/iss_walk')).json()) as {
       status: string;
@@ -374,6 +483,59 @@ describe('Pillar 3: Trackable ticket receipt, responsible org & SLA overdue', ()
       computeSlaStatus({ status: 'fixed', reportedAt: nowTs - 20 * 86400_000 }, nowTs).slaStatus,
       'closed',
     );
+
+    // P1-1: 同日 YYYY-MM-DD 按东八区 23:59:59.999 解析，下午 16 点选当天不误判超期
+    const afternoonCst = Date.parse('2027-01-01T16:00:00+08:00');
+    const sameDayDeadline = parseDateEndOfDayCST('2027-01-01', afternoonCst);
+    assert.ok(sameDayDeadline && sameDayDeadline > afternoonCst);
+    assert.equal(
+      computeSlaStatus({ status: 'processing', handledAt: afternoonCst - 3600_000, expectedFixAt: sameDayDeadline }, afternoonCst).slaStatus,
+      'normal',
+    );
+  });
+
+  it('blocks anonymous guests from uploading receipt screenshots (P0-1) and syncs nicknames on rename (P2-5)', async () => {
+    seedIssue('iss_guest_rcpt', { status: 'pending' });
+    const dummyImg = await sharp({ create: { width: 120, height: 120, channels: 3, background: { r: 240, g: 240, b: 240 } } })
+      .jpeg()
+      .toBuffer();
+    const fd = new FormData();
+    fd.append('type', 'reported');
+    fd.append('channelUsed', '12345 热线/小程序');
+    fd.append('photo', new Blob([new Uint8Array(dummyImg)], { type: 'image/jpeg' }), 'receipt.jpg');
+
+    const guestPhotoRes = await issueActionRoutes.request('/api/issues/iss_guest_rcpt/updates', {
+      method: 'POST',
+      headers: { 'x-user-token': guestToken },
+      body: fd,
+    });
+    assert.equal(guestPhotoRes.status, 403);
+
+    // 普通路人 2 次点「目前仍挡道」不应把从未整改点位计为 recurrenceCount = 2（P2-3）
+    db.prepare("INSERT INTO updates (id, issue_id, user_id, type, note, created_at) VALUES ('sb1','iss_guest_rcpt','u_formal','still_blocked','',100),('sb2','iss_guest_rcpt','u_guest','still_blocked','',200)").run();
+    const detailStillBlocked = (await (await issueRoutes.request('/api/issues/iss_guest_rcpt')).json()) as { recurrenceCount: number };
+    assert.equal(detailStillBlocked.recurrenceCount, 0);
+
+    // 正式用户改昵称后，已提交回执与实测验收的冗余展示名同步更新（P2-5）
+    db.prepare("UPDATE issues SET report_submitted_user_id = 'u_formal', report_submitted_by = '实测志愿者小陈', user_verified_user_id = 'u_formal', user_verified_by = '实测志愿者小陈' WHERE id = 'iss_guest_rcpt'").run();
+    const renameRes = await authRoutes.request('/api/me', {
+      method: 'PATCH',
+      headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ nickname: '实测志愿者陈同学' }),
+    });
+    assert.equal(renameRes.status, 200);
+    const synced = (await (await issueRoutes.request('/api/issues/iss_guest_rcpt')).json()) as {
+      reportSubmittedBy: string;
+      userVerifiedBy: string;
+    };
+    assert.equal(synced.reportSubmittedBy, '实测志愿者陈同学');
+    assert.equal(synced.userVerifiedBy, '实测志愿者陈同学');
+    // 还原测试昵称，避免影响后续断言
+    await authRoutes.request('/api/me', {
+      method: 'PATCH',
+      headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ nickname: '实测志愿者小陈' }),
+    });
   });
 
   it('persists report channel, ticket number, handlerOrg and expectedFixAt onto issue and timeline', async () => {
@@ -461,20 +623,22 @@ describe('Pillar 4: Single-campus pilot funnel, awaiting_verify filter & report 
       reportedAt: nowTs - 4 * 86400_000,
       reportChannel: '12345 热线/小程序',
     });
-    // 4. 试点外（北京）：不应计入长春吉大试点
+    // 4. 试点外（北京）：不应计入长春吉大试点，且处于处理超期态验证 /api/report overdue 同时计入 overdue_accept 与 overdue_fix（P1-5）
     seedIssue('bj_outside', {
       lat: 39.9087,
       lng: 116.3975,
       city: '北京市',
       district: '东城区',
       pilotZone: '',
-      status: 'pending',
+      status: 'processing',
+      expectedFixAt: nowTs - 86400_000,
     });
 
     const pilotResp = await issueRoutes.request('/api/pilots/jlu-qianwei');
     assert.equal(pilotResp.status, 200);
     const pilot = (await pilotResp.json()) as {
       zone: { id: string };
+      matchedInRadius: boolean;
       funnel: {
         discovered: number;
         reported: number;
@@ -488,6 +652,7 @@ describe('Pillar 4: Single-campus pilot funnel, awaiting_verify filter & report 
       items: { id: string }[];
     };
     assert.equal(pilot.zone.id, 'jlu-qianwei');
+    assert.equal(pilot.matchedInRadius, true);
     assert.equal(pilot.funnel.discovered, 3);
     assert.equal(pilot.funnel.reported, 3);
     assert.equal(pilot.funnel.withTicket, 2);
@@ -507,7 +672,7 @@ describe('Pillar 4: Single-campus pilot funnel, awaiting_verify filter & report 
     assert.equal(taskData.counts.awaitingVerify, 1);
     assert.deepEqual(taskData.items.map((i) => i.id), ['p_awaiting']);
 
-    // /api/report 保留原 total 6 字段并附带 closedLoop
+    // /api/report 保留原 total 6 字段并附带 closedLoop（overdue 包含 overdue_accept + overdue_fix 共 2 处）
     const repResp = await reportRoutes.request('/api/report');
     assert.equal(repResp.status, 200);
     const rep = (await repResp.json()) as {
@@ -519,7 +684,30 @@ describe('Pillar 4: Single-campus pilot funnel, awaiting_verify filter & report 
       userVerified: 1,
       awaitingVerify: 1,
       withTicket: 2,
-      overdue: 1,
+      overdue: 2,
     });
+  });
+
+  it('never inflates campus pilot funnel with off-campus Chaoyang district fallback records (P1-4)', async () => {
+    seedIssue('off_campus_chaoyang', {
+      lat: 43.88, // 距离吉大前卫南区约 6.4 公里，超出 2.2km 试点半径
+      lng: 125.31,
+      city: '长春市',
+      district: '朝阳区',
+      pilotZone: '',
+      status: 'pending',
+    });
+    const res = await issueRoutes.request('/api/pilots/jlu-qianwei');
+    assert.equal(res.status, 200);
+    const data = (await res.json()) as {
+      matchedInRadius: boolean;
+      funnel: { discovered: number };
+      items: { id: string }[];
+      nearbyReferenceItems: { id: string }[];
+    };
+    assert.equal(data.matchedInRadius, false);
+    assert.equal(data.funnel.discovered, 0);
+    assert.equal(data.items.length, 0);
+    assert.deepEqual(data.nearbyReferenceItems.map((i) => i.id), ['off_campus_chaoyang']);
   });
 });

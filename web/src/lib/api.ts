@@ -1,6 +1,8 @@
 import {
   computeSlaStatus,
   DYNAMIC_STALE_MS,
+  formatDateInputCST,
+  formatMonthDayCST,
   isAiOnlyStructuralUnverified,
   isDynamicObstacle,
   isPassabilityFresh,
@@ -21,6 +23,8 @@ export {
   computeSlaStatus,
   DEFAULT_PILOT_ZONE,
   DYNAMIC_STALE_MS,
+  formatDateInputCST,
+  formatMonthDayCST,
   getPilotZone,
   isAiOnlyStructuralUnverified,
   isDynamicObstacle,
@@ -141,6 +145,8 @@ export type ActionableResponse = {
 
 export type PilotOverview = {
   zone: PilotZoneConfig;
+  matchedInRadius?: boolean;
+  scopeNote?: string;
   funnel: {
     discovered: number;
     reported: number;
@@ -152,6 +158,7 @@ export type PilotOverview = {
     overdue: number;
   };
   items: Issue[];
+  nearbyReferenceItems?: Issue[];
 };
 
 export type NearbyIssue = Issue & {
@@ -293,6 +300,7 @@ export function formatFreshnessLine(
     | 'passStatus'
     | 'passAt'
     | 'passNearby'
+    | 'handledAt'
     | 'aiVerifiedFixed'
     | 'userVerifiedAt'
     | 'userVerifiedProfile'
@@ -338,6 +346,12 @@ export function formatFreshnessLine(
     return {
       text: `${foundLabel} · 超48小时未复核（可能已变化）`,
       tone: 'stale',
+    };
+  }
+  if (issue.handledAt && (!issue.passAt || issue.handledAt >= issue.passAt)) {
+    return {
+      text: `${foundLabel} · ${timeAgo(issue.handledAt)}有处理进展更新`,
+      tone: 'neutral',
     };
   }
   if (issue.passAt) {

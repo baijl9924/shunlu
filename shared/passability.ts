@@ -26,6 +26,7 @@ export const STRUCTURAL_HAZARDS = new Set([
 export const DYNAMIC_OBSTACLES = new Set([
   '盲道被占用',
   '无障碍停车位被占',
+  '其他',
   '其他障碍',
 ]);
 
@@ -124,14 +125,52 @@ export function isTrustedPassableForSafety(
   return true;
 }
 
-/** 结构性物理破损仅靠 AI 照片初审通过、尚未经轮椅/视障等实际使用者走通时，路线排查仍须保留谨慎提醒 */
+/** 结构性物理破损已标为整改但尚未经轮椅/视障等实际使用者走通时（无论是否经过 AI 照片初审），路线排查仍须保留谨慎提醒 */
 export function isAiOnlyStructuralUnverified(issue: {
   status: string;
   category: string;
   aiVerifiedFixed?: boolean;
   userVerifiedAt?: number | null;
 }): boolean {
-  return issue.status === 'fixed' && !!issue.aiVerifiedFixed && !issue.userVerifiedAt && isStructuralHazard(issue.category);
+  return issue.status === 'fixed' && !issue.userVerifiedAt && isStructuralHazard(issue.category);
+}
+
+const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** 将日期输入（YYYY-MM-DD 或时间戳）按中国标准时间当日 23:59:59.999 解析，避免选当天即触发“处理超期” */
+export function parseDateEndOfDayCST(raw: unknown, nowMs = Date.now()): number | null {
+  if (raw === undefined || raw === null || raw === '') return null;
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw > nowMs - 365 * 86400_000 && raw < nowMs + 365 * 86400_000 ? Math.round(raw) : null;
+  }
+  const s = String(raw).trim();
+  if (!s) return null;
+  if (/^\d{12,15}$/.test(s)) {
+    const n = Number(s);
+    return Number.isFinite(n) && n > nowMs - 365 * 86400_000 && n < nowMs + 365 * 86400_000 ? Math.round(n) : null;
+  }
+  const m = DATE_ONLY_RE.exec(s);
+  const parsed = m ? Date.parse(`${m[1]}-${m[2]}-${m[3]}T23:59:59.999+08:00`) : Date.parse(s);
+  if (Number.isFinite(parsed) && parsed > nowMs - 365 * 86400_000 && parsed < nowMs + 365 * 86400_000) {
+    return parsed;
+  }
+  return null;
+}
+
+/** 按东八区格式化 YYYY-MM-DD（用于 <input type="date"> 回显） */
+export function formatDateInputCST(ts?: number | null): string {
+  if (!ts || !Number.isFinite(ts)) return '';
+  const d = new Date(ts + 8 * 3600_000);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/** 按东八区格式化「M月D日」 */
+export function formatMonthDayCST(ts: number): string {
+  const d = new Date(ts + 8 * 3600_000);
+  return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日`;
 }
 
 /** 判断未整改动态占道是否已超过 48 小时未复核（地图需降级提示“可能已变化”，避免旧信息误导） */

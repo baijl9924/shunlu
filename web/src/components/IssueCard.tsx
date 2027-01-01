@@ -12,6 +12,7 @@ import {
   STATUS_COLOR,
   STATUS_TEXT,
   timeAgo,
+  VERIFIER_PROFILES,
   verifierProfileLabel,
   type Issue,
 } from '../lib/api';
@@ -38,7 +39,7 @@ export function UserVerifiedBadge({
   profile?: string;
   compact?: boolean;
 }) {
-  const shortRole = profile === 'wheelchair' ? '轮椅实测' : profile === 'blind' ? '视障实测' : profile === 'stroller' ? '推车实测' : '实测可通行';
+  const shortRole = VERIFIER_PROFILES.find((p) => p.id === profile)?.shortLabel || '实测可通行';
   const fullRole = profile ? `${verifierProfileLabel(profile)}实测通过` : '实测可通行';
   return (
     <span
@@ -113,7 +114,7 @@ function IssueCardInner({ issue: i, reportCount = 1 }: { issue: Issue; reportCou
       : -1;
 
   const metaParts: string[] = [i.category, SEVERITY_TEXT[i.severity]];
-  if ((i.recurrenceCount ?? 0) >= 2) metaParts.push(`反复受阻 ${i.recurrenceCount} 次`);
+  if ((i.recurrenceCount ?? 0) >= 1) metaParts.push(`复发重开 ${i.recurrenceCount} 次`);
   else if (reportCount > 1) metaParts.push(`同处 ${reportCount} 次`);
   if (i.handlerOrg) metaParts.push(i.handlerOrg);
   else if (i.reportTicketNo) metaParts.push(`工单 ${i.reportTicketNo}`);

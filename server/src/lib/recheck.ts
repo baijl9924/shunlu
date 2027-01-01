@@ -392,6 +392,8 @@ export function scoreActionableIssue(
 }
 
 export type WalkthroughInput = {
+  currentStatus: IssueStatus;
+  hasReportedAt: boolean;
   profile: unknown;
   passed: boolean;
   checks: unknown;
@@ -418,11 +420,19 @@ export type WalkthroughDecision =
 
 /**
  * 实际使用者实地走通验收策略（纯函数）：
+ * - 仅允许对已整改（status === 'fixed'）点位提交实测验收，防止绕过照片前后对比直接把未处理高危隐患关单；
  * - 强制声明实测视角（轮椅 / 视障 / 婴儿车 / 助行器），拒绝笼统「看起来行」；
  * - 实测通过需至少勾选 1 项对应视角的通行核查项（如坡度平缓、净宽足够、盲道连贯），正式账号/管理员可正式加盖「实测可通行」闭环印章；
- * - 实测不通过（例如东西清了但坡道仍过陡或通道仍太窄）需填写至少 4 字原因，并自动退回未结案状态，明确提醒后续出行者绕行。
+ * - 实测不通过（例如东西清了但坡道仍过陡或通道仍太窄）需填写至少 4 字原因，并按处理人/已反映状态退回（不丢失原工单 SLA）。
  */
 export function decideWalkthroughVerification(input: WalkthroughInput): WalkthroughDecision {
+  if (input.currentStatus !== 'fixed') {
+    return {
+      accepted: false,
+      httpStatus: 400,
+      error: '该点位尚未完成整改初审，实测验收仅用于已整改点位；未整改前请使用「现在能走吗」或拍照复查',
+    };
+  }
   const profile = normalizeVerifierProfile(input.profile);
   if (!profile) {
     return { accepted: false, httpStatus: 400, error: '请选择本次实测视角（轮椅 / 视障 / 婴儿车 / 助行器）' };
@@ -475,7 +485,7 @@ export function decideWalkthroughVerification(input: WalkthroughInput): Walkthro
     checks,
     note: note || `${spec.shortLabel}发现现场仍不便通过，需进一步整改`,
     storedType: 'walkthrough_failed',
-    nextStatus: input.hasHandler ? 'processing' : 'pending',
+    nextStatus: input.hasHandler ? 'processing' : input.hasReportedAt ? 'reported' : 'pending',
     applyVerifiedStamp: false,
     message: `已记录「${spec.shortLabel}未通过」，该点位已退回待继续整改并同步提醒绕行`,
   };

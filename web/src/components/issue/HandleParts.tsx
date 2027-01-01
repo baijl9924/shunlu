@@ -1,5 +1,5 @@
 import { Building2, CalendarClock, Camera, RotateCcw, UserCheck } from 'lucide-react';
-import { assetUrl, timeAgo, type IssueDetail } from '../../lib/api';
+import { assetUrl, formatMonthDayCST, timeAgo, type IssueDetail } from '../../lib/api';
 
 const CLOSED_LOOP_STEPS = [
   { key: 'discovered', label: '发现' },
@@ -58,11 +58,6 @@ export function HandleProgressStepper({
   );
 }
 
-function formatDateYmd(ts: number): string {
-  const d = new Date(ts);
-  return `${d.getMonth() + 1}月${d.getDate()}日`;
-}
-
 /** 当前处理人 / 责任单位与预计整改时限摘要 */
 export function HandlerSummaryCard({ issue }: { issue: IssueDetail }) {
   if (!issue.handlerName && !issue.handlerOrg) return null;
@@ -90,7 +85,7 @@ export function HandlerSummaryCard({ issue }: { issue: IssueDetail }) {
           {issue.expectedFixAt && (
             <span className="inline-flex items-center gap-1 text-slate-700">
               <CalendarClock className="h-3.5 w-3.5 text-slate-500" />
-              预计 {formatDateYmd(issue.expectedFixAt)} 前完成
+              预计 {formatMonthDayCST(issue.expectedFixAt)} 前完成
             </span>
           )}
           {isOverdueFix && (
