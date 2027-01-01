@@ -143,7 +143,7 @@ jobs:
               }
               const bgXml = path.join(res, "values/ic_launcher_background.xml");
               if (fs.existsSync(bgXml)) {
-                fs.writeFileSync(bgXml, `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="ic_launcher_background">#1677FF</color>\n</resources>\n`);
+                fs.writeFileSync(bgXml, `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="ic_launcher_background">#0E5FD8</color>\n</resources>\n`);
               }
             })();
           '

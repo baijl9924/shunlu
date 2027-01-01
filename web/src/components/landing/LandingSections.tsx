@@ -42,19 +42,22 @@ export function LandingHeader({ appUrl }: { appUrl: (path?: string) => string })
                 <div className="menu-col span-3">
                   <p className="t-label">核心功能</p>
                   <a href="#product">
-                    12345 反映工作台<span>查看记录列表与规范反映文书</span>
+                    12345 工单工作台<span>反映文书、受理回执与超期催办</span>
                   </a>
                   <a href="#capabilities">
-                    实机界面<span>沿途顺路查询、自动打码与 AI 验真</span>
+                    实机界面<span>沿途查顺路、时效保鲜与实测验收</span>
+                  </a>
+                  <a href={appUrl('/pilot')}>
+                    校园闭环试点<span>吉林大学前卫南区：发现到走通全流程</span>
                   </a>
                 </div>
                 <div className="menu-col span-3">
                   <p className="t-label">架构与获取</p>
                   <a href="#workflow">
-                    四道处理链路<span>qwen3-vl-plus 识别与 AI 对比验真</span>
+                    闭环处理链路<span>AI 照片初审与实际使用者实测验收</span>
                   </a>
                   <a href="#faq">
-                    常见问题<span>免注册体验、防重复与复查规则</span>
+                    常见问题<span>信息保鲜、工单跟进与实测规则</span>
                   </a>
                   <a href="#download">
                     安装包下载<span>Android 正式签名 APK 与二维码</span>
@@ -121,7 +124,7 @@ export function HeroSection({
               路障记录与地图
             </h1>
             <p className="hero__lead">
-              出门前先查「这一路顺不顺」避开未整改路障；路过拍下被占盲道或破损坡道，自动防重拍、打码人脸车牌、生成 12345 反映文本，并用 AI 前后对比核验整改结果。
+              出门前先查「这一路顺不顺」并看清每处路障的 48 小时新鲜度；随手拍自动防重拍、打码人脸车牌、生成 12345 反映文书与可追踪工单，整改后先过 AI 照片初审，再由轮椅与视障等实际使用者走一遍验收。
             </p>
             <div className="btn-row">
               <a className="btn btn--primary" href={appUrl()}>
@@ -166,7 +169,7 @@ export function HeroSection({
                   </span>
                   <span>
                     <i />
-                    随手拍
+                    校园试点
                   </span>
                   <span>
                     <i />
@@ -271,9 +274,13 @@ export function ProductFrameSection({ appUrl }: { appUrl: (path?: string) => str
           </div>
           <div className="span-6 start-7 stack-4">
             <p>
-              左侧按城市与区县汇聚市民实拍与点聚合记录，右侧按场景自动生成援引《中华人民共和国无障碍环境建设法》的 12345 / 12315 反映文本，复制后即可拨号或在线提交，修改点位后文书也会同步更新。
+              左侧按城市与区县汇聚市民实拍与 48 小时新鲜度记录，右侧自动生成援引《中华人民共和国无障碍环境建设法》的 12345 / 12315 反映文本，支持登记受理单号与脱敏回执、追踪超期催办，并在整改后衔接实际使用者实测验收。
             </p>
             <p>
+              <a className="link" href={appUrl('/pilot')}>
+                进入吉林大学校园闭环试点
+              </a>
+              {' · '}
               <a className="link" href={appUrl('/report')}>
                 查看城市无障碍体检报告
               </a>
@@ -412,7 +419,7 @@ export function CapabilitiesSection({ appUrl }: { appUrl: (path?: string) => str
             {gIdx === 0 && (
               <div className="section-head">
                 <h2 id="cap-h">
-                  查路、拍下、反映、验真。 <span className="muted">四件事在手机上直接完成。</span>
+                  查路、拍下、催办、实测。 <span className="muted">从发现路障到真正好走，全流程透明可查。</span>
                 </h2>
               </div>
             )}
@@ -446,22 +453,22 @@ export function WorkflowSection() {
       <div className="wrap">
         <div className="grid">
           <div className="span-5 stack-5">
-            <h2 id="workflow-h">一张照片经过四道处理</h2>
+            <h2 id="workflow-h">从拍下路障到实际走通</h2>
             <p>
-              照片上传后缩放至 1000×1000 进入通义千问视觉模型，单次调用完成审核、9 类分级与隐私定位，服务端用 sharp 立即擦除 EXIF 并打码。
+              照片上传后经通义千问视觉模型单次完成审核、9 类分级与隐私定位，服务端用 sharp 立即擦除 EXIF 并打码，随后进入 48 小时信息保鲜、工单回执与双层验收闭环。
             </p>
             <ul className="rows">
               <li>
-                <span className="rows__name">50 米防重复</span>
-                <p>提交前自动扫描 50 米内未整改记录，点一下即转为「我也遇到」避免扎堆。</p>
+                <span className="rows__name">48 小时保鲜与 50 米防重复</span>
+                <p>每条点位标明发现与最近确认时间，超 48 小时自动提示可能过期；提交前扫描 50 米内未整改记录，一键转为「我也遇到」。</p>
               </li>
               <li>
-                <span className="rows__name">防绕过隐私保护</span>
-                <p>相册照片本地解析拍摄定位后全程抹除 EXIF，手动补涂仅回传坐标由服务端叠加到审核原图，姓名电话只存本机。</p>
+                <span className="rows__name">防绕过脱敏与工单台账</span>
+                <p>相册图本地读定位并全程抹除 EXIF，上传工单回执同样自动打码姓名手机号；登记受理单位与单号后，超期未办自动生成催办文案。</p>
               </li>
               <li>
-                <span className="rows__name">AI 前后对比验真</span>
-                <p>复查时由视觉模型对比原图与新照，确认障碍清理打上「AI 核验已整改」标记。</p>
+                <span className="rows__name">AI 照片初审 + 实测走通</span>
+                <p>AI 前后对比仅作「照片初审」，确认表面清理后由轮椅、视障、婴儿车或助行长者现场走一遍，确认好走才盖章「实测可通行」。</p>
               </li>
             </ul>
             <p>
@@ -592,6 +599,9 @@ export function LandingFooter({ appUrl }: { appUrl: (path?: string) => string })
               <ul>
                 <li>
                   <a href={appUrl()}>无障碍地图</a>
+                </li>
+                <li>
+                  <a href={appUrl('/pilot')}>校园闭环试点</a>
                 </li>
                 <li>
                   <a href={appUrl('/report')}>城市体检报告</a>

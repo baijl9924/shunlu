@@ -21,7 +21,7 @@ const Pilot = lazy(() => import('./pages/Pilot'));
 const Admin = lazy(() => import('./pages/Admin'));
 const Landing = lazy(() => import('./pages/Landing'));
 
-/** 在原生 APK 或 app.* 子域名下，根路径 / 直接进应用；主站（如 www.shunlu.cc.cd）下，/ 进入官网下载页 */
+/** 在原生 APK 或 app.* 子域名下，根路径 / 直接进应用；主站（如 www.shunlu.org）下，/ 进入官网下载页 */
 export const isAppEntryHost = () => Capacitor.isNativePlatform() || window.location.hostname.startsWith('app.');
 export const appHomePath = () => (isAppEntryHost() ? '/' : '/app');
 

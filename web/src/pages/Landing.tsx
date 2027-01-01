@@ -55,7 +55,7 @@ export default function Landing() {
         .catch(() => {}),
     ]);
     return () => ctrl.abort();
-  }, []);
+  }, [prodBaseDomain]);
 
   useEffect(() => {
     const win = window as unknown as { __TASTE_MOUNTED__?: boolean };
@@ -88,7 +88,7 @@ export default function Landing() {
     ? `线上已标记 ${stats.issues} 处路障，核实整改 ${stats.fixed} 处，累计 ${stats.confirmations} 次市民确认，覆盖 ${stats.cities} 座城市。`
     : '打开地图查看市民上报和最新处理进展。';
 
-  const versionLabel = ver ? `v${ver.version}` : 'v1.4.0';
+  const versionLabel = ver ? `v${ver.version}` : 'v1.5.0';
 
   return (
     <>

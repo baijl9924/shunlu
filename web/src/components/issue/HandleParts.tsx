@@ -219,7 +219,7 @@ export function ReopenPanel({
             <>
               <p className="text-[12.5px] leading-relaxed text-amber-950">
                 {needPhotoToReopen
-                  ? '该点此前已通过 AI 核验或管理员办结，请填写复发说明并上传最新现场照片后重新开启。'
+                  ? '该点此前已通过实测验收、AI 初审或管理员办结，请填写复发说明并上传最新现场照片后重新开启。'
                   : '共享单车等动态占压若反复出现，请简述复发情况（至少 4 字）或附现场照后重新开启。'}
               </p>
               <input
