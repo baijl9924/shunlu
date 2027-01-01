@@ -241,6 +241,7 @@ describe('Static caching, SPA fallback boundaries, hidden upload access & global
     assert.equal(spaRoute.headers.get('cache-control'), 'no-cache');
     assert.match(spaRoute.headers.get('content-type') || '', /text\/html/);
     assert.match(spaRoute.headers.get('content-security-policy') || '', /child-src 'self' blob:/);
+    assert.match(spaRoute.headers.get('content-security-policy') || '', /https:\/\/\*\.qpic\.cn/);
 
     // APK 缺失时返回 404 JSON + no-store，绝不回退 200 text/html；存在时支持 HEAD 与断点续传 Range 206/416
     const missingApk = await app.request('/shunlu.apk');

@@ -20,15 +20,15 @@ export const FALLBACK_HERO_ROWS: HeroRow[] = [
 ];
 
 export const APP_FRAME_ROWS = [
-  { abbr: '朝', tone: '1', place: '朝阳区 · 前进大街', subject: '盲道砖大面积碎裂中断', status: '已整改', cls: 'is-done', age: '2天前' },
+  { abbr: '朝', tone: '1', place: '朝阳区 · 前进大街', subject: '盲道砖大面积碎裂中断', status: '已走通', cls: 'is-done', age: '2天前' },
   { abbr: '朝', tone: '3', place: '朝阳区 · 修正路', subject: '共享单车占压盲道', status: '待反映', cls: '', age: '14分' },
   { abbr: '南', tone: '4', place: '南关区 · 人民大街', subject: '缘石坡道高差过大', status: '已反映', cls: 'is-you', age: '3时' },
   { abbr: '宽', tone: '2', place: '宽城区 · 铁北二路', subject: '过街天桥缺少扶手', status: '已反映', cls: 'is-you', age: '6时' },
-  { abbr: '绿', tone: '5', place: '绿园区 · 西安大路', subject: '施工围挡占压盲道', status: '已整改', cls: 'is-done', age: '1天前' },
+  { abbr: '绿', tone: '5', place: '绿园区 · 西安大路', subject: '施工围挡占压盲道', status: '看照片清理', cls: 'is-you', age: '1天前' },
   { abbr: '二', tone: '1', place: '二道区 · 吉林大路', subject: '无障碍坡道出口破损', status: '待反映', cls: '', age: '1天前' },
   { abbr: '南', tone: '3', place: '南关区 · 自由大路', subject: '井盖沉降导致盲道错台', status: '待反映', cls: '', age: '2天前' },
   { abbr: '朝', tone: '4', place: '朝阳区 · 卫星路', subject: '人行通道立柱间距过窄', status: '已反映', cls: 'is-you', age: '3天前' },
-  { abbr: '净', tone: '2', place: '净月区 · 生态大街', subject: '地铁口无障碍电梯停运', status: '已整改', cls: 'is-done', age: '4天前' },
+  { abbr: '净', tone: '2', place: '净月区 · 生态大街', subject: '地铁口无障碍电梯停运', status: '已走通', cls: 'is-done', age: '4天前' },
   { abbr: '朝', tone: '5', place: '朝阳区 · 硅谷大街', subject: '商业体入口台阶无坡道', status: '待反映', cls: '', age: '5天前' },
 ];
 

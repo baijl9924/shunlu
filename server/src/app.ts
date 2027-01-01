@@ -45,12 +45,12 @@ const CSP_HEADER = [
   "object-src 'none'",
   "frame-ancestors 'self'",
   "form-action 'self'",
-  "img-src 'self' data: blob: https://*.qq.com https://*.gtimg.com https://*.map.gtimg.com",
+  "img-src 'self' data: blob: https://*.qq.com https://*.gtimg.com https://*.map.gtimg.com https://*.qpic.cn",
   "font-src 'self' data:",
   "style-src 'self' 'unsafe-inline'",
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
-  "connect-src 'self' https://*.qq.com https://*.gtimg.com https://*.map.gtimg.com https://www.shunlu.org https://app.shunlu.org https://www.shunlu.cc.cd https://app.shunlu.cc.cd",
+  "connect-src 'self' https://*.qq.com https://*.gtimg.com https://*.map.gtimg.com https://*.qpic.cn https://www.shunlu.org https://app.shunlu.org https://www.shunlu.cc.cd https://app.shunlu.cc.cd",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://map.qq.com https://mapapi.qq.com https://*.qq.com https://*.gtimg.com https://*.map.gtimg.com",
 ].join('; ');
 

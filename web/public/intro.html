@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>顺路：城市无障碍路障地图、避障路线与填单工具（作品图文介绍）</title>
-<meta name="description" content="AI 青年行 · 2026 高校好事计划入选潜力支持项目（吉林大学团队）：说明顺路为什么做、出门前查顺路避障与 48 小时时效保鲜、可追踪 12345 工单台账、AI 照片初审加实际使用者实测验收与校园闭环试点。">
+<meta name="description" content="AI 青年行 · 2026 高校好事计划入选潜力支持项目（吉林大学团队）：说明顺路为什么做、出门前查顺路避障与未记录标灰提示、固定法条 12345 工单台账、按人群 300 米现场走通确认、125% 大字模式与校园闭环试点。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="顺路：城市无障碍路障地图、避障路线与填单工具">
-<meta property="og:description" content="出门前先查这一路顺不顺与 48 小时新鲜度；随手拍自动识别 9 类问题、打码人脸车牌、生成可追踪 12345 工单，整改后先过 AI 照片初审，再由轮椅与视障等实际使用者实测走通。">
+<meta property="og:description" content="出门前先查这一路能不能走，未记录路线标灰提示未知；拍下被占盲道或破损坡道，自动打码人脸车牌、防重复网图、生成带固定法条的 12345 文书与工单台账，修好后由轮椅或视障用户现场走通才算真正能走。">
 <meta property="og:image" content="https://www.shunlu.org/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
@@ -131,6 +131,18 @@
 @media (max-width: 1023px) { .imp-frame { min-height: 0; } }
 @media (max-width: 639px) { .imp-frame { padding: var(--s-4); gap: var(--s-4); } }
 
+/* 解除 1280px+ 桌面矮屏对内容较长分屏的固定 100svh 锁死，彻底消除下一屏标题与正文重叠 */
+@media (min-width: 1280px) {
+  main > section#guide,
+  main > section#scenarios,
+  main > section#architecture,
+  main > section#impact { height: auto; min-height: 100svh; }
+  main > section#guide > .wrap,
+  main > section#scenarios > .wrap,
+  main > section#architecture > .wrap,
+  main > section#impact > .wrap { height: auto; }
+}
+
 /* Print / Ctrl+P export for competition Q08 */
 @media print {
   @page { size: A4; margin: 12mm; }
@@ -160,8 +172,8 @@
             </div>
             <div class="menu-col span-3">
               <p class="t-label">交付与合规</p>
-              <a href="#screens">实机界面<span>查顺路、时效保鲜、工单台账与实测验收</span></a>
-              <a href="#architecture">AI 架构与隐私<span>多模态流水线、防绕过脱敏与双层验收</span></a>
+              <a href="#screens">实机界面<span>查顺路、未记录标灰、固定法条与现场走通</span></a>
+              <a href="#architecture">AI 架构与隐私<span>多模态流水线、dHash 防重与合规防护</span></a>
               <a href="#impact">改变与规划<span>服务对象与三阶段推进计划</span></a>
             </div>
           </div>
@@ -187,40 +199,40 @@
     <div class="wrap">
       <div class="hero-text grid hero__grid">
         <div class="hero__text span-5">
-          <h1 id="hero-h">城市无障碍<br>路障地图与避障</h1>
-          <p class="hero__lead">出门前先查「这一路顺不顺」并看清每处路障的 48 小时新鲜度；路过随手拍由 qwen3-vl-plus 识别 9 类问题、50 米防重复、自动打码人脸车牌、生成 12345/12315 反映文本与可追踪工单，整改后经 AI 照片初审并由轮椅与视障等实际使用者实测走通。</p>
+          <h1 id="hero-h">出门前，先看看<br>这条路能不能走</h1>
+          <p class="hero__lead">出门前先查「这一路能不能走」，没有记录的路标灰提示未知；路过随手拍由 qwen3-vl-plus 识别 9 类问题、50 米防重复、自动遮挡人脸车牌、生成附固定《无障碍环境建设法》条文的 12345/12315 反映文书与工单台账；修好后需轮椅或视障用户在现场 300 米内走通确认才标绿。</p>
           <div class="btn-row">
             <a class="btn btn--primary" href="https://app.shunlu.org">打开无障碍地图<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
             <a class="btn btn--secondary" href="#guide">查看 15 秒体验步骤</a>
           </div>
-          <p class="hero__proof" id="intro-proof">AI 青年行 · 2026 高校好事计划入选潜力支持项目。线上已标记 12 处路障，核实整改 3 处，累计 20 次市民确认，覆盖 3 座城市。</p>
+          <p class="hero__proof" id="intro-proof">AI 青年行 · 2026 高校好事计划入选潜力支持项目。打开地图查看市民现场记录与最新通行状况。</p>
         </div>
         <div class="hero__art span-6 start-7" role="img" aria-label="顺路无障碍路障列表与视觉大模型识别打码状态" data-fx="painterly-landscape" data-fx-seed="19" data-fx-palette='{"bg":"#c9d4c5","surface":"#dce3d8","ink":"#1f2920","accent":"#5f8463"}' data-fx-params='{"blur":1,"brush":0.35,"slope":0,"hillY":0.3,"horizon":0.62,"drift":0.05}'>
           <div class="ly-piece ly-piece--main sl-win" aria-hidden="true">
             <div class="sl-win__bar"><span class="sl-win__dots"><i></i><i></i><i></i></span><span>顺路 · 长春市无障碍地图</span></div>
             <div class="sl-win__body">
               <div class="sl-side">
-                <span class="is-on"><i></i>地图列表</span><span><i></i>查顺路</span><span><i></i>随手拍</span><span><i></i>体检报告</span>
+                <span class="is-on"><i></i>地图列表</span><span><i></i>查顺路</span><span><i></i>校园试点</span><span><i></i>城市报告</span>
                 <span class="sl-side__label">筛选项</span><span><i></i>盲道被占</span><span><i></i>坡道破损</span>
               </div>
               <div class="sl-main">
-                <div class="sl-main__head"><p class="sl-main__title">长春市记录</p><span class="sl-btn">示例图试玩</span></div>
-                <div class="sl-tabs"><span class="is-on" id="intro-tab-all">全部 12</span><span>待反映</span><span id="intro-tab-fixed">已整改 3</span></div>
+                <div class="sl-main__head"><p class="sl-main__title">市民实拍记录</p><span class="sl-btn">示例图试玩</span></div>
+                <div class="sl-tabs"><span class="is-on" id="intro-tab-all">全部</span><span>待反映</span><span id="intro-tab-fixed">已修好</span></div>
                 <div class="sl-rows">
-                  <div class="sl-row"><img src="/screenshots/thumb-barrier.webp" width="96" height="96" alt=""><div><b>盲道砖大面积碎裂中断</b><small>朝阳区前进大街 · 盲道断头或损坏</small></div><span class="sl-chip">已整改</span></div>
+                  <div class="sl-row"><img src="/screenshots/thumb-barrier.webp" width="96" height="96" alt=""><div><b>盲道砖大面积碎裂中断</b><small>朝阳区前进大街 · 盲道断头或损坏</small></div><span class="sl-chip">已修好</span></div>
                   <div class="sl-row"><span class="sl-thumb" style="background:#dce6f5"></span><div><b>共享单车与私家车占压盲道</b><small>朝阳区修正路 · 盲道被占用</small></div><span class="sl-chip sl-chip--open">待反映</span></div>
                   <div class="sl-row"><span class="sl-thumb" style="background:#e8dfd0"></span><div><b>人行横道缘石坡道高差过大</b><small>南关区人民大街 · 坡道过陡</small></div><span class="sl-chip sl-chip--warn">已反映</span></div>
                   <div class="sl-row"><span class="sl-thumb" style="background:#dfe7dd"></span><div><b>过街天桥楼梯缺少无障碍扶手</b><small>宽城区铁北二路 · 台阶没有扶手</small></div><span class="sl-chip sl-chip--warn">已反映</span></div>
-                  <div class="sl-row"><span class="sl-thumb" style="background:#e5e7eb"></span><div><b>施工围挡封堵人行盲道入口</b><small>绿园区西安大路 · 盲道被占用</small></div><span class="sl-chip">已整改</span></div>
+                  <div class="sl-row"><span class="sl-thumb" style="background:#e5e7eb"></span><div><b>施工围挡封堵人行盲道入口</b><small>绿园区西安大路 · 盲道被占用</small></div><span class="sl-chip">已修好</span></div>
                 </div>
               </div>
             </div>
           </div>
           <div class="ly-piece ly-piece--note sl-card" aria-hidden="true">
-            <div class="sl-card__row"><p class="sl-card__title">qwen3-vl-plus 识别完成</p><span class="sl-chip">已脱敏</span></div>
-            <div class="sl-note__line"><i class="warn">!</i><span><b>盲道被占用</b> · 隐患高 · 50m 无重复</span></div>
-            <div class="sl-note__line"><i>✓</i><span>已清除 EXIF 并打码 <b>2 处</b>人脸车牌</span></div>
-            <div class="sl-note__line"><i>✓</i><span>生成 <b>12345 / 12315</b> 规范反映文本</span></div>
+            <div class="sl-card__row"><p class="sl-card__title">自动识别与隐私保护</p><span class="sl-chip">已脱敏</span></div>
+            <div class="sl-note__line"><i class="warn">!</i><span><b>盲道被占用</b> · 50m 防重 · dHash 核验</span></div>
+            <div class="sl-note__line"><i>✓</i><span>清除拍摄位置信息并打码人脸与车牌</span></div>
+            <div class="sl-note__line"><i>✓</i><span>程序固定拼接 <b>12345 / 12315</b> 准确法条</span></div>
           </div>
         </div>
       </div>
@@ -236,22 +248,22 @@
           <p>我国约有 8500 万残疾人和 3 亿老年人。现有导航只标静态设施，不标此刻哪段盲道被占；向 12345 反映需要查地址、写描述并顾虑路人隐私；反映后既无地图沉淀，也看不到整改回响。顺路不做投诉孤岛，把规范反映缩到 10 秒并汇成动态避障地图。</p>
           <ul class="rows">
             <li>
-              <span class="rows__name">体验第一步 · 查沿途顺不顺</span>
-              <p>打开 app.shunlu.org，点顶部搜索栏选目的地发起「查顺路」，查看沿途路障高亮与三人群语音播报。</p>
+              <span class="rows__name">体验第一步 · 查沿途能不能走</span>
+              <p>打开 app.shunlu.org，点顶部搜索栏选目的地发起「查顺路」，查看沿途路障高亮、未记录路段标灰未知提示与三人群语音播报。</p>
               <span class="rows__value">01</span>
             </li>
             <li>
               <span class="rows__name">体验第二步 · 示例图试玩</span>
-              <p>点底部蓝色相机，选「用示例图试玩 AI 识别」，免注册调用真实 qwen3-vl-plus 完成识别、自动打码与手动补涂。</p>
+              <p>点底部蓝色相机，选「用示例图试玩 AI 识别」，免注册完成问题识别、自动遮挡人脸车牌与手动补涂。</p>
               <span class="rows__value">02</span>
             </li>
             <li>
-              <span class="rows__name">体验第三步 · 看文书与报告</span>
-              <p>查看 12345/12315 规范反映文本预览（不写入地图），切「报告」查看城市无障碍健康度与整改建议。</p>
+              <span class="rows__name">体验第三步 · 看文书与城市报告</span>
+              <p>查看附带固定《无障碍环境建设法》条文的 12345/12315 反映文本预览（不写入地图），切「报告」查看真实记录概况与整改建议。</p>
               <span class="rows__value">03</span>
             </li>
           </ul>
-          <p><a class="link" id="intro-apk-link" href="https://www.shunlu.org/shunlu.apk">下载正式签名 Android APK（v1.5.0）</a></p>
+          <p><a class="link" id="intro-apk-link" href="https://www.shunlu.org/shunlu.apk">下载正式签名 Android APK（v1.5.1）</a></p>
         </div>
         <div class="frame frame--photo guide-photo span-6 start-7">
           <img class="frame__img" src="/demo-barrier.jpg" width="1200" height="896" alt="城市街头黄色盲道被共享单车与私家车占压的实景路障照片" loading="lazy">
@@ -270,28 +282,28 @@
           <ul class="rows">
             <li>
               <span class="rows__name">通勤与校园步行</span>
-              <p>路过盲道被占或坡道破损，现场拍或相册选图（自动读拍摄坐标），50 米防重复提示避免扎堆标点。</p>
+              <p>路过盲道被占或坡道破损，现场拍或相册选图（无拍摄坐标时须手动选点，绝不静默定位），50 米防重复提示避免扎堆标点。</p>
             </li>
             <li>
               <span class="rows__name">轮椅、视障与婴儿车出门避障</span>
-              <p>输入目的地一键查「这一路顺不顺」，地图高亮沿途未整改路障，按三类人群需求切换并语音播报提醒。</p>
+              <p>输入目的地一键查「这一路能不能走」，高亮沿途路障并把未记录路线标灰提示未知，支持 125% 大字模式与三人群语音提醒。</p>
             </li>
             <li>
-              <span class="rows__name">同路段共鸣、照片初审与实测验收</span>
-              <p>点「我也遇到」抬高权重，超 48 小时未复核自动提示过期；整改照先过 AI 照片初审，再由轮椅、视障、婴儿车或助行长者现场走通签收「实测可通行」。</p>
+              <span class="rows__name">同路段共鸣、看照片清理与按人群走通</span>
+              <p>点「我也遇到」抬高优先级，占道超 48 小时自动提示可能已变化；复查照片核对通过只标「看照片已清理」，须轮椅或视障者在现场 300 米内按项走通才对相应人群标绿。</p>
             </li>
             <li>
-              <span class="rows__name">校园闭环试点与青协集中体检</span>
-              <p>在吉林大学前卫南区开展校园闭环试点，登记 12345/后勤工单回执并跟踪超期催办，导出带真实闭环率的体检报告递交治理部门。</p>
+              <span class="rows__name">校园闭环试点与志愿集中排查</span>
+              <p>在吉林大学前卫南区开展校园闭环试点，登记 12345/后勤工单回执并跟踪超期催办，导出公开记录报告递交治理部门。</p>
             </li>
           </ul>
         </div>
         <div class="frame sc-frame span-6 start-7" data-visual role="img" aria-label="顺路市民共鸣通知与复查核实清单界面">
           <div class="ui ui-notify" data-ui="notify">
             <ul class="ui-notify__list" data-notify-list>
-              <li class="ui-note"><span class="ui-agent ui-note__av" aria-hidden="true"></span><span class="ui-note__text"><span class="ui-note__title">朝阳区前进大街 · 实测可通行<time>刚刚</time></span><span class="ui-note__body">AI 照片初审通过后，轮椅用户现场走通并签收验收</span></span><span class="ui-btn ui-btn--sm ui-note__btn">查看</span></li>
+              <li class="ui-note"><span class="ui-agent ui-note__av" aria-hidden="true"></span><span class="ui-note__text"><span class="ui-note__title">朝阳区前进大街 · 轮椅人群已走通<time>刚刚</time></span><span class="ui-note__body">看照片清理后，轮椅用户在现场 300 米内完成坡度与宽度核验</span></span><span class="ui-btn ui-btn--sm ui-note__btn">查看</span></li>
               <li class="ui-note"><span class="ui-avatar ui-note__av" data-tone="3">吉</span><span class="ui-note__text"><span class="ui-note__title">修正路盲道 50m 防重合并共鸣<time>8分前</time></span><span class="ui-note__body">一键转为「我也遇到」，已登记 12345 工单回执</span></span></li>
-              <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg></span><span class="ui-note__text"><span class="ui-note__title">长春市体检报告已更新<time>24分前</time></span><span class="ui-note__body">含实测闭环率统计与 3 条 qwen-plus 优先整改建议</span></span></li>
+              <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg></span><span class="ui-note__text"><span class="ui-note__title">长春市无障碍记录报告已更新<time>24分前</time></span><span class="ui-note__body">公开统计发现、已反映、已修好与有人走通进度，附 3 条建议</span></span></li>
             </ul>
           </div>
           <div class="ui ui-panel ui-checks" data-ui="checklist" data-ui-loop>
@@ -302,10 +314,10 @@
             </div>
             <div class="ui-checks__bar"><i data-checks-bar style="--k:0.75"></i></div>
             <ul class="ui-checks__list">
-              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">拍照识别 9 类路障、50m 防重并开启 48h 时效跟踪</span></li>
-              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">抹除 EXIF 并由服务端自动打码人脸、车牌与回执隐私</span></li>
-              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">生成 12345 文书、登记受理单号并追踪超期催办</span></li>
-              <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">AI 照片初审后由轮椅/视障实际使用者现场走通签收</span></li>
+              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">拍照识别 9 类路障、dHash 防重图、50m 查重与 48h 保鲜</span></li>
+              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">抹除 EXIF 并自动打码人脸、车牌与工单回执敏感信息</span></li>
+              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">程序固定拼接法条生成 12345 文书并登记受理单号</span></li>
+              <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">修好后由轮椅或视障者在现场 300 米内按项走通确认</span></li>
             </ul>
           </div>
         </div>
@@ -322,8 +334,8 @@
         </div>
         <div class="grid">
           <article class="card card--row card--open span-6">
-            <h3>出门前查「这一路顺不顺」与点聚合地图</h3>
-            <p>支持腾讯地图 MarkerCluster 点聚合、地点路障双搜索与步行路线避障排查，按轮椅、视障与婴儿车视角高亮沿途路障并语音提醒。</p>
+            <h3>出门前查「这一路能不能走」与点聚合地图</h3>
+            <p>支持腾讯地图 MarkerCluster 点聚合、地点路障双搜索与步行路线避障排查；没有记录的路标灰提示未知，按轮椅、视障与婴儿车视角语音播报提醒。</p>
             <div class="panel" data-fx="gradient-mesh" data-fx-seed="11" data-fx-params='{"speed":0,"drift":0}'>
               <div class="stage stage--fade-b">
                 <div class="at-rise fit" style="--fit-max:268px;--ax:max(24px, 50% - 134px);--ay:24px;--ay-sm:16px">
@@ -335,8 +347,8 @@
             </div>
           </article>
           <article class="card card--row card--open span-6">
-            <h3>识别 9 类问题、50 米防重复与自动打码</h3>
-            <p>qwen3-vl-plus 单次完成审图、分类与人脸车牌定位，相册图本地读拍摄坐标并全链路抹除 EXIF，手动补涂由服务端安全叠加，50 米内自动防重拍。</p>
+            <h3>识别 9 类问题、dHash 防重图与自动打码</h3>
+            <p>qwen3-vl-plus 单次完成审图、分类与人脸车牌定位，配合 dHash 防重复网图与 50 米空间查重；相册无坐标图须手动选点，全链路抹除 EXIF 并由服务端安全补涂。</p>
             <div class="panel" data-fx="gradient-mesh" data-fx-seed="22" data-fx-params='{"speed":0,"drift":0}'>
               <div class="stage stage--fade-b">
                 <div class="at-rise fit" style="--fit-max:268px;--ax:max(24px, 50% - 134px);--ay:24px;--ay-sm:16px">
@@ -351,26 +363,26 @@
       </div>
       <div class="grid">
         <article class="card card--row card--open span-6">
-          <h3>12345 工单台账与双层实测验收</h3>
-          <p>依据《无障碍环境建设法》生成规范反映文本并登记受理单位、单号与脱敏回执，超期自动提示催办；整改照经 AI 照片初审后，由轮椅或视障者现场走一遍才标「实测可通行」。</p>
+          <h3>首屏通行结论、固定法条文书与现场走通</h3>
+          <p>详情页首屏直接展示「现在能走吗」结论卡；程序固定拼接《无障碍环境建设法》对应条文生成 12345 反映文本与工单台账；修好后需轮椅或视障者在现场 300 米内按项走通才标绿。</p>
           <div class="panel" data-fx="gradient-mesh" data-fx-seed="33" data-fx-params='{"speed":0,"drift":0}'>
             <div class="stage stage--fade-b">
               <div class="at-rise fit" style="--fit-max:268px;--ax:max(24px, 50% - 134px);--ay:24px;--ay-sm:16px">
                 <a class="m-zoom sl-phone" href="https://app.shunlu.org" style="display:block">
-                  <img class="frame__img" src="/screenshots/03-detail-12345.png" width="370" height="640" alt="顺路问题详情页、语音播报与 12345 反映文本实机截图" loading="lazy">
+                  <img class="frame__img" src="/screenshots/03-detail-12345.png" width="370" height="640" alt="顺路问题详情页、通行结论与 12345 反映文本实机截图" loading="lazy">
                 </a>
               </div>
             </div>
           </div>
         </article>
         <article class="card card--row card--open span-6">
-          <h3>汇总城市健康度与 AI 整改建议</h3>
-          <p>按城市与区县计算健康度（小样本自动标注「局部参考」），由 qwen-plus 给出 3 条整改建议，支持语音听报告、自适应长图保存与导出 PDF。</p>
+          <h3>汇总城市真实记录与 AI 整改建议</h3>
+          <p>按城市与区县公开展示发现、已反映、已修好与有人走通的真实记录与近 7 天变化，由 qwen-plus 给出 3 条整改建议，支持语音听报告、长图保存与导出 PDF。</p>
           <div class="panel" data-fx="gradient-mesh" data-fx-seed="44" data-fx-params='{"speed":0,"drift":0}'>
             <div class="stage stage--fade-b">
               <div class="at-rise fit" style="--fit-max:268px;--ax:max(24px, 50% - 134px);--ay:24px;--ay-sm:16px">
                 <a class="m-zoom sl-phone" href="https://app.shunlu.org/report" style="display:block">
-                  <img class="frame__img" src="/screenshots/04-report.png" width="370" height="640" alt="顺路城市无障碍体检报告与整改建议实机截图" loading="lazy">
+                  <img class="frame__img" src="/screenshots/04-report.png" width="370" height="640" alt="顺路城市无障碍记录报告与整改建议实机截图" loading="lazy">
                 </a>
               </div>
             </div>
@@ -385,20 +397,20 @@
     <div class="wrap">
       <div class="grid">
         <div class="span-5 stack-5">
-          <h2 id="arch-h">多模态流水线与隐私合规</h2>
-          <p>React 19、Node.js 22、Hono、SQLite 与 Capacitor 8 构成模块化全栈架构，前端按路由代码分割懒加载（业务入口约 13 kB gzip），配套单元测试、安全加固测试与闭环回归测试。</p>
+          <h2 id="arch-h">多模态流水线与合规防护</h2>
+          <p>React 19、Node.js 22、Hono、SQLite 与 Capacitor 8 构成模块化全栈架构，前端按路由懒加载（业务入口约 13 kB gzip），全站 rem 阶梯支持 125% 大字模式，配套 68 项单元测试、安全与闭环回归测试及 CI 门禁拦截部署。</p>
           <ul class="rows">
             <li>
-              <span class="rows__name">视觉识别、照片初审与实测验收</span>
-              <p>qwen3-vl-plus 缩放 1000×1000 单次完成审图、9 类分级与隐私定位，复查仅作「AI 照片初审」，再由轮椅、视障、婴儿车或助行长者现场走通签收；qwen-plus 撰写 12345 文书与建议。</p>
+              <span class="rows__name">视觉识别、dHash 防重与法条硬编码</span>
+              <p>qwen3-vl-plus 缩放 1000×1000 单次完成审图、9 类分级与隐私定位，服务端以 64-bit dHash 拦截重复网图转人工复核；《无障碍环境建设法》第 21/23/24/26/28/62 条由程序按分类硬编码拼接并过滤模型编造条号；整改后须由对应人群在现场 300 米内按项走通确认。</p>
             </li>
             <li>
-              <span class="rows__name">防绕过隐私与工单回执脱敏</span>
-              <p>sharp 擦除 EXIF 并打码人脸车牌及工单回执中的姓名手机号，手动补涂仅传坐标由服务端叠加在审核原图，草稿图禁止公网直访；可信反代 IP 限流、50 米空间查重与游客配额隔离。</p>
+              <span class="rows__name">防绕过隐私、权限隔离与数据清理</span>
+              <p>sharp 擦除 EXIF 并打码人脸、车牌与回执敏感信息，草稿图禁止公网直访；相册无坐标图不静默读取当前定位；单位身份须管理员授权，安全确认去积分防刷；用户删除记录满 7 天彻底物理清理，并支持自助注销账号。</p>
             </li>
             <li>
-              <span class="rows__name">高可用、自动备份与开源</span>
-              <p>后端地理编码、地点搜索与步行规划在腾讯接口受限时自动切换 OpenStreetMap Nominatim 与 OSRM（前端无地图引擎时自动切换列表视图）；密码使用加盐 scrypt，CI 部署前自动在线备份 SQLite，仓库含 MIT LICENSE 与 THIRD_PARTY_NOTICES.md。</p>
+              <span class="rows__name">地图降级、安全认证与自动备份</span>
+              <p>地点搜索与步行规划使用腾讯位置服务（不可用时分别提示地图选点或降级为带警示的直线估算），逆地址解析兜底对 OpenStreetMap Nominatim 严格限速 1 次/秒；密码加盐 scrypt、会话令牌 SHA-256 落库，CI 部署前自动备份 SQLite，MIT 协议开源。</p>
             </li>
           </ul>
           <p><a class="link" href="https://github.com/baijl9924/shunlu" target="_blank" rel="noreferrer">查看 GitHub 完整源码</a></p>
@@ -411,15 +423,15 @@
                   "layout": "lanes",
                   "curve": "curve",
                   "ground": "dots",
-                  "alt": "一张路障照片经由 qwen3-vl-plus 并行完成 EXIF 清除与服务端打码、48 小时时效动态地图与 50 米防重复、12345 文书与回执台账，最终经由 AI 照片初审与实际使用者实测走通完成闭环。",
-                  "input": { "label": "现场照片", "icon": "ui:camera", "meta": "1000px" },
+                  "alt": "一张路障照片经由 qwen3-vl-plus 与 64-bit dHash 并行完成 EXIF 清除与服务端打码、未记录标灰与 48 小时保鲜地图、程序硬编码法条 12345 文书与回执台账，最终由实际使用者在现场 300 米内按人群走通确认。",
+                  "input": { "label": "现场照片", "icon": "ui:camera", "meta": "64-bit dHash" },
                   "core": { "label": "qwen3-vl-plus", "icon": "ui:cpu" },
                   "lanes": [
-                    { "label": "隐私打码", "icon": "ui:shield", "meta": "sharp" },
-                    { "label": "时效与路线", "icon": "ui:map-pin", "meta": "48h 保鲜" },
-                    { "label": "文书与工单", "icon": "ui:file-text", "meta": "回执追踪" }
+                    { "label": "隐私打码", "icon": "ui:shield", "meta": "7天彻底清理" },
+                    { "label": "路线与保鲜", "icon": "ui:map-pin", "meta": "未记录标灰" },
+                    { "label": "固定法条工单", "icon": "ui:file-text", "meta": "防编造条号" }
                   ],
-                  "output": { "label": "初审 + 实测闭环", "icon": "ui:circle-check-big", "done": true }
+                  "output": { "label": "300m 按人群走通", "icon": "ui:circle-check-big", "done": true }
                 }
               </script>
             </div>
@@ -438,17 +450,17 @@
           <ul class="rows">
             <li>
               <span class="rows__name">出行不便群体与家庭</span>
-              <p>出门前查「这一路顺不顺」，按轮椅、视障与婴儿车视角听语音避障提醒。</p>
+              <p>出门前查「这一路能不能走」，未记录路段标灰提示未知，按轮椅、视障与婴儿车视角听语音避障提醒，并支持 125% 大字模式。</p>
               <span class="rows__value">避障</span>
             </li>
             <li>
               <span class="rows__name">高校学生与热心市民</span>
-              <p>免注册 10 秒完成拍照、防重拍与填单，通过 AI 对比验真与海报看见整改回响。</p>
+              <p>免注册 10 秒完成拍照、防重拍与填单，通过复查照片对比、工单进度与长图海报看见整改回响。</p>
               <span class="rows__value">参与</span>
             </li>
             <li>
               <span class="rows__name">高校后勤与街道部门</span>
-              <p>按区县获取带定位与现场凭证的体检报告，精准处置高危点位。</p>
+              <p>经管理员授权获得单位身份，按区县获取带定位与现场凭证的记录报告，精准处置高危点位。</p>
               <span class="rows__value">治理</span>
             </li>
             <li>
@@ -457,8 +469,8 @@
               <span class="rows__value">已达成</span>
             </li>
             <li>
-              <span class="rows__name">阶段二 · 真实闭环与校园试点</span>
-              <p>已上线 48 小时时效衰减、可追踪 12345 工单台账、AI 照片初审加实际使用者实测验收，在吉林大学前卫南区率先跑通校园样板闭环。</p>
+              <span class="rows__name">阶段二 · 安全合规升级与校园试点</span>
+              <p>已上线未记录路线标灰未知、按人群 300 米现场走通、固定法条文书、单位身份授权、125% 大字模式与自助注销，并在吉林大学前卫南区开展校园闭环试点。</p>
               <span class="rows__value">进行中</span>
             </li>
             <li>
@@ -535,11 +547,15 @@
 fetch('/api/stats').then(function(r){ return r.ok ? r.json() : null; }).then(function(s){
   if (!s || typeof s.issues !== 'number') return;
   var el = document.getElementById('intro-proof');
-  if (el) el.textContent = 'AI 青年行 · 2026 高校好事计划入选潜力支持项目。线上已标记 ' + s.issues + ' 处路障，核实整改 ' + s.fixed + ' 处，累计 ' + s.confirmations + ' 次市民确认，覆盖 ' + s.cities + ' 座城市。';
+  if (el) {
+    el.textContent = s.issues < 20
+      ? 'AI 青年行 · 2026 高校好事计划入选潜力支持项目。正在征集第一批现场记录，欢迎拍下身边的无障碍路障。'
+      : 'AI 青年行 · 2026 高校好事计划入选潜力支持项目。地图现有 ' + s.issues + ' 处记录，其中已标修好 ' + s.fixed + ' 处、经实际使用者走通 ' + (s.userVerified || 0) + ' 处，覆盖 ' + s.cities + ' 座城市。';
+  }
   var allTab = document.getElementById('intro-tab-all');
   if (allTab) allTab.textContent = '全部 ' + s.issues;
   var fixedTab = document.getElementById('intro-tab-fixed');
-  if (fixedTab) fixedTab.textContent = '已整改 ' + s.fixed;
+  if (fixedTab) fixedTab.textContent = '已修好 ' + s.fixed;
 }).catch(function(){});
 fetch('/api/version').then(function(r){ return r.ok ? r.json() : null; }).then(function(v){
   if (!v || !v.version) return;

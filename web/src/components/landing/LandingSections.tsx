@@ -45,7 +45,7 @@ export function LandingHeader({ appUrl }: { appUrl: (path?: string) => string })
                     12345 工单工作台<span>反映文书、受理回执与超期催办</span>
                   </a>
                   <a href="#capabilities">
-                    实机界面<span>沿途查顺路、时效保鲜与实测验收</span>
+                    实机界面<span>沿途查顺路、未记录标灰与现场走通</span>
                   </a>
                   <a href={appUrl('/pilot')}>
                     校园闭环试点<span>吉林大学前卫南区：发现到走通全流程</span>
@@ -54,10 +54,10 @@ export function LandingHeader({ appUrl }: { appUrl: (path?: string) => string })
                 <div className="menu-col span-3">
                   <p className="t-label">架构与获取</p>
                   <a href="#workflow">
-                    闭环处理链路<span>AI 照片初审与实际使用者实测验收</span>
+                    闭环处理链路<span>自动打码、固定法条与轮椅视障走通</span>
                   </a>
                   <a href="#faq">
-                    常见问题<span>信息保鲜、工单跟进与实测规则</span>
+                    常见问题<span>未记录标灰、隐私保护与大字模式</span>
                   </a>
                   <a href="#download">
                     安装包下载<span>Android 正式签名 APK 与二维码</span>
@@ -173,7 +173,7 @@ export function HeroSection({
                   </span>
                   <span>
                     <i />
-                    体检报告
+                    城市报告
                   </span>
                   <span className="sl-side__label">筛选项</span>
                   <span>
@@ -193,7 +193,7 @@ export function HeroSection({
                   <div className="sl-tabs">
                     <span className="is-on">全部 {heroRows.length}</span>
                     <span>待反映</span>
-                    <span>已整改 {heroRows.filter(r => r.status === 'fixed').length}</span>
+                    <span>已修好 {heroRows.filter(r => r.status === 'fixed').length}</span>
                   </div>
                   <div className="sl-rows">
                     {heroRows.map((row) => (
@@ -217,7 +217,7 @@ export function HeroSection({
                           }`}
                         >
                           {row.status === 'fixed'
-                            ? '已整改'
+                            ? '已修好'
                             : row.status === 'processing'
                               ? '处理中'
                               : row.status === 'reported'
@@ -263,18 +263,18 @@ export function HeroSection({
 
 export function ProductFrameSection({ appUrl }: { appUrl: (path?: string) => string }) {
   const totalCount = APP_FRAME_ROWS.length;
-  const fixedCount = APP_FRAME_ROWS.filter(r => r.status === '已整改').length;
-  const openCount = Math.max(0, totalCount - fixedCount);
+  const verifiedCount = APP_FRAME_ROWS.filter(r => r.status === '已走通').length;
+  const openCount = Math.max(0, totalCount - verifiedCount);
   return (
     <section className="section ground-surface" id="product" aria-labelledby="product-h">
       <div className="wrap">
         <div className="grid">
           <div className="span-5">
-            <h2 id="product-h">一处路障从拍下到整改</h2>
+            <h2 id="product-h">一处路障从拍下到走通</h2>
           </div>
           <div className="span-6 start-7 stack-4">
             <p>
-              按城市与区县汇总市民实拍记录，自动生成附带《中华人民共和国无障碍环境建设法》对应法条的 12345 / 12315 反映文书，支持登记受理单号与脱敏回执、追踪超时未回应点位，并在修好后由轮椅或视障用户现场走通确认。
+              按城市与区县汇总市民实拍记录，由程序按问题类型固定拼接《中华人民共和国无障碍环境建设法》对应条文生成 12345 / 12315 反映文书，支持登记受理单号与脱敏回执、追踪超时未回应点位，并在修好后由轮椅或视障用户现场走通确认。
             </p>
             <p>
               <a className="link" href={appUrl('/pilot')}>
@@ -282,14 +282,14 @@ export function ProductFrameSection({ appUrl }: { appUrl: (path?: string) => str
               </a>
               {' · '}
               <a className="link" href={appUrl('/report')}>
-                查看城市无障碍体检报告
+                查看城市无障碍记录报告
               </a>
             </p>
           </div>
         </div>
         <div className="ui app fill" role="img" aria-label="顺路无障碍路障列表与 12345 反映文书双栏工作台" data-ui-pause-host>
           <div className="app__pane app__pane--list">
-            <div className="ui ui-panel ui-win" data-ui="window" data-open="待反映" data-work="核实中" data-done="已整改">
+            <div className="ui ui-panel ui-win" data-ui="window" data-open="待反映" data-work="核实中" data-done="已走通">
               <div className="ui-win__bar">
                 <span className="ui-dots" aria-hidden="true">
                   <i />
@@ -315,10 +315,10 @@ export function ProductFrameSection({ appUrl }: { appUrl: (path?: string) => str
                     全部点位<em>{totalCount}</em>
                   </span>
                   <span className="ui-win__nav">
-                    未整改<em>{openCount}</em>
+                    未走通<em>{openCount}</em>
                   </span>
                   <span className="ui-win__nav">
-                    已整改<em>{fixedCount}</em>
+                    已走通<em>{verifiedCount}</em>
                   </span>
                   <span className="ui-win__label">分类</span>
                   <span className="ui-win__nav">
@@ -365,19 +365,19 @@ export function ProductFrameSection({ appUrl }: { appUrl: (path?: string) => str
                   近吉林大学南门人行道，多处盲道砖碎裂缺失，导致视障行人通行中断，存在明显磕绊风险。
                 </div>
                 <div className="ui-doc__text">
-                  依据中华人民共和国
+                  依据《中华人民共和国
                   <mark
                     className="ui-doc__mark"
                     data-kind="法规依据"
-                    data-msg="已匹配市政道路养护责任部门，建议拨打 12345 或通过本地政务小程序提交。"
-                    data-where="无障碍环境建设法 · 第二十条"
+                    data-msg="法律条文由程序按问题分类固定拼接，不依赖模型记忆；支持一键拨打 12345 或通过本地政务小程序提交。"
+                    data-where="无障碍环境建设法 · 第二十三、二十六、六十二条"
                   >
                     无障碍环境建设法
                   </mark>
-                  关于无障碍设施日常维护与及时修复的规定，恳请转交市政维护部门核实补铺。
+                  》第二十三条、第二十六条关于无障碍设施应符合国家标准并由责任人维护管理的规定，以及第六十二条关于投诉举报的规定，恳请转交市政维护部门核实补铺。
                 </div>
                 <div className="ui-doc__text">
-                  现场照片已完成 EXIF 清除及路人人脸与机动车车牌马赛克脱敏处理，可供养护人员按定位精准排查。
+                  现场照片已清除拍摄位置信息，并对路人人脸与机动车车牌完成打码处理，可供养护人员按定位精准排查。
                 </div>
                 <div className="ui-doc__text">
                   反映人姓名与联系电话由市民在本地资料卡中自行补充，顺路服务器不采集、不上传个人联系方式。
@@ -386,13 +386,13 @@ export function ProductFrameSection({ appUrl }: { appUrl: (path?: string) => str
               <aside className="ui-doc__note ui-panel is-on" aria-live="polite">
                 <div className="ui-doc__kind">
                   <span className="ui-doc__dot" />
-                  <span data-doc-kind>隐私与防绕过</span>
+                  <span data-doc-kind>隐私保护与本地存储</span>
                 </div>
                 <div className="ui-doc__msg" data-doc-msg>
-                  自动打码 2 处人脸与车牌，手动补涂仅传坐标由服务端叠加，联系方式仅存本机。
+                  自动遮挡人脸与车牌，手动补涂由服务端安全叠加，举报人联系方式仅保存在本机。
                 </div>
                 <div className="ui-doc__where" data-doc-where>
-                  sharp 服务端处理 · localStorage 本地存储
+                  自动遮挡人脸车牌 · 联系方式仅存本机
                 </div>
               </aside>
             </div>
@@ -419,7 +419,7 @@ export function CapabilitiesSection({ appUrl }: { appUrl: (path?: string) => str
             {gIdx === 0 && (
               <div className="section-head">
                 <h2 id="cap-h">
-                  查路、拍下、催办、实测。 <span className="muted">从发现路障到真正好走，全流程透明可查。</span>
+                  查路、拍下、反映、走通。 <span className="muted">从发现路障到真正好走，全流程透明可查。</span>
                 </h2>
               </div>
             )}
@@ -455,20 +455,20 @@ export function WorkflowSection() {
           <div className="span-5 stack-5">
             <h2 id="workflow-h">从拍下路障到实际走通</h2>
             <p>
-              照片上传后经通义千问视觉模型单次完成审核、9 类分级与隐私定位，服务端用 sharp 立即擦除 EXIF 并打码，随后进入 48 小时信息保鲜、工单回执与双层验收闭环。
+              拍下的照片会自动识别 9 类常见问题，核验是否与历史记录重复、清除照片里的位置信息并遮住路人人脸与车牌；提交后按时效保鲜、准确法条工单与现场走通逐级推进。
             </p>
             <ul className="rows">
               <li>
-                <span className="rows__name">48 小时保鲜与 50 米防重复</span>
-                <p>每条点位标明发现与最近确认时间，超 48 小时自动提示可能过期；提交前扫描 50 米内未整改记录，一键转为「我也遇到」。</p>
+                <span className="rows__name">未记录标灰与 48 小时保鲜</span>
+                <p>沿途没有记录的路线标灰提示未知，不误报好走；占道等临时问题超 48 小时没人复核自动提示可能已变化，50 米内已有记录自动提醒合并。</p>
               </li>
               <li>
-                <span className="rows__name">防绕过脱敏与工单台账</span>
-                <p>相册图本地读定位并全程抹除 EXIF，上传工单回执同样自动打码姓名手机号；登记受理单位与单号后，超期未办自动生成催办文案。</p>
+                <span className="rows__name">隐私保护、固定法条与大字模式</span>
+                <p>相册图不含拍摄坐标时不会静默读取当前位置；12345 反映文书固定拼接准确法条；支持 125% 大字模式、删除满 7 天彻底清理与一键注销账号。</p>
               </li>
               <li>
-                <span className="rows__name">AI 照片初审 + 实测走通</span>
-                <p>AI 前后对比仅作「照片初审」，确认表面清理后由轮椅、视障、婴儿车或助行长者现场走一遍，确认好走才盖章「实测可通行」。</p>
+                <span className="rows__name">看照片清理与按人群现场走通</span>
+                <p>复查照片核对通过只标「看照片已清理，还没人走过」；修好后需轮椅、视障、婴儿车或助行用户在现场 300 米内按项走通确认，才对相应人群标绿「有人走过」。</p>
               </li>
             </ul>
             <p>
@@ -604,7 +604,7 @@ export function LandingFooter({ appUrl }: { appUrl: (path?: string) => string })
                   <a href={appUrl('/pilot')}>校园闭环试点</a>
                 </li>
                 <li>
-                  <a href={appUrl('/report')}>城市体检报告</a>
+                  <a href={appUrl('/report')}>城市记录报告</a>
                 </li>
                 <li>
                   <a href="#download">安卓安装包</a>

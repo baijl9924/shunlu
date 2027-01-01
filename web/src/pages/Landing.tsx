@@ -77,7 +77,7 @@ export default function Landing() {
             title: item.title,
             address: [item.address || item.city, item.category].filter(Boolean).join(' · '),
             status: item.status,
-            thumb: item.photo ? assetUrl(item.photo) : '',
+            thumb: item.photo && !item.photo.endsWith('/uploads/') ? assetUrl(item.photo) : '',
             color: ['#dce6f5', '#e8dfd0', '#dfe7dd', '#e5e7eb'][idx % 4],
           }))
         : FALLBACK_HERO_ROWS,
