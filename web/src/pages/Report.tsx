@@ -399,19 +399,19 @@ export default function Report() {
               <button
                 type="button"
                 onClick={copyReportLink}
-                className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-base font-semibold text-ink transition active:scale-[0.98]"
+                className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-600 transition active:scale-[0.98]"
               >
                 <Copy className="h-4 w-4" />
-                复制链接打 PDF
+                复制报告链接
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-base font-semibold text-ink transition active:scale-[0.98]"
+                className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-600 transition active:scale-[0.98]"
               >
                 <Printer className="h-4 w-4" />
-                导出 PDF
+                打印本页
               </button>
             )}
           </div>

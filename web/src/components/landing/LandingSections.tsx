@@ -444,7 +444,7 @@ export function LandingFooter({ appUrl }: { appUrl: (path?: string) => string })
                 <img src="/logo.svg" width={28} height={28} alt="" style={{ borderRadius: 7 }} />
                 顺路
               </a>
-              <p className="footer__lede">城市无障碍路障记录与避障地图 · AI 青年行 2026 高校好事计划入选潜力支持项目 · 吉林大学高校公益开发团队维护。</p>
+              <p className="footer__lede">城市无障碍路障记录与避障地图 · 由吉林大学在校生发起维护 · AI 青年行 2026 高校好事计划入选潜力支持项目。</p>
             </div>
             <div className="span-2 footer__col">
               <h3>产品</h3>

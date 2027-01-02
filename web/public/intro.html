@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>顺路项目说明书：立项背景、技术隐私架构与闭环试点</title>
-<meta name="description" content="AI 青年行 · 2026 高校好事计划入选潜力支持项目（吉林大学团队）：面向评审与合作部门的项目档案，阐述立项痛点、15 秒免注册评审路径、多模态隐私打码与固定法条机制、吉林大学校园试点及三阶段演进规划。">
+<meta name="description" content="AI 青年行 · 2026 高校好事计划入选潜力支持项目：记录顺路的立项初衷、15 秒免注册体验路径、多模态隐私打码与固定法条机制、吉林大学校园试点及后续规划。">
 <meta property="og:type" content="article">
 <meta property="og:title" content="顺路项目说明书：立项背景、技术隐私架构与闭环试点">
-<meta property="og:description" content="吉林大学高校公益开发团队维护：说明顺路为什么做、四类人群协作机制、多模态隐私打码与确定性法条架构、校园单点闭环试点与三阶段孵化规划。">
+<meta property="og:description" content="由吉林大学在校生发起维护的开源无障碍地图：说明顺路为什么做、四类人群协作机制、多模态隐私打码与确定性法条架构、校园单点闭环试点与后续规划。">
 <meta property="og:image" content="https://www.shunlu.org/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
@@ -48,8 +48,8 @@ main > section.dossier-hero > .wrap {
   height: auto;
 }
 .dossier-hero h1 {
-  font-size: clamp(32px, 2.5vw + 18px, 52px);
-  line-height: 1.16;
+  font-size: clamp(28px, 2.1vw + 16px, 44px);
+  line-height: 1.18;
 }
 .dossier-kicker {
   display: inline-flex;
@@ -355,7 +355,6 @@ main > section.dossier-hero > .wrap {
       <div class="nav__item"><a class="nav__link" href="/">返回产品官网</a></div>
     </nav>
     <div class="nav__actions">
-      <button type="button" class="btn btn--secondary btn--sm no-print" data-print-trigger>导出 PDF</button>
       <a class="btn btn--primary" href="https://app.shunlu.org">打开在线地图</a>
     </div>
     <button class="nav__toggle" type="button" aria-expanded="false" aria-label="菜单">
@@ -389,7 +388,7 @@ main > section.dossier-hero > .wrap {
           </ol>
           <div class="btn-row">
             <a class="btn btn--primary" href="https://app.shunlu.org/capture">免注册试玩示例识别<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
-            <button type="button" class="btn btn--secondary no-print" data-print-trigger>打印 / 导出 A4 说明书</button>
+            <a class="btn btn--secondary" href="https://app.shunlu.org/pilot">查看校园试点</a>
           </div>
           <dl class="hero-facts">
             <div>
@@ -413,7 +412,7 @@ main > section.dossier-hero > .wrap {
               <img src="/screenshots/demo-barrier-blurred.jpg" width="1200" height="896" fetchpriority="high" alt="街头黄色盲道被共享单车与机动车占压的脱敏现场照片，机动车车牌已自动打码">
               <figcaption class="dossier-card__caption">
                 <span>自动遮挡人脸车牌并剥离 EXIF 拍摄元数据</span>
-                <span>吉林大学公益团队</span>
+                <span>实拍脱敏示意</span>
               </figcaption>
             </figure>
             <div class="dossier-card__body">
@@ -579,7 +578,7 @@ main > section.dossier-hero > .wrap {
             </li>
             <li>
               <span class="rows__name">校园后勤、物业与街道部门</span>
-              <p>经管理员核验授予官方单位身份后，可在线认领点位、标注责任单位与预计完成日期，直接导出片区真实闭环汇总与 PDF 体检报告。</p>
+              <p>经管理员核验授予官方单位身份后，可在线认领点位、标注责任单位与预计完成日期，直接查看片区真实闭环汇总与体检报告。</p>
               <span class="rows__value">处置方</span>
             </li>
           </ul>
@@ -627,7 +626,7 @@ main > section.dossier-hero > .wrap {
                 <strong style="font-size:16px">阶段三 · 微信小程序与高校社区协同复制</strong>
                 <span class="stage-card__status stage-card__status--plan">规划中</span>
               </div>
-              <p>拓展免安装微信小程序端与无障碍卫生间/直梯正向可用标记，将校园「无障碍体检周 + PDF 报告递交后勤/街道」模式复制至更多高校与社区。</p>
+              <p>拓展免安装微信小程序端与无障碍卫生间/直梯正向可用标记，将校园「无障碍体检周 + 排查报告递交后勤/街道」模式复制至更多高校与社区。</p>
             </li>
           </ol>
         </div>
@@ -649,7 +648,7 @@ main > section.dossier-hero > .wrap {
       <div class="grid">
         <div class="span-4 stack-4">
           <a class="nav__logo" href="/"><img src="/logo.svg" width="28" height="28" alt="" style="border-radius:7px">顺路</a>
-          <p class="footer__lede">吉林大学高校公益开发团队，AI 青年行 · 2026 高校好事计划入选潜力支持项目。</p>
+          <p class="footer__lede">由吉林大学在校生发起维护的开源公益项目，AI 青年行 · 2026 高校好事计划入选潜力支持项目。</p>
         </div>
         <div class="span-2 footer__col">
           <h3>在线入口</h3>
@@ -665,7 +664,7 @@ main > section.dossier-hero > .wrap {
           <ul>
             <li><a href="/privacy.html">隐私与数据说明</a></li>
             <li><a href="https://github.com/baijl9924/shunlu" target="_blank" rel="noreferrer">GitHub 开源仓库</a></li>
-            <li class="no-print"><button type="button" class="link" style="background:none;border:0;padding:0;cursor:pointer" data-print-trigger>打印或导出 PDF</button></li>
+            <li><a href="https://github.com/baijl9924/shunlu/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noreferrer">第三方服务与字体声明</a></li>
           </ul>
         </div>
         <div class="span-3 footer__col">
@@ -679,7 +678,7 @@ main > section.dossier-hero > .wrap {
         </div>
       </div>
       <div class="footer__legal">
-        <span>&copy; 2026 顺路 &nbsp; <a href="/privacy.html">隐私说明</a> &nbsp; <a href="https://github.com/baijl9924/shunlu/blob/main/LICENSE" target="_blank" rel="noreferrer">MIT 协议</a></span>
+        <span>&copy; 2026 顺路 &nbsp; <a href="/privacy.html">隐私说明</a> &nbsp; <a href="https://github.com/baijl9924/shunlu/blob/main/LICENSE" target="_blank" rel="noreferrer">MIT 协议</a> &nbsp; <button type="button" class="no-print" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;opacity:.75" data-print-trigger>打印本页</button></span>
         <span class="credits">地图数据由腾讯位置服务与 OpenStreetMap 提供</span>
       </div>
     </div>
