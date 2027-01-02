@@ -80,18 +80,3 @@ export const FAQ_ITEMS = [
     a: '顺路是高校纯公益开源项目，暂未上架商业应用商店；安装包使用固定正式签名，允许安装后支持版本检测与直接覆盖升级。技术架构细节可查看顶部「作品介绍」。',
   },
 ] as const;
-
-export const PIPELINE_DIAGRAM = JSON.stringify({
-  layout: 'lanes',
-  curve: 'curve',
-  ground: 'dots',
-  alt: '现场照片经由视觉识别并行完成隐私打码与位置清除、按人群与时效提示的避障路线、附带准确法条的 12345 文书与工单记录，最终由实际使用者现场走通确认。',
-  input: { label: '现场照片', icon: 'ui:camera', meta: '防重图' },
-  core: { label: '视觉识别', icon: 'ui:cpu' },
-  lanes: [
-    { label: '遮脸遮车牌', icon: 'ui:shield', meta: '清位置信息' },
-    { label: '按人群避障', icon: 'ui:map-pin', meta: '48h 保鲜' },
-    { label: '法条与工单', icon: 'ui:file-text', meta: '超时提醒' },
-  ],
-  output: { label: '有人走通才算好走', icon: 'ui:circle-check-big', done: true },
-});

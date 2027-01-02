@@ -9,12 +9,11 @@ import {
   LandingFooter,
   LandingHeader,
   ProductFrameSection,
-  WorkflowSection,
   type LandingStats,
 } from '../components/landing/LandingSections';
 import { api } from '../lib/api';
 
-const TASTE_SCRIPTS = ['/assets/system.js', '/assets/motion/motion.js', '/assets/layout/layout.js', '/assets/diagrams/mount.js'];
+const TASTE_SCRIPTS = ['/assets/system.js', '/assets/motion/motion.js', '/assets/layout/layout.js'];
 
 export default function Landing() {
   const [stats, setStats] = useState<LandingStats | null>(null);
@@ -76,11 +75,10 @@ export default function Landing() {
   return (
     <>
       <LandingHeader appUrl={appUrl} />
-      <main id="top">
+      <main id="top" tabIndex={-1}>
         <HeroSection appUrl={appUrl} proofLine={proofLine} />
         <ProductFrameSection appUrl={appUrl} />
         <CapabilitiesSection appUrl={appUrl} />
-        <WorkflowSection />
         <FaqSection />
         <DownloadSection versionLabel={versionLabel} qrApk={qrApk} qrWeb={qrWeb} />
       </main>

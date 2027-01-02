@@ -2,12 +2,12 @@
 <html lang="zh-CN" data-type="software" data-radius="soft" data-ground="sage" data-buttons="pill" data-motion>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>顺路：城市无障碍路障地图、避障路线与填单工具（作品图文介绍）</title>
-<meta name="description" content="AI 青年行 · 2026 高校好事计划入选潜力支持项目（吉林大学团队）：说明顺路为什么做、出门前查顺路避障与未记录标灰提示、固定法条 12345 工单台账、按人群 300 米现场走通确认、125% 大字模式与校园闭环试点。">
-<meta property="og:type" content="website">
-<meta property="og:title" content="顺路：城市无障碍路障地图、避障路线与填单工具">
-<meta property="og:description" content="出门前先查这一路能不能走，未记录路线标灰提示未知；拍下被占盲道或破损坡道，自动打码人脸车牌、防重复网图、生成带固定法条的 12345 文书与工单台账，修好后由轮椅或视障用户现场走通才算真正能走。">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>顺路项目说明书：立项背景、技术隐私架构与闭环试点</title>
+<meta name="description" content="AI 青年行 · 2026 高校好事计划入选潜力支持项目（吉林大学团队）：面向评审与合作部门的项目档案，阐述立项痛点、15 秒免注册评审路径、多模态隐私打码与固定法条机制、吉林大学校园试点及三阶段演进规划。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="顺路项目说明书：立项背景、技术隐私架构与闭环试点">
+<meta property="og:description" content="吉林大学高校公益开发团队维护：说明顺路为什么做、四类人群协作机制、多模态隐私打码与确定性法条架构、校园单点闭环试点与三阶段孵化规划。">
 <meta property="og:image" content="https://www.shunlu.org/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
@@ -38,61 +38,182 @@
   --display-tracking: 0;
   --display-tracking-xl: 0;
 }
-</style>
-<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
-<script src="/assets/backgrounds/backgrounds.js"></script>
-<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
-<link rel="modulepreload" href="/assets/moments/moments.js">
-<link rel="modulepreload" href="/assets/moments/lib.js">
-<link rel="modulepreload" href="/assets/moments/iris-opens/moment.js">
-<style>
-/* 首屏：真实手机画面 + 一条盲道 */
-main > .tp-hero { position: relative; overflow: hidden; padding-bottom: 184px; }
-.tp-hero > .wrap { position: relative; z-index: 1; }
-.tp-road { position: absolute; inset: auto 0 0 0; height: 144px; background: url("/brand/tile-go.svg") 0 0 / 72px 72px; }
-.tp-road::after { content: ""; position: absolute; inset: 0 0 0 58%; inset-inline-start: calc(round(down, 50vw, 72px) + 72px); background: url("/brand/tile-stop.svg") 0 0 / 72px 72px; }
-@media (min-width: 1024px) {
-  .tp-hero .hero__text { align-self: center; }
-  .tp-hero h1 { font-size: clamp(56px, 5.8vw, 84px); line-height: 1.12; white-space: nowrap; }
-}
-.tp-phone { position: relative; height: 100%; min-height: 0; }
-.tp-phone img { position: absolute; top: 0; left: 50%; width: 348px; max-width: none; height: auto; translate: -50% 0; border: 9px solid #15181d; border-radius: 44px; background: #15181d; box-shadow: 0 30px 50px -24px rgb(0 0 0 / .5); }
-@media (max-width: 1023px) {
-  main > .tp-hero { padding-bottom: 0; }
-  .tp-hero .hero__grid { gap: var(--s-6); }
-  .tp-hero > .wrap { row-gap: 0; }
-  .tp-phone { flex: 1 0 420px; height: auto; overflow: hidden; }
-  .tp-phone img { width: 288px; }
-  .tp-road { height: 108px; background-size: 54px 54px; }
-  .tp-road::after { inset-inline-start: calc(round(down, 50vw, 54px)); background-size: 54px 54px; }
-}
-.hero__proof { font-size: var(--t-small); color: var(--muted); }
 
-/* Guide street photo frame */
-#guide .guide-photo { min-height: 680px; border-radius: var(--r-lg); overflow: hidden; }
-@media (max-width: 1023px) { #guide .guide-photo { min-height: 360px; } }
-@media (max-width: 639px) { #guide .guide-photo { min-height: 240px; } }
+/* 项目档案首屏：文档化双栏排版，与面向市民的产品官网首屏形成清晰视觉区分 */
+main > section.dossier-hero {
+  height: auto;
+  min-height: 100svh;
+}
+main > section.dossier-hero > .wrap {
+  height: auto;
+}
+.dossier-hero h1 {
+  font-size: clamp(32px, 2.5vw + 18px, 52px);
+  line-height: 1.16;
+}
+.dossier-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--accent) 10%, var(--bg));
+  border: 1px solid color-mix(in oklab, var(--accent) 24%, transparent);
+  color: var(--accent);
+  font-size: var(--t-label);
+  font-weight: 600;
+}
+.dossier-gaps {
+  display: grid;
+  gap: 12px;
+  margin-top: var(--s-5);
+  padding-top: var(--s-5);
+  border-top: 1px solid var(--line);
+}
+.dossier-gaps li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 10px;
+  align-items: baseline;
+  font-size: var(--t-small);
+  line-height: 1.55;
+}
+.dossier-gaps__num {
+  display: inline-grid;
+  place-items: center;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+}
 
-/* Scenarios live UI showcase frame */
-.sc-frame { min-height: 680px; padding: var(--s-6); display: flex; flex-direction: column; justify-content: center; gap: var(--s-5);
-            background: radial-gradient(70% 60% at 18% 12%, color-mix(in oklab, var(--ground-surface) 80%, white), transparent 70%), var(--ground-bg); }
+/* 首屏右侧：实景脱敏现场图 + 评委 15 秒免注册三步核验路径卡 */
+.dossier-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line);
+  background: #ffffff;
+  overflow: hidden;
+  box-shadow: 0 18px 40px -24px rgb(15 23 42 / .18);
+}
+.dossier-card__media {
+  position: relative;
+  margin: 0;
+  aspect-ratio: 16 / 9;
+  background: var(--surface);
+  overflow: hidden;
+}
+.dossier-card__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.dossier-card__caption {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  right: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgb(17 19 24 / .78);
+  color: #f6f7f9;
+  font-size: 12px;
+}
+.dossier-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: var(--s-5);
+  flex: 1;
+}
+.dossier-card__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--t-card);
+  font-weight: 600;
+}
+.dossier-card__tag {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.judge-steps {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.judge-steps li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.judge-steps li:first-child {
+  padding-top: 4px;
+  border-top: 0;
+}
+.judge-steps__idx {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #f2b705;
+  color: #111318;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+}
+.judge-steps strong {
+  display: block;
+  font-size: 15px;
+  color: var(--ink);
+}
+.judge-steps p {
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* 场景闭环核验面板 */
+.sc-frame {
+  min-height: 620px;
+  padding: var(--s-6);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--s-5);
+  background: radial-gradient(70% 60% at 18% 12%, color-mix(in oklab, var(--ground-surface) 80%, white), transparent 70%), var(--ground-bg);
+}
 .sc-frame::before { display: none; }
 .sc-frame > .ui { width: 100%; max-width: 440px; margin-inline: auto; }
 .ui-note__title time { color: #526071 !important; }
 @media (max-width: 1023px) { .sc-frame { min-height: 0; } }
 @media (max-width: 639px) { .sc-frame { padding: var(--s-4); gap: var(--s-4); } }
 
-/* Phone capture frame inside feature panels: flush to bottom */
-#screens .panel { --p-h: 320px; }
-#screens .at-rise.fit { bottom: 0; }
-.sl-phone { width: 100%; height: 100%; border-radius: 22px 22px 0 0; overflow: hidden; background: #fff; border: 6px solid #15181e; border-bottom: 0;
-            box-shadow: 0 18px 42px -18px rgb(0 0 0 / .35); }
-.sl-phone img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
-@media (max-width: 639px) { #screens .panel { --p-h: 180px; } #screens .stage { --fade-h: 32px; } }
-
-/* Architecture diagram frame + clean mobile step cards under 640px */
-#architecture .dg-frame { min-height: 680px; height: 100%; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--surface); overflow: hidden; }
-#architecture .dg-frame > .dg { width: 100%; height: 100%; min-height: 680px; }
+/* 深色技术与隐私架构流程图（全站唯一，不与主页重复） */
+#architecture .dg-frame { min-height: 640px; height: 100%; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--surface); overflow: hidden; }
+#architecture .dg-frame > .dg { width: 100%; height: 100%; min-height: 640px; }
 #architecture .dg-mobile-steps { display: none; list-style: none; margin: 0; padding: 0; gap: 12px; }
 #architecture .dg-mobile-steps li { padding: 14px 16px; border-radius: 14px; border: 1px solid rgb(255 255 255 / .14); background: rgb(255 255 255 / .05); }
 #architecture .dg-mobile-steps strong { display: block; font-size: 15px; color: #f6f7f9; }
@@ -103,71 +224,139 @@ main > .tp-hero { position: relative; overflow: hidden; padding-bottom: 184px; }
   #architecture .dg-mobile-steps { display: grid; }
 }
 
-/* Impact showcase frame */
-.imp-frame { min-height: 680px; padding: var(--s-6); display: flex; flex-direction: column; justify-content: center; gap: var(--s-5);
-             background: radial-gradient(70% 60% at 80% 15%, color-mix(in oklab, var(--ground-surface) 80%, white), transparent 70%), var(--ground-bg); }
-.imp-frame::before { display: none; }
-.imp-shot { display: block; width: 100%; border-radius: var(--r-md); overflow: hidden; border: 1px solid rgb(0 0 0 / .1);
-            box-shadow: 0 20px 44px -22px rgb(0 0 0 / .35); background: #fff; }
-.imp-shot img { display: block; width: 100%; height: auto; aspect-ratio: 1008 / 630; object-fit: cover; }
-@media (max-width: 1023px) { .imp-frame { min-height: 0; } }
-@media (max-width: 639px) { .imp-frame { padding: var(--s-4); gap: var(--s-4); } }
+/* 试点成效与三阶段路线图档案面板（替代原套娃官网截图） */
+.roadmap-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  padding: var(--s-6);
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.pilot-box {
+  padding: var(--s-5);
+  border-radius: var(--r-md);
+  background: #ffffff;
+  border: 1px solid var(--line);
+}
+.pilot-box__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pilot-box__badge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  font-size: 12px;
+  font-weight: 600;
+}
+.pilot-funnel {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+  text-align: center;
+}
+.pilot-funnel li {
+  padding: 10px 6px;
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.pilot-funnel strong {
+  display: block;
+  font-size: 14px;
+  color: var(--ink);
+  margin-bottom: 2px;
+}
+@media (max-width: 639px) {
+  .roadmap-panel { padding: var(--s-4); }
+  .pilot-funnel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
-/* 解除 1280px+ 桌面矮屏对内容较长分屏的固定 100svh 锁死，彻底消除下一屏标题与正文重叠 */
+.stage-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stage-card {
+  padding: 16px 18px;
+  border-radius: var(--r-md);
+  background: #ffffff;
+  border: 1px solid var(--line);
+}
+.stage-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.stage-card__status {
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.stage-card__status--done { background: #ecfdf5; color: #047857; }
+.stage-card__status--active { background: #eaf2ff; color: #0e5fd8; }
+.stage-card__status--plan { background: #f1f5f9; color: #475569; }
+.stage-card p {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+/* 解除 1280px+ 桌面矮屏固定 100svh 限制，确保多行文本永不溢出 */
 @media (min-width: 1280px) {
-  main > section#guide,
   main > section#scenarios,
   main > section#architecture,
   main > section#impact { height: auto; min-height: 100svh; }
-  main > section#guide > .wrap,
   main > section#scenarios > .wrap,
   main > section#architecture > .wrap,
   main > section#impact > .wrap { height: auto; }
 }
 
-/* Print / Ctrl+P export for competition Q08 */
+/* Print / Ctrl+P A4 项目说明书导出优化 */
 @media print {
   @page { size: A4; margin: 12mm; }
   header.nav, .no-print, .loop-pause { display: none !important; }
-  section.hero, section.section, footer.closing { min-height: auto !important; height: auto !important; padding-block: 18px !important; break-inside: avoid; }
+  section.hero, section.section, footer.closing { min-height: auto !important; height: auto !important; padding-block: 16px !important; break-inside: avoid; }
   .ground-inverse { background: #fff !important; color: #111318 !important; }
 }
 </style>
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script src="/assets/backgrounds/backgrounds.js"></script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="/assets/moments/moments.js">
+<link rel="modulepreload" href="/assets/moments/lib.js">
+<link rel="modulepreload" href="/assets/moments/iris-opens/moment.js">
 </head>
 <body>
-<!-- type: software
-     deal: hero collage, nav nav-centre, close close-type, footer footer-statement, rhythm dark-band, buttons pill, mark logo.svg, grounds sage, effect painterly-landscape, card ground gradient-mesh
-     moments: iris-opens on #architecture -->
 <header class="nav nav--centre">
   <div class="wrap nav__bar">
     <a class="skip-link" href="#top">跳到正文</a>
-    <a class="nav__logo" href="#top"><img src="/logo.svg" width="28" height="28" alt="" style="border-radius:7px">顺路</a>
-    <nav class="nav__links" aria-label="主导航">
-      <div class="nav__item">
-        <a class="nav__link" href="#guide">项目说明 <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-        <div class="nav__menu">
-          <div class="wrap grid">
-            <div class="menu-col span-3">
-              <p class="t-label">背景与设计</p>
-              <a href="#guide">为什么做与 15 秒体验<span>真实问题与免注册试玩步骤</span></a>
-              <a href="#scenarios">四类使用场景<span>出行避障、顺手记录与志愿调研</span></a>
-            </div>
-            <div class="menu-col span-3">
-              <p class="t-label">交付与合规</p>
-              <a href="#screens">实机界面<span>查顺路、未记录标灰、固定法条与现场走通</span></a>
-              <a href="#architecture">安全与隐私<span>识别流程、防重图与隐私保护机制</span></a>
-              <a href="#impact">改变与规划<span>服务对象与三阶段推进计划</span></a>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="nav__item"><a class="nav__link" href="#screens">实机界面</a></div>
-      <div class="nav__item"><a class="nav__link" href="#architecture">安全与隐私</a></div>
-      <div class="nav__item"><a class="nav__link" href="#impact">改变与规划</a></div>
-      <div class="nav__item"><a class="nav__link" href="/">产品官网</a></div>
+    <a class="nav__logo" href="/"><img src="/logo.svg" width="28" height="28" alt="" style="border-radius:7px">顺路</a>
+    <nav class="nav__links" aria-label="项目档案">
+      <div class="nav__item"><a class="nav__link" href="#top" aria-current="page">立项与试玩</a></div>
+      <div class="nav__item"><a class="nav__link" href="#scenarios">场景与闭环</a></div>
+      <div class="nav__item"><a class="nav__link" href="#architecture">技术与隐私</a></div>
+      <div class="nav__item"><a class="nav__link" href="#impact">试点与规划</a></div>
+      <div class="nav__item"><a class="nav__link" href="/">返回产品官网</a></div>
     </nav>
     <div class="nav__actions">
-      <a class="btn btn--primary" href="https://app.shunlu.org">打开无障碍地图</a>
+      <button type="button" class="btn btn--secondary btn--sm no-print" data-print-trigger>导出 PDF</button>
+      <a class="btn btn--primary" href="https://app.shunlu.org">打开在线地图</a>
     </div>
     <button class="nav__toggle" type="button" aria-expanded="false" aria-label="菜单">
       <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -175,107 +364,139 @@ main > .tp-hero { position: relative; overflow: hidden; padding-bottom: 184px; }
   </div>
 </header>
 
-<main id="top">
-  <!-- Screen 1: Hero (tactile paving + phone screen) -->
-  <section class="hero hero--collage tp-hero" data-enter aria-labelledby="hero-h">
-    <div class="tp-road" aria-hidden="true"></div>
+<main id="top" tabindex="-1">
+  <!-- Screen 1: 清爽项目档案首屏（立项背景 + 三大现实空白 + 15 秒免注册核验卡） -->
+  <section class="hero dossier-hero" data-enter aria-labelledby="hero-h">
     <div class="wrap">
-      <div class="hero-text grid hero__grid">
-        <div class="hero__text span-5">
-          <h1 id="hero-h">出门前，先看看<br>这条路能不能走</h1>
-          <p class="hero__lead">查一查沿途有没有被占的盲道、坏掉的坡道和停用的电梯。遇到了就拍一张，自动遮住路人脸和车牌，帮你写好带准确法条的 12345 反映文书；修好以后，要有轮椅或视障用户走通才算数。</p>
+      <div class="hero-text grid hero-split">
+        <div class="hero-copy span-5">
+          <p class="dossier-kicker">项目说明书 · AI 青年行 2026 高校好事计划入选潜力支持项目</p>
+          <h1 id="hero-h">为什么做顺路：<br>从随手十秒到实地走通</h1>
+          <p class="t-lead">我国约有 8500 万残疾人和 3 亿 60 岁以上长者。顺路不另造封闭投诉孤岛，而是用多模态视觉脱敏、确定性法条文书与现场 300 米按人群走通核验，把零散善意沉淀为轮椅与视障朋友出门前可信赖的动态路况地图。</p>
+          <ol class="dossier-gaps" aria-label="顺路重点解决的三处现实空白">
+            <li>
+              <span class="dossier-gaps__num">01</span>
+              <span><strong>静态地图不标此刻占道：</strong>传统导航只标有无坡道或盲道，不标今天哪段被占压、哪台无障碍电梯停运，未记录路段还容易被误判为畅通。</span>
+            </li>
+            <li>
+              <span class="dossier-gaps__num">02</span>
+              <span><strong>市民想帮但填单门槛高：</strong>向 12345 反映一次问题需核对地址、组织描述、匹配责任部门，还顾虑拍到路人人脸与车牌引发隐私纠纷。</span>
+            </li>
+            <li>
+              <span class="dossier-gaps__num">03</span>
+              <span><strong>看照片清理不等于能走通：</strong>杂物挪开后坡度是否仍卡前轮、盲道是否连贯，必须由轮椅或视障使用者到现场走一遍才算数。</span>
+            </li>
+          </ol>
           <div class="btn-row">
-            <a class="btn btn--primary" href="https://app.shunlu.org">打开无障碍地图<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
-            <a class="btn btn--secondary" href="#guide">查看 15 秒体验步骤</a>
+            <a class="btn btn--primary" href="https://app.shunlu.org/capture">免注册试玩示例识别<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+            <button type="button" class="btn btn--secondary no-print" data-print-trigger>打印 / 导出 A4 说明书</button>
           </div>
-          <p class="hero__proof" id="intro-proof">AI 青年行 · 2026 高校好事计划入选潜力支持项目。打开地图查看市民现场记录与最新通行状况。手机画面为示意，照片为合成图。</p>
+          <dl class="hero-facts">
+            <div>
+              <dt>线上真实共治数据</dt>
+              <dd id="intro-stat-issues">实时汇总公开记录中</dd>
+            </div>
+            <div>
+              <dt>单点闭环样板</dt>
+              <dd><a class="link" href="https://app.shunlu.org/pilot">吉大前卫南区试点</a></dd>
+            </div>
+            <div>
+              <dt>开源与全端交付</dt>
+              <dd id="intro-stat-ver">MIT 协议 · H5 + APK</dd>
+            </div>
+          </dl>
         </div>
-        <div class="tp-phone start-8 span-4">
-          <img src="/screenshots/hero-detail.webp" width="780" height="1560" alt="顺路手机画面：黄色提示「有路障，请提前绕行」，下方是共享单车占压盲道的现场照片">
+
+        <div class="hero-visual span-6 start-7">
+          <aside class="dossier-card" aria-labelledby="judge-guide-h">
+            <figure class="dossier-card__media">
+              <img src="/screenshots/demo-barrier-blurred.jpg" width="1200" height="896" fetchpriority="high" alt="街头黄色盲道被共享单车与机动车占压的脱敏现场照片，机动车车牌已自动打码">
+              <figcaption class="dossier-card__caption">
+                <span>自动遮挡人脸车牌并剥离 EXIF 拍摄元数据</span>
+                <span>吉林大学公益团队</span>
+              </figcaption>
+            </figure>
+            <div class="dossier-card__body">
+              <div class="dossier-card__title">
+                <h2 id="judge-guide-h" style="font-size:var(--t-card);line-height:1.3">评委与访客 15 秒免注册核验路径</h2>
+                <span class="dossier-card__tag">无需登录注册</span>
+              </div>
+              <ol class="judge-steps">
+                <li>
+                  <span class="judge-steps__idx">01</span>
+                  <div>
+                    <strong>查沿途顺不顺与未记录标灰提示</strong>
+                    <p>打开 <a class="link" href="https://app.shunlu.org">app.shunlu.org</a> 搜索目的地发起步行排查，核验沿途路障高亮、未记录路段标灰未知提示与分人群语音播报。</p>
+                  </div>
+                </li>
+                <li>
+                  <span class="judge-steps__idx">02</span>
+                  <div>
+                    <strong>用内置合成示例图体验视觉识别与补涂打码</strong>
+                    <p>进入 <a class="link" href="https://app.shunlu.org/capture">随手拍页</a> 点击「用示例图体验流程」，15 秒走完 9 类分级、人脸车牌打码与手动马赛克（试玩不写入公共地图）。</p>
+                  </div>
+                </li>
+                <li>
+                  <span class="judge-steps__idx">03</span>
+                  <div>
+                    <strong>核验固定法条 12345 文书与五步闭环看板</strong>
+                    <p>查看程序固定拼接《无障碍环境建设法》条文的反映文书，前往 <a class="link" href="https://app.shunlu.org/pilot">校园试点</a> 与 <a class="link" href="https://app.shunlu.org/report">城市报告</a> 查看闭环漏斗。</p>
+                  </div>
+                </li>
+              </ol>
+            </div>
+          </aside>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- Screen 2: Why we built this + 15-second judge path beside the real barrier street photo -->
-  <section class="section ground-surface" id="guide" aria-labelledby="guide-h">
+  <!-- Screen 2: 四类日常协作场景与闭环核验机制 -->
+  <section class="section ground-surface" id="scenarios" aria-labelledby="scenarios-h">
     <div class="wrap">
       <div class="grid">
         <div class="span-5 stack-5">
-          <h2 id="guide-h">为什么做顺路</h2>
-          <p>我国约有 8500 万残疾人和 3 亿老年人。现有导航只标静态设施，不标此刻哪段盲道被占；向 12345 反映需要查地址、写描述并顾虑路人隐私；反映后既无地图沉淀，也看不到整改回响。顺路不做投诉孤岛，把规范反映缩到 10 秒并汇成动态避障地图。</p>
+          <h2 id="scenarios-h">四类协作场景与信用分级</h2>
+          <p>围绕真实出行与志愿排查需求，把路人顺手反馈、官方单位受理与残障使用者现场验收分层隔离，既降低参与门槛，又守住出行安全底线。</p>
           <ul class="rows">
             <li>
-              <span class="rows__name">体验第一步 · 查沿途能不能走</span>
-              <p>打开 app.shunlu.org，点顶部搜索栏选目的地发起「查顺路」，查看沿途路障高亮、未记录路段标灰未知提示与三人群语音播报。</p>
-              <span class="rows__value">01</span>
-            </li>
-            <li>
-              <span class="rows__name">体验第二步 · 示例图试玩</span>
-              <p>点底部黄色随手拍相机，选「没有现成照片？用示例图体验流程」，免注册完成问题识别、自动遮挡人脸车牌与手动补涂。</p>
-              <span class="rows__value">02</span>
-            </li>
-            <li>
-              <span class="rows__name">体验第三步 · 看文书与城市报告</span>
-              <p>查看附带固定《无障碍环境建设法》条文的 12345/12315 反映文本预览（不写入地图），切「报告」查看真实记录概况与整改建议。</p>
-              <span class="rows__value">03</span>
-            </li>
-          </ul>
-          <p><a class="link" id="intro-apk-link" href="https://www.shunlu.org/shunlu.apk">下载正式签名 Android APK（v1.5.1）</a></p>
-        </div>
-        <div class="frame frame--photo guide-photo span-6 start-7">
-          <img class="frame__img" src="/screenshots/demo-barrier-blurred.jpg" width="1200" height="896" alt="城市街头黄色盲道被共享单车与私家车占压的脱敏实景路障照片" loading="lazy">
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Screen 3: Four daily usage scenarios + live citizen crowdsourcing UI showcase -->
-  <section class="section" id="scenarios" aria-labelledby="scenarios-h">
-    <div class="wrap">
-      <div class="grid">
-        <div class="span-5 stack-5">
-          <h2 id="scenarios-h">四类日常使用场景</h2>
-          <p>围绕真实出行与志愿排查需求，让普通市民、出行不便群体与高校志愿队在同一张动态地图上协作。</p>
-          <ul class="rows">
-            <li>
-              <span class="rows__name">通勤与校园步行</span>
-              <p>路过盲道被占或坡道破损，现场拍或相册选图（无拍摄坐标时须手动选点，绝不静默定位），50 米防重复提示避免扎堆标点。</p>
+              <span class="rows__name">通勤与校园随手记录</span>
+              <p>现场拍或相册选图（无 EXIF 拍摄坐标时强制手动选点，绝不静默读取当前定位），50 米空间查重与 64 位图像感知指纹双重防重复。</p>
             </li>
             <li>
               <span class="rows__name">轮椅、视障与婴儿车出门避障</span>
-              <p>输入目的地一键查「这一路能不能走」，高亮沿途路障并把未记录路线标灰提示未知，支持 125% 大字模式与三人群语音提醒。</p>
+              <p>按出行人群定制障碍权重与中文语音播报，支持 125% 全站大字模式；无记录路段诚实标灰提示未知，绝不把空白数据误报为畅通。</p>
             </li>
             <li>
-              <span class="rows__name">同路段共鸣、看照片清理与按人群走通</span>
-              <p>点「我也遇到」抬高优先级，占道超 48 小时自动提示可能已变化；复查照片核对通过只标「看照片已清理」，须轮椅或视障者在现场 300 米内按项走通才对相应人群标绿。</p>
+              <span class="rows__name">48 小时动态保鲜与现场 300 米确认</span>
+              <p>违停单车等临时占道超 48 小时未复核自动降级提示可能变化；确认「现在能走了」必须在现场 300 米内定位提交，杜绝远程乱点误导。</p>
             </li>
             <li>
-              <span class="rows__name">校园闭环试点与志愿集中排查</span>
-              <p>在吉林大学前卫南区开展校园闭环试点，登记 12345/后勤工单回执并跟踪超期催办，导出公开记录报告递交治理部门。</p>
+              <span class="rows__name">按人群实地走通与有效期限</span>
+              <p>照片对比通过仅标灰蓝色「修好待走通」；须轮椅或视障实际使用者到现场按项走通才对相应人群标绿，且无障碍电梯设 7 天实测有效期，过期自动回流待核验。</p>
             </li>
           </ul>
         </div>
-        <div class="frame sc-frame span-6 start-7" data-visual role="img" aria-label="顺路市民共鸣通知与复查核实清单界面">
+        <div class="frame sc-frame span-6 start-7" data-visual role="img" aria-label="顺路市民共鸣通知与五步闭环核实清单界面">
           <div class="ui ui-notify" data-ui="notify">
             <ul class="ui-notify__list" data-notify-list>
-              <li class="ui-note"><span class="ui-agent ui-note__av" aria-hidden="true"></span><span class="ui-note__text"><span class="ui-note__title">朝阳区前进大街 · 轮椅人群已走通<time>刚刚</time></span><span class="ui-note__body">看照片清理后，轮椅用户在现场 300 米内完成坡度与宽度核验</span></span><span class="ui-btn ui-btn--sm ui-note__btn">查看</span></li>
-              <li class="ui-note"><span class="ui-avatar ui-note__av" data-tone="3">吉</span><span class="ui-note__text"><span class="ui-note__title">修正路盲道 50m 防重合并共鸣<time>8分前</time></span><span class="ui-note__body">一键转为「我也遇到」，已登记 12345 工单回执</span></span></li>
-              <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg></span><span class="ui-note__text"><span class="ui-note__title">长春市无障碍记录报告已更新<time>24分前</time></span><span class="ui-note__body">公开统计发现、已反映、已修好与有人走通进度，附 3 条建议</span></span></li>
+              <li class="ui-note"><span class="ui-agent ui-note__av" aria-hidden="true"></span><span class="ui-note__text"><span class="ui-note__title">朝阳区前进大街 · 轮椅人群已走通<time>刚刚</time></span><span class="ui-note__body">看照片清理后，轮椅用户在现场 300 米内完成坡度与净宽核验</span></span><span class="ui-btn ui-btn--sm ui-note__btn">查看</span></li>
+              <li class="ui-note"><span class="ui-avatar ui-note__av" data-tone="3">吉</span><span class="ui-note__text"><span class="ui-note__title">修正路盲道 50m 防重合并共鸣<time>8分前</time></span><span class="ui-note__body">一键转为「我也遇到」，已登记 12345 工单回执单号</span></span></li>
+              <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg></span><span class="ui-note__text"><span class="ui-note__title">地铁口直梯实测满 7 天自动提醒复核<time>24分前</time></span><span class="ui-note__body">动态设施实测到期自动回流待走通清单，保障信息鲜度</span></span></li>
             </ul>
           </div>
           <div class="ui ui-panel ui-checks" data-ui="checklist" data-ui-loop>
             <div class="ui-checks__head">
-              <div class="ui-title">一处路障从发现到走通的闭环动作</div>
+              <div class="ui-title">一处路障从发现到真正走通的核验闭环</div>
               <span class="ui-spacer"></span>
               <div class="ui-meta" data-checks-count>3 / 4</div>
             </div>
             <div class="ui-checks__bar"><i data-checks-bar style="--k:0.75"></i></div>
             <ul class="ui-checks__list">
-              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">拍照自动识别 9 类路障、拦截重复图、50 米查重与 48 小时保鲜</span></li>
-              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">清除拍摄位置信息并自动打码人脸、车牌与工单回执敏感信息</span></li>
-              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">程序固定拼接法条生成 12345 文书并登记受理单号</span></li>
-              <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">修好后由轮椅或视障者在现场 300 米内按项走通确认</span></li>
+              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">拍照识别 9 类问题、dHash 拦截重复网图与 50 米空间查重</span></li>
+              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">剥离 EXIF 元数据并自动打码人脸、车牌与工单回执敏感信息</span></li>
+              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">程序确定性匹配法条生成 12345 文书，超期未响应自动提示催办</span></li>
+              <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">修好后由轮椅或视障者在现场 300 米内按项走通确认（零刷分激励）</span></li>
             </ul>
           </div>
         </div>
@@ -283,102 +504,35 @@ main > .tp-hero { position: relative; overflow: hidden; padding-bottom: 184px; }
     </div>
   </section>
 
-  <!-- Screen 4 & 5: What we built (2x2 real screenshots, NO captions under images) -->
-  <section class="section g2 ground-surface" id="screens" aria-labelledby="screens-h">
-    <div class="wrap">
-      <div class="group">
-        <div class="section-head">
-          <h2 id="screens-h">已上线运行的四项核心界面。 <span class="muted">对应简洁易用、趣味持续与务实有效。</span></h2>
-        </div>
-        <div class="grid">
-          <article class="card card--row card--open span-6">
-            <h3>出门前查「这一路能不能走」与点聚合地图</h3>
-            <p>支持地图点聚合、地点路障双搜索与步行路线避障排查；没有记录的路标灰提示未知，按轮椅、视障与婴儿车视角语音播报提醒。</p>
-            <div class="panel" data-fx="gradient-mesh" data-fx-seed="11" data-fx-params='{"speed":0,"drift":0}'>
-              <div class="stage stage--fade-b">
-                <div class="at-rise fit" style="--fit-max:268px;--ax:max(24px, 50% - 134px);--ay:24px;--ay-sm:16px">
-                  <a class="m-zoom sl-phone" href="https://app.shunlu.org" style="display:block">
-                    <img class="frame__img" src="/screenshots/01-map.png" width="370" height="640" alt="顺路动态无障碍地图与沿途路况排查实机截图" loading="lazy">
-                  </a>
-                </div>
-              </div>
-            </div>
-          </article>
-          <article class="card card--row card--open span-6">
-            <h3>识别 9 类问题、拦截重复图与自动打码</h3>
-            <p>多模态视觉模型单次完成审图、分类与人脸车牌定位，配合图像指纹拦截重复网图与 50 米空间查重；相册无拍摄位置的照片须手动选点，全程清除位置元数据并支持服务端安全补涂。</p>
-            <div class="panel" data-fx="gradient-mesh" data-fx-seed="22" data-fx-params='{"speed":0,"drift":0}'>
-              <div class="stage stage--fade-b">
-                <div class="at-rise fit" style="--fit-max:268px;--ax:max(24px, 50% - 134px);--ay:24px;--ay-sm:16px">
-                  <a class="m-zoom sl-phone" href="https://app.shunlu.org/capture" style="display:block">
-                    <img class="frame__img" src="/screenshots/02-ai-blur.png" width="370" height="640" alt="顺路 AI 视觉识别与人脸车牌自动打码实机截图" loading="lazy">
-                  </a>
-                </div>
-              </div>
-            </div>
-          </article>
-        </div>
-      </div>
-      <div class="grid">
-        <article class="card card--row card--open span-6">
-          <h3>首屏通行结论、固定法条文书与现场走通</h3>
-          <p>详情页首屏直接展示「现在能走吗」结论卡；程序固定拼接《无障碍环境建设法》对应条文生成 12345 反映文本与工单台账；修好后需轮椅或视障者在现场 300 米内按项走通才标绿。</p>
-          <div class="panel" data-fx="gradient-mesh" data-fx-seed="33" data-fx-params='{"speed":0,"drift":0}'>
-            <div class="stage stage--fade-b">
-              <div class="at-rise fit" style="--fit-max:268px;--ax:max(24px, 50% - 134px);--ay:24px;--ay-sm:16px">
-                <a class="m-zoom sl-phone" href="https://app.shunlu.org" style="display:block">
-                  <img class="frame__img" src="/screenshots/03-detail-12345.png" width="370" height="640" alt="顺路问题详情页、通行结论与 12345 反映文本实机截图" loading="lazy">
-                </a>
-              </div>
-            </div>
-          </div>
-        </article>
-        <article class="card card--row card--open span-6">
-          <h3>汇总城市真实记录与 AI 整改建议</h3>
-          <p>按城市与区县公开展示发现、已反映、已修好与有人走通的真实记录与近 7 天变化，自动提炼 3 条优先整改建议，支持语音听报告、长图保存与导出 PDF。</p>
-          <div class="panel" data-fx="gradient-mesh" data-fx-seed="44" data-fx-params='{"speed":0,"drift":0}'>
-            <div class="stage stage--fade-b">
-              <div class="at-rise fit" style="--fit-max:268px;--ax:max(24px, 50% - 134px);--ay:24px;--ay-sm:16px">
-                <a class="m-zoom sl-phone" href="https://app.shunlu.org/report" style="display:block">
-                  <img class="frame__img" src="/screenshots/04-report.png" width="370" height="640" alt="顺路城市无障碍记录报告与整改建议实机截图" loading="lazy">
-                </a>
-              </div>
-            </div>
-          </div>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <!-- Screen 6: AI Architecture & Privacy Compliance (dark-band + dealt iris-opens moment + pulsing diagram) -->
+  <!-- Screen 3: 技术与隐私安全架构专屏（全站唯一深色技术架构图） -->
   <section class="section ground-inverse" id="architecture" data-moment="iris-opens" data-moment-opts='{"from":"surface"}' aria-labelledby="arch-h">
     <div class="wrap">
       <div class="grid">
         <div class="span-5 stack-5">
-          <h2 id="arch-h">识别流程与隐私安全</h2>
-          <p>网页端、移动客户端与服务端采用轻量化一体化设计，页面按需加载、弱网下也能流畅打开；全站支持 125% 大字模式与系统读屏，每次更新均通过自动化安全与闭环校验后再发布。</p>
+          <h2 id="arch-h">多模态识别与隐私安全架构</h2>
+          <p>Web H5、Capacitor Android 客户端与 Node.js + SQLite 服务端采用轻量化一体化架构，API 密钥全程隔离在服务端，每次提交经 86 项自动化单测与全链路冒烟校验后自动备份发布。</p>
           <ul class="rows">
             <li>
-              <span class="rows__name">视觉识别、重复图拦截与准确法条</span>
-              <p>多模态视觉模型单次完成审图、9 类分级与隐私定位，服务端自动比对图像指纹拦截重复网图转人工复核；《无障碍环境建设法》第 21/23/24/26/28/62 条由系统按分类固定匹配，避免编造条号；整改后须由对应人群在现场 300 米内按项走通确认。</p>
+              <span class="rows__name">单次多任务视觉推理与确定性法条</span>
+              <p>接入通义千问视觉模型（qwen3-vl-plus）在 1000x1000 归一化画布上单次完成审图、9 类分级与人脸车牌框定位，结合 64 位 dHash 感知指纹拦截异地搬运网图；《无障碍环境建设法》第 21/23/24/26/28/62 条由程序按类别确定性拼接，一旦模型臆造条号立即回退安全模板。</p>
             </li>
             <li>
-              <span class="rows__name">防绕过隐私、权限隔离与数据清理</span>
-              <p>服务端自动擦除照片位置与设备信息并打码人脸、车牌与回执敏感信息，未提交草稿仅本人可见；相册不含拍摄位置的照片不静默读取当前定位；单位身份须管理员授权，安全确认去积分防刷；用户删除记录满 7 天彻底清除，并支持自助注销账号。</p>
+              <span class="rows__name">零留存举报人资料与全生命周期数据清理</span>
+              <p>服务端通过 sharp 强制剥离照片 EXIF 拍摄轨迹并叠加马赛克（含面积预算防放大攻击），举报人姓名与电话仅存于用户手机本地 localStorage；支持自助注销账号（delete_all 同步清理本人标记及上传至他处的回执图片，软删除满 7 天物理清除，离线备份满 30 天自动淘汰）。</p>
             </li>
             <li>
-              <span class="rows__name">地图降级、安全认证与自动备份</span>
-              <p>地点搜索与步行规划使用主流位置服务（不可用时提示地图选点或切换带警示的直线估算），地址解析配有低频限流兜底；账号密码与登录凭证全程单向加密存储，服务发布前自动备份数据，项目遵循 MIT 协议开源。</p>
+              <span class="rows__name">异步密码学鉴权与安全激励设计</span>
+              <p>正式账号采用异步加盐 scrypt 哈希与 SHA-256 会话令牌落库，管理会话绑定密码指纹；单位官方身份须管理员核验授权，现场通行与走通确认坚持零积分奖励，从机制上消除为刷分虚报「能走」的安全隐患。</p>
             </li>
           </ul>
-          <p><a class="link" href="https://github.com/baijl9924/shunlu" target="_blank" rel="noreferrer">查看 GitHub 完整源码</a></p>
+          <p><a class="link" href="https://github.com/baijl9924/shunlu" target="_blank" rel="noreferrer">查看 GitHub 开源仓库与测试套件</a></p>
         </div>
         <div class="span-6 start-7">
-          <ol class="dg-mobile-steps" aria-label="一张照片从识别到走通的处理链路">
-            <li><strong>1. 现场照片与重复图拦截</strong><span>去除拍摄位置与设备信息，比对图像指纹拦截重复网图</span></li>
-            <li><strong>2. 多模态识别与隐私打码</strong><span>识别 9 类问题并定位人脸、车牌与回执敏感信息，服务端统一打码，删除满 7 天彻底清理</span></li>
-            <li><strong>3. 路线避障与准确法条工单</strong><span>未记录路段标灰提示未知，占道超 48 小时提示变化；按分类固定匹配法条生成 12345 文书</span></li>
-            <li><strong>4. 现场 300 米按人群走通确认</strong><span>看照片清理不标绿，须轮椅或视障使用者到现场按项走通才算真正能走</span></li>
+          <ol class="dg-mobile-steps" aria-label="一张照片从识别到走通的安全处理链路">
+            <li><strong>1. 现场照片与 dHash 防重图</strong><span>剥离 EXIF 位置与设备信息，64 位感知指纹拦截重复网图转人工复核</span></li>
+            <li><strong>2. 多模态审图与服务端打码</strong><span>识别 9 类问题并定位人脸、车牌与回执敏感区，删除满 7 天彻底物理清理</span></li>
+            <li><strong>3. 鲜度衰减与确定性法条工单</strong><span>未记录路段标灰未知，占道超 48 小时提示变化；程序固定匹配法条生成 12345 文书</span></li>
+            <li><strong>4. 现场 300 米按人群走通确认</strong><span>看照片清理不标绿，须轮椅或视障使用者到现场按项走通并受有效期保护</span></li>
           </ol>
           <div class="dg-frame" data-visual>
             <div class="dg" data-diagram data-icon-base="/assets/icons/">
@@ -387,15 +541,15 @@ main > .tp-hero { position: relative; overflow: hidden; padding-bottom: 184px; }
                   "layout": "lanes",
                   "curve": "curve",
                   "ground": "dots",
-                  "alt": "一张路障照片经由图像识别与重复图校验，并行完成隐私打码与位置清除、未记录标灰与 48 小时保鲜地图、准确匹配法条的 12345 文书与回执台账，最终由实际使用者在现场 300 米内按人群走通确认。",
-                  "input": { "label": "现场照片", "icon": "ui:camera", "meta": "防重复图" },
-                  "core": { "label": "图像识别", "icon": "ui:cpu" },
+                  "alt": "一张路障照片经由图像识别与 dHash 重复图校验，并行完成隐私打码与位置清除、未记录标灰与 48 小时保鲜地图、确定性匹配法条的 12345 文书与工单台账，最终由实际使用者在现场 300 米内按人群走通确认。",
+                  "input": { "label": "现场照片", "icon": "ui:camera", "meta": "dHash 防重图" },
+                  "core": { "label": "多模态识别", "icon": "ui:cpu" },
                   "lanes": [
-                    { "label": "隐私打码", "icon": "ui:shield", "meta": "7天彻底清理" },
+                    { "label": "隐私打码", "icon": "ui:shield", "meta": "7天物理清理" },
                     { "label": "路线与保鲜", "icon": "ui:map-pin", "meta": "未记录标灰" },
-                    { "label": "固定法条工单", "icon": "ui:file-text", "meta": "准确匹配法条" }
+                    { "label": "确定性法条", "icon": "ui:file-text", "meta": "工单超期催办" }
                   ],
-                  "output": { "label": "现场按人群走通", "icon": "ui:circle-check-big", "done": true }
+                  "output": { "label": "300m 按人群走通", "icon": "ui:circle-check-big", "done": true }
                 }
               </script>
             </div>
@@ -405,49 +559,77 @@ main > .tp-hero { position: relative; overflow: hidden; padding-bottom: 184px; }
     </div>
   </section>
 
-  <!-- Screen 7: Who we help, real change, 3-stage roadmap + live website delivery frame -->
+  <!-- Screen 4: 服务对象、吉林大学校园试点漏斗与三阶段孵化规划 -->
   <section class="section" id="impact" aria-labelledby="impact-h">
     <div class="wrap">
       <div class="grid">
         <div class="span-5 stack-4">
-          <h2 id="impact-h">帮助了谁与三阶段规划</h2>
+          <h2 id="impact-h">三方共治价值与孵化规划</h2>
+          <p>相比大而全的泛城市铺开，顺路坚持先在单点校园与周边街区跑通可核验的真实整改闭环，再向更多高校志愿队与社区复制。</p>
           <ul class="rows">
             <li>
-              <span class="rows__name">出行不便群体与家庭</span>
-              <p>出门前查「这一路能不能走」，未记录路段标灰提示未知，按轮椅、视障与婴儿车视角听语音避障提醒，并支持 125% 大字模式。</p>
-              <span class="rows__value">避障</span>
+              <span class="rows__name">出行不便群体与推车家庭</span>
+              <p>出门前查清沿途已被记录的盲道占压、坡口高差与停运电梯，未记录路段看灰色未知提示心里有底，支持 125% 大字模式与全程语音朗读。</p>
+              <span class="rows__value">避障方</span>
             </li>
             <li>
-              <span class="rows__name">高校学生与热心市民</span>
-              <p>免注册 10 秒完成拍照、防重拍与填单，通过复查照片对比、工单进度与长图海报看见整改回响。</p>
-              <span class="rows__value">参与</span>
+              <span class="rows__name">高校志愿者与热心路人</span>
+              <p>免注册 10 秒完成拍照脱敏与规范填单，路过 1 秒反馈「还挡着 / 能走了」，每一次顺手帮忙都能在时间线上看见工单受理与走通回响。</p>
+              <span class="rows__value">记录方</span>
             </li>
             <li>
-              <span class="rows__name">高校后勤与街道部门</span>
-              <p>经管理员授权获得单位身份，按区县获取带定位与现场凭证的记录报告，精准处置高危点位。</p>
-              <span class="rows__value">治理</span>
-            </li>
-            <li>
-              <span class="rows__name">阶段一 · 入选潜力支持并全端交付</span>
-              <p>入选高校好事计划潜力支持项目，官网、H5、正式签名 APK 与 AI 打码已上线。</p>
-              <span class="rows__value">已达成</span>
-            </li>
-            <li>
-              <span class="rows__name">阶段二 · 安全合规升级与校园试点</span>
-              <p>已上线未记录路线标灰未知、按人群 300 米现场走通、固定法条文书、单位身份授权、125% 大字模式与自助注销，并在吉林大学前卫南区开展校园闭环试点。</p>
-              <span class="rows__value">进行中</span>
-            </li>
-            <li>
-              <span class="rows__name">阶段三 · 正向好设施与小程序协同</span>
-              <p>扩展无障碍厕所/直梯实时可用绿标与微信小程序，探索对接 12345 与公益诉讼渠道。</p>
-              <span class="rows__value">规划中</span>
+              <span class="rows__name">校园后勤、物业与街道部门</span>
+              <p>经管理员核验授予官方单位身份后，可在线认领点位、标注责任单位与预计完成日期，直接导出片区真实闭环汇总与 PDF 体检报告。</p>
+              <span class="rows__value">处置方</span>
             </li>
           </ul>
+          <p>
+            <a class="link" href="/">返回产品官网查看实机截图与下载二维码</a>
+          </p>
         </div>
-        <div class="frame imp-frame span-6 start-7" data-visual>
-          <a class="m-zoom imp-shot" href="https://www.shunlu.org">
-            <img class="frame__img" src="/screenshots/05-website.png" width="1008" height="630" alt="顺路产品官网与全端交付页面截图" loading="lazy">
-          </a>
+
+        <div class="roadmap-panel span-6 start-7">
+          <div class="pilot-box">
+            <div class="pilot-box__head">
+              <h3 style="font-size:var(--t-card)">单点样板：吉林大学前卫南区闭环试点</h3>
+              <span class="pilot-box__badge">2.2km 地理围栏精准统计</span>
+            </div>
+            <p style="margin-top:8px;font-size:14px;color:var(--muted);line-height:1.55">严格按坐标半径归集试点内点位（不混入校外同区记录），实时公开展示从发现到实际使用者走通的五步真实转化漏斗：</p>
+            <ol class="pilot-funnel" aria-label="校园试点五步闭环漏斗">
+              <li><strong>1. 发现</strong><span>实拍脱敏上图</span></li>
+              <li><strong>2. 反映</strong><span>生成法条文书</span></li>
+              <li><strong>3. 回执</strong><span>登记受理单号</span></li>
+              <li><strong>4. 修好</strong><span>前后照片核对</span></li>
+              <li><strong>5. 走通</strong><span>轮椅视障实测</span></li>
+            </ol>
+            <p style="margin-top:14px;font-size:14px">
+              <a class="link" href="https://app.shunlu.org/pilot">查看吉大试点实时漏斗看板</a>
+            </p>
+          </div>
+
+          <ol class="stage-list" aria-label="三阶段演进路线图">
+            <li class="stage-card">
+              <div class="stage-card__head">
+                <strong style="font-size:16px">阶段一 · 全端产品交付与隐私打码闭环</strong>
+                <span class="stage-card__status stage-card__status--done">已达成</span>
+              </div>
+              <p>入选高校好事计划潜力支持项目，完成 H5 网页版、3.5MB 正式签名 Android APK（含弱网离线重试页）、多模态识别打码与自动化测试部署流水线。</p>
+            </li>
+            <li class="stage-card">
+              <div class="stage-card__head">
+                <strong style="font-size:16px">阶段二 · 安全信任机制升级与吉大试点运营</strong>
+                <span class="stage-card__status stage-card__status--active">进行中</span>
+              </div>
+              <p>落地未记录路线标灰未知、300 米现场按人群走通与有效期回流、固定法条文书、官方单位认证、125% 大字模式与自助注销，联合高校志愿者扩充实测走通样本。</p>
+            </li>
+            <li class="stage-card">
+              <div class="stage-card__head">
+                <strong style="font-size:16px">阶段三 · 微信小程序与高校社区协同复制</strong>
+                <span class="stage-card__status stage-card__status--plan">规划中</span>
+              </div>
+              <p>拓展免安装微信小程序端与无障碍卫生间/直梯正向可用标记，将校园「无障碍体检周 + PDF 报告递交后勤/街道」模式复制至更多高校与社区。</p>
+            </li>
+          </ol>
         </div>
       </div>
     </div>
@@ -458,40 +640,41 @@ main > .tp-hero { position: relative; overflow: hidden; padding-bottom: 184px; }
   <div class="wrap">
     <div class="closing__cta close--type">
       <div class="section-head">
-        <h2 id="close-h">打开顺路无障碍地图</h2>
-        <p>免注册游客即用，内置示例路障图供 15 秒完整体验。</p>
+        <h2 id="close-h">在线体验顺路无障碍地图</h2>
+        <p>免注册即用，内置合成示例路障图供 15 秒完整体验识别、打码与 12345 文书生成。</p>
       </div>
-      <a class="btn btn--primary btn--xl btn--wide" href="https://app.shunlu.org">打开无障碍地图<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+      <a class="btn btn--primary btn--xl btn--wide" href="https://app.shunlu.org">打开顺路在线地图<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
     </div>
     <div class="closing__links">
       <div class="grid">
         <div class="span-4 stack-4">
-          <a class="nav__logo" href="#top"><img src="/logo.svg" width="28" height="28" alt="" style="border-radius:7px">顺路</a>
+          <a class="nav__logo" href="/"><img src="/logo.svg" width="28" height="28" alt="" style="border-radius:7px">顺路</a>
           <p class="footer__lede">吉林大学高校公益开发团队，AI 青年行 · 2026 高校好事计划入选潜力支持项目。</p>
         </div>
         <div class="span-2 footer__col">
-          <h3>体验入口</h3>
+          <h3>在线入口</h3>
           <ul>
-            <li><a href="https://app.shunlu.org">H5 网页版</a></li>
-            <li><a href="https://app.shunlu.org/pilot">校园闭环试点</a></li>
-            <li><a href="/shunlu.apk">安卓 APK</a></li>
-            <li><a href="/">产品官网</a></li>
+            <li><a href="https://app.shunlu.org">H5 无障碍地图</a></li>
+            <li><a href="https://app.shunlu.org/pilot">吉大闭环试点</a></li>
+            <li><a href="https://app.shunlu.org/report">城市记录报告</a></li>
+            <li><a href="/">产品官网与下载</a></li>
           </ul>
         </div>
         <div class="span-3 footer__col">
-          <h3>项目文档</h3>
+          <h3>档案与合规</h3>
           <ul>
-            <li><a href="/privacy.html">隐私说明</a></li>
-            <li><a href="https://github.com/baijl9924/shunlu" target="_blank" rel="noreferrer">GitHub 开源</a></li>
-            <li><a href="#top" class="no-print" onclick="event.preventDefault();window.print()">打印或导出 PDF</a></li>
+            <li><a href="/privacy.html">隐私与数据说明</a></li>
+            <li><a href="https://github.com/baijl9924/shunlu" target="_blank" rel="noreferrer">GitHub 开源仓库</a></li>
+            <li class="no-print"><button type="button" class="link" style="background:none;border:0;padding:0;cursor:pointer" data-print-trigger>打印或导出 PDF</button></li>
           </ul>
         </div>
         <div class="span-3 footer__col">
-          <h3>页面章节</h3>
+          <h3>说明书章节</h3>
           <ul>
-            <li><a href="#guide">为什么做与体验</a></li>
-            <li><a href="#screens">实机界面</a></li>
-            <li><a href="#impact">改变与规划</a></li>
+            <li><a href="#top">立项背景与 15 秒核验</a></li>
+            <li><a href="#scenarios">协作场景与信用分级</a></li>
+            <li><a href="#architecture">多模态与隐私安全架构</a></li>
+            <li><a href="#impact">校园试点与孵化规划</a></li>
           </ul>
         </div>
       </div>
@@ -508,19 +691,20 @@ main > .tp-hero { position: relative; overflow: hidden; padding-bottom: 184px; }
 <script type="module" src="/assets/layout/layout.js"></script>
 <script type="module" src="/assets/diagrams/mount.js"></script>
 <script>
+document.querySelectorAll('[data-print-trigger]').forEach(function(btn) {
+  btn.addEventListener('click', function() { window.print(); });
+});
 fetch('/api/stats').then(function(r){ return r.ok ? r.json() : null; }).then(function(s){
   if (!s || typeof s.issues !== 'number') return;
-  var el = document.getElementById('intro-proof');
+  var el = document.getElementById('intro-stat-issues');
   if (el) {
-    el.textContent = s.issues < 20
-      ? 'AI 青年行 · 2026 高校好事计划入选潜力支持项目。正在征集第一批现场记录，欢迎拍下身边的无障碍路障。手机画面为示意，照片为合成图。'
-      : 'AI 青年行 · 2026 高校好事计划入选潜力支持项目。地图现有 ' + s.issues + ' 处记录，其中已标修好 ' + s.fixed + ' 处、经实际使用者走通 ' + (s.userVerified || 0) + ' 处，覆盖 ' + s.cities + ' 座城市。手机画面为示意，照片为合成图。';
+    el.textContent = s.issues + ' 处记录 · ' + s.fixed + ' 处修好 · ' + (s.userVerified || 0) + ' 处走通';
   }
 }).catch(function(){});
 fetch('/api/version').then(function(r){ return r.ok ? r.json() : null; }).then(function(v){
   if (!v || !v.version) return;
-  var a = document.getElementById('intro-apk-link');
-  if (a) a.textContent = '下载正式签名 Android APK（v' + v.version + '）';
+  var el = document.getElementById('intro-stat-ver');
+  if (el) el.textContent = 'MIT 协议 · H5 + APK v' + v.version;
 }).catch(function(){});
 </script>
 </body>

@@ -4,7 +4,6 @@ import {
   CAPABILITY_GROUPS,
   FAQ_ITEMS,
   GITHUB_URL,
-  PIPELINE_DIAGRAM,
   RELEASE_URL,
 } from './landingData';
 
@@ -28,7 +27,7 @@ export function LandingHeader({ appUrl }: { appUrl: (path?: string) => string })
           <img src="/logo.svg" width={28} height={28} alt="" style={{ borderRadius: 7 }} />
           顺路
         </a>
-        <nav className="nav__links" aria-label="主导航">
+        <nav className="nav__links" aria-label="站点">
           <div className="nav__item">
             <a className="nav__link" href="#product">
               功能{' '}
@@ -51,15 +50,15 @@ export function LandingHeader({ appUrl }: { appUrl: (path?: string) => string })
                   </a>
                 </div>
                 <div className="menu-col span-3">
-                  <p className="t-label">架构与获取</p>
-                  <a href="#workflow">
-                    闭环处理链路<span>自动打码、固定法条与轮椅视障走通</span>
-                  </a>
+                  <p className="t-label">使用与项目档案</p>
                   <a href="#faq">
                     常见问题<span>未记录标灰、隐私保护与大字模式</span>
                   </a>
                   <a href="#download">
                     安装包下载<span>Android 正式签名 APK 与二维码</span>
+                  </a>
+                  <a href="/intro.html">
+                    项目说明书<span>立项背景、技术隐私架构与演进规划</span>
                   </a>
                 </div>
               </div>
@@ -71,8 +70,8 @@ export function LandingHeader({ appUrl }: { appUrl: (path?: string) => string })
             </a>
           </div>
           <div className="nav__item">
-            <a className="nav__link" href="#workflow">
-              处理链路
+            <a className="nav__link" href="#faq">
+              常见问题
             </a>
           </div>
           <div className="nav__item">
@@ -336,61 +335,17 @@ export function CapabilitiesSection({ appUrl }: { appUrl: (path?: string) => str
   );
 }
 
-export function WorkflowSection() {
-  return (
-    <section className="section ground-inverse" id="workflow" data-moment="iris-opens" data-moment-opts='{"from":"base"}' aria-labelledby="workflow-h">
-      <div className="wrap">
-        <div className="grid">
-          <div className="span-5 stack-5">
-            <h2 id="workflow-h">从拍下路障到实际走通</h2>
-            <p>
-              拍下的照片会自动识别 9 类常见问题，核验是否与历史记录重复、清除照片里的位置信息并遮住路人人脸与车牌；提交后按时效保鲜、准确法条工单与现场走通逐级推进。
-            </p>
-            <ul className="rows">
-              <li>
-                <span className="rows__name">未记录标灰与 48 小时保鲜</span>
-                <p>沿途没有记录的路线标灰提示未知，不误报好走；占道等临时问题超 48 小时没人复核自动提示可能已变化，50 米内已有记录自动提醒合并。</p>
-              </li>
-              <li>
-                <span className="rows__name">隐私保护、固定法条与大字模式</span>
-                <p>相册图不含拍摄坐标时不会静默读取当前位置；12345 反映文书固定拼接准确法条；支持 125% 大字模式、删除满 7 天彻底清理与一键注销账号。</p>
-              </li>
-              <li>
-                <span className="rows__name">看照片清理与按人群现场走通</span>
-                <p>复查照片核对通过只标「看照片已清理，还没人走过」；修好后需轮椅、视障、婴儿车或助行用户在现场 300 米内按项走通确认，才对相应人群标绿「有人走过」。</p>
-              </li>
-            </ul>
-            <p>
-              <a className="link" href="/intro.html">
-                阅读完整作品图文介绍
-              </a>
-            </p>
-          </div>
-          <div className="span-6 start-7">
-            {/* 窄屏放不下并行连线图，改成从上往下读的步骤 */}
-            <ol className="wf-steps">
-              <li><b>现场拍照</b><span>先查有没有重复的照片</span></li>
-              <li><b>识别问题类型</b><span>同时遮住人脸和车牌，清掉照片里的位置信息</span></li>
-              <li><b>提醒要路过的人</b><span>按轮椅、视障等人群给出避障路线</span></li>
-              <li><b>生成 12345 文书</b><span>附上法条，超时提醒催办</span></li>
-              <li><b>有人走通才算好走</b><span>由轮椅、视障等使用者到现场确认</span></li>
-            </ol>
-            <div className="dg-frame" data-visual>
-              <div className="dg" data-diagram={PIPELINE_DIAGRAM} data-icon-base="/assets/icons/" />
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 export function FaqSection() {
   return (
-    <section className="section" id="faq" aria-labelledby="faq-h">
+    <section className="section ground-surface" id="faq" aria-labelledby="faq-h">
       <div className="wrap">
-        <div className="section-head">
-          <h2 id="faq-h">常见问题</h2>
+        <div className="section-head--split section-head">
+          <div>
+            <h2 id="faq-h">常见问题</h2>
+          </div>
+          <a className="link" href="/intro.html">
+            查看立项背景与技术隐私架构
+          </a>
         </div>
         <div className="faq">
           {FAQ_ITEMS.map((item) => (
@@ -407,7 +362,7 @@ export function FaqSection() {
 
 export function DownloadSection({ versionLabel, qrApk, qrWeb }: { versionLabel: string; qrApk: string; qrWeb: string }) {
   return (
-    <section className="section ground-surface" id="download" aria-labelledby="download-h">
+    <section className="section" id="download" aria-labelledby="download-h">
       <div className="wrap">
         <div className="grid">
           <div className="span-5 stack-5">
