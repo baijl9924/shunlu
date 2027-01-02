@@ -26,7 +26,7 @@ const port = Number(process.env.PORT || 8787);
 const hostname = process.env.HOST?.trim() || '127.0.0.1';
 const server = serve({ fetch: app.fetch, port, hostname }, () => {
   console.log(
-    `顺路服务已启动：http://${hostname}:${port}  AI ${AI_MOCK ? '模拟模式' : '已接入通义千问'}  地图 ${process.env.TMAP_KEY ? '已配置' : '未配置 Key'}`,
+    `顺路服务已启动：http://${hostname}:${port}  AI ${AI_MOCK ? '模拟模式' : '已接入多模态识别服务'}  地图 ${process.env.TMAP_KEY ? '已配置' : '未配置 Key'}`,
   );
   if (!ADMIN_PASSWORD_VALID) {
     console.warn('[security] 警告：未配置安全的 ADMIN_PASSWORD（或仍为默认值 change-me），/api/admin/login 已禁用。');

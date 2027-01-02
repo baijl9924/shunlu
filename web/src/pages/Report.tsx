@@ -109,24 +109,26 @@ export default function Report() {
   }
 
   return (
-    <div className="min-h-full bg-surface pb-10">
-      <header className="no-print safe-top sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white/98 px-4 pb-2.5 backdrop-blur-sm [--st-pad:0.625rem]">
+    <div className="min-h-full bg-surface pb-11">
+      <header className="no-print safe-top sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-[#e2e8f2] bg-white/98 px-4 pb-2 backdrop-blur-sm [--st-pad:0.5rem]">
         <div className="flex min-w-0 items-center gap-1.5">
           <button
             type="button"
             onClick={() => setPickerOpen(true)}
-            className="inline-flex min-h-10 min-w-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-surface px-3 text-sm font-semibold text-ink transition active:bg-slate-100"
+            className="inline-flex min-h-11 min-w-0 items-center"
           >
-            {activeCity ? <MapPin className="h-4 w-4 shrink-0 text-brand" /> : <Globe className="h-4 w-4 shrink-0 text-brand" />}
-            <span className="truncate">{activeCity || '全国汇总'}</span>
-            <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
+            <span className="inline-flex h-[34px] max-w-[160px] items-center gap-1.5 rounded-full border border-[#d5deec] bg-white px-3 text-xs font-bold text-ink shadow-2xs transition active:bg-slate-50">
+              {activeCity ? <MapPin className="h-3.5 w-3.5 shrink-0 text-brand" /> : <Globe className="h-3.5 w-3.5 shrink-0 text-brand" />}
+              <span className="truncate">{activeCity || '全国汇总'}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" />
+            </span>
           </button>
 
           {(activeCity || district) && (
             <button
               type="button"
               onClick={() => selectCity('')}
-              className="min-h-10 shrink-0 whitespace-nowrap rounded-xl px-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100"
+              className="min-h-10 shrink-0 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold text-muted hover:bg-slate-100"
             >
               看全国
             </button>
@@ -136,40 +138,72 @@ export default function Report() {
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <Link
             to="/rank"
-            className="inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-ink hover:bg-slate-50"
+            className="inline-flex min-h-11 items-center"
           >
-            <Trophy className="h-3.5 w-3.5 text-brand" />
-            排行
+            <span className="inline-flex h-[34px] items-center gap-1 whitespace-nowrap rounded-full border border-[#d5deec] bg-white px-3 text-xs font-semibold text-ink shadow-2xs hover:bg-slate-50">
+              <Trophy className="h-3.5 w-3.5 text-brand" />
+              排行
+            </span>
           </Link>
           {data && data.total.n > 0 && (
             <button
               type="button"
               onClick={() => setPosterOpen(true)}
-              className="inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-brand px-3 text-sm font-semibold text-white active:bg-brand-dark"
+              className="inline-flex min-h-11 items-center"
             >
-              <ImageDown className="h-3.5 w-3.5" />
-              长图
+              <span className="btn-tactile-cobalt inline-flex h-[34px] items-center gap-1 whitespace-nowrap rounded-full px-3 text-xs font-bold">
+                <ImageDown className="h-3.5 w-3.5" />
+                长图
+              </span>
             </button>
           )}
         </div>
       </header>
 
-      {/* 克制纸面报告抬头的文档感视觉，取代大面积高饱和蓝渐变横幅 */}
-      <div className="border-b border-slate-200 bg-white px-4 pb-4 pt-5">
-        <p className="text-sm font-semibold tracking-wide text-brand">城市无障碍体检报告</p>
-        <h1 className="mt-1 text-2xl font-bold leading-snug tracking-tight text-ink [text-wrap:balance]">{titleText}</h1>
-        <p className="mt-1 text-sm tabular-nums text-slate-600">
-          统计更新：{data ? formatReportTime(data.generatedAt) : '正在汇总…'}
-        </p>
+      {/* 钴蓝体检报告主卡（与「我的」通行证体系保持同源质感） */}
+      <div className="px-4 pt-3.5">
+        <section className="rounded-3xl bg-brand px-[18px] py-[18px] text-white shadow-[0_10px_24px_rgba(31,95,214,0.22)]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-brand-dark">
+              城市无障碍体检报告
+            </span>
+            <span className="text-[11px] font-medium tabular-nums text-[#dce8fc]">
+              {data ? formatReportTime(data.generatedAt) : '正在汇总…'}
+            </span>
+          </div>
+          <h1 className="mt-2.5 text-[22px] font-bold leading-snug tracking-tight text-white">{titleText}</h1>
+          <p className="mt-0.5 text-xs text-[#dce8fc]">基于市民实拍、12345 工单与实地走通数据汇总</p>
+
+          {data && data.total.n > 0 && (
+            <div className="mt-3.5 grid grid-cols-4 divide-x divide-white/15 rounded-[14px] bg-brand-dark py-3 text-center tabular-nums">
+              <div className="px-1">
+                <p className="text-xl font-bold leading-tight text-white">{data.total.n}</p>
+                <p className="mt-0.5 text-[11px] text-[#dce8fc]">累计记录</p>
+              </div>
+              <div className="px-1">
+                <p className="text-xl font-bold leading-tight text-white">{data.total.processing || 0}</p>
+                <p className="mt-0.5 text-[11px] text-[#dce8fc]">处理中</p>
+              </div>
+              <div className="px-1">
+                <p className="text-xl font-bold leading-tight text-white">{data.total.fixed || 0}</p>
+                <p className="mt-0.5 text-[11px] text-[#dce8fc]">已整改</p>
+              </div>
+              <div className="px-1">
+                <p className="text-xl font-bold leading-tight text-tactile">{data.closedLoop?.userVerified ?? 0}</p>
+                <p className="mt-0.5 text-[11px] font-semibold text-tactile">有人走通</p>
+              </div>
+            </div>
+          )}
+        </section>
 
         {activeCity && data && data.districtOptions.length > 0 && (
-          <div className="no-print no-scrollbar -mx-4 mt-3.5 flex gap-1.5 overflow-x-auto px-4 pb-0.5" role="group" aria-label="按区县筛选报告">
+          <div className="no-print no-scrollbar -mx-4 mt-3 flex gap-1.5 overflow-x-auto px-4 pb-0.5" role="group" aria-label="按区县筛选报告">
             <button
               type="button"
               aria-pressed={!district}
               onClick={() => setParams({ city: activeCity })}
-              className={`min-h-9 shrink-0 rounded-full border px-3 text-sm font-semibold transition ${
-                !district ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white text-slate-700'
+              className={`min-h-8 shrink-0 rounded-full border px-3.5 text-xs font-semibold transition ${
+                !district ? 'border-brand bg-brand text-white' : 'border-[#e2e8f2] bg-white text-ink'
               }`}
             >
               全市
@@ -180,8 +214,8 @@ export default function Report() {
                 key={d.district}
                 aria-pressed={district === d.district}
                 onClick={() => setParams({ city: activeCity, district: d.district })}
-                className={`min-h-9 shrink-0 rounded-full border px-3 text-sm font-semibold tabular-nums transition ${
-                  district === d.district ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white text-slate-700'
+                className={`min-h-8 shrink-0 rounded-full border px-3 text-xs font-semibold tabular-nums transition ${
+                  district === d.district ? 'border-brand bg-brand text-white' : 'border-[#e2e8f2] bg-white text-ink'
                 }`}
               >
                 {d.district} {d.n}
@@ -249,40 +283,40 @@ export default function Report() {
 
           {/* 透明进度条：明确区分「看照片已清理」与「有人走过」 */}
           {data.closedLoop && (
-            <section className="rounded-2xl bg-white p-4" aria-label="修好的地方，有没有人走过">
+            <section className="card-3a p-4" aria-label="修好的地方，有没有人走过">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="flex items-center gap-1.5 text-lg font-semibold text-ink">
-                  <BadgeCheck className="h-4 w-4 text-emerald-700" />
+                <h2 className="flex items-center gap-1.5 text-base font-bold text-ink">
+                  <BadgeCheck className="h-4 w-4 text-[#0b5d3b]" />
                   修好的地方，有没有人走过
                 </h2>
-                <Link to="/pilot" className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-sm font-medium text-brand hover:underline">
+                <Link to="/pilot" className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-xs font-bold text-brand hover:underline">
                   <Flag className="h-3.5 w-3.5" />
-                  校园试点
+                  吉大试点
                   <ChevronRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
-              <div className="mt-3 grid grid-cols-4 divide-x divide-slate-100 border-t border-slate-100 pt-3 text-center tabular-nums">
+              <div className="mt-3 grid grid-cols-4 divide-x divide-[#e2e8f2] rounded-[14px] bg-surface py-3 text-center tabular-nums">
                 <div>
-                  <p className="text-xl font-bold text-emerald-700">{data.closedLoop.userVerified}</p>
-                  <p className="mt-0.5 text-xs text-slate-600">有人走过</p>
+                  <p className="text-xl font-bold text-[#0b5d3b]">{data.closedLoop.userVerified}</p>
+                  <p className="mt-0.5 text-[11px] font-semibold text-ink">有人走通</p>
                 </div>
                 <div>
-                  <p className="text-xl font-bold text-slate-700">{data.closedLoop.awaitingVerify}</p>
-                  <p className="mt-0.5 text-xs text-slate-600">还没人走过</p>
+                  <p className="text-xl font-bold text-muted">{data.closedLoop.awaitingVerify}</p>
+                  <p className="mt-0.5 text-[11px] text-muted">待走通</p>
                 </div>
                 <div>
-                  <p className="text-xl font-bold text-amber-800">{data.closedLoop.withTicket}</p>
-                  <p className="mt-0.5 text-xs text-slate-600">登记工单</p>
+                  <p className="text-xl font-bold text-[#8f3d07]">{data.closedLoop.withTicket}</p>
+                  <p className="mt-0.5 text-[11px] text-muted">登记工单</p>
                 </div>
                 <div>
-                  <p className="text-xl font-bold text-red-700">{data.closedLoop.overdue}</p>
-                  <p className="mt-0.5 text-xs text-slate-600">超时没回应</p>
+                  <p className="text-xl font-bold text-[#9b1c1c]">{data.closedLoop.overdue}</p>
+                  <p className="mt-0.5 text-[11px] text-muted">超时未回</p>
                 </div>
               </div>
             </section>
           )}
 
-          <section className="rounded-2xl bg-white p-4">
+          <section className="card-3a p-4">
             <div className="mb-2.5 flex items-center justify-between gap-2">
               <h2 className="flex items-center gap-1.5 text-base font-bold text-ink">
                 <FileText className="h-4 w-4 text-brand" />
@@ -317,7 +351,7 @@ export default function Report() {
             </section>
           )}
 
-          <section className="rounded-2xl bg-white p-4">
+          <section className="card-3a p-4">
             <h2 className="mb-3 flex items-center gap-1.5 text-base font-bold text-ink">
               <BarChart3 className="h-4 w-4 text-brand" />
               问题类型分布
@@ -326,13 +360,13 @@ export default function Report() {
               {data.byCategory.map((c) => (
                 <li key={c.category} className="text-sm">
                   <div className="mb-1 flex items-center justify-between gap-2">
-                    <span className="flex min-w-0 items-center gap-1.5 text-slate-700">
-                      <CategoryIcon category={c.category} className="h-4 w-4 shrink-0 text-slate-500" />
+                    <span className="flex min-w-0 items-center gap-1.5 font-semibold text-ink">
+                      <CategoryIcon category={c.category} className="h-4 w-4 shrink-0 text-brand" />
                       <span className="truncate">{c.category}</span>
                     </span>
-                    <span className="shrink-0 font-semibold tabular-nums text-ink">{c.n}</span>
+                    <span className="shrink-0 font-bold tabular-nums text-brand">{c.n} 处</span>
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-brand-soft">
                     <span className="block h-full rounded-full bg-brand transition-all duration-500" style={{ width: `${(c.n / max) * 100}%` }} />
                   </div>
                 </li>
@@ -341,15 +375,15 @@ export default function Report() {
           </section>
 
           {data.byDistrict.length > 0 && (
-            <section className="rounded-2xl bg-white p-4">
+            <section className="card-3a p-4">
               <h2 className="mb-2 text-base font-bold text-ink">各区县情况</h2>
               <table className="w-full text-sm tabular-nums">
                 <thead>
-                  <tr className="border-b border-slate-200 text-left text-sm text-slate-600">
-                    <th className="py-2 font-semibold">区县</th>
-                    <th className="py-2 font-semibold">问题数</th>
-                    <th className="py-2 font-semibold">已整改</th>
-                    <th className="py-2 text-right font-semibold">整改率</th>
+                  <tr className="border-b border-[#e2e8f2] text-left text-xs text-muted">
+                    <th scope="col" className="py-2 font-semibold">区县</th>
+                    <th scope="col" className="py-2 font-semibold">问题数</th>
+                    <th scope="col" className="py-2 font-semibold">已整改</th>
+                    <th scope="col" className="py-2 text-right font-semibold">整改率</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -370,7 +404,7 @@ export default function Report() {
                         )}
                       </td>
                       <td className="text-ink">{d.n}</td>
-                      <td className="text-emerald-700">{d.fixed}</td>
+                      <td className="text-slate-700">{d.fixed}</td>
                       <td className="text-right font-semibold text-ink">{ratePercent(d.fixed, d.n)}%</td>
                     </tr>
                   ))}

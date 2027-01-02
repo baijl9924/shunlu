@@ -28,7 +28,7 @@ export default function HealthCard({ total, userVerified }: { total: ReportTotal
   const pendingCount = Math.max(0, total.n - reportedCount - processingCount - fixedCount);
 
   return (
-    <section className="rounded-2xl bg-white p-4">
+    <section className="card-3a p-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-semibold text-ink">当前记录概况</h2>
         <span className="text-xs font-medium tabular-nums text-slate-600">{total.users} 人参与</span>

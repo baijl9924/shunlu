@@ -14,6 +14,7 @@ type Props = {
   onDeleteAccount: (opts: { password?: string; mode: 'anonymize' | 'delete_all' }) => Promise<void>;
   onReload: () => void;
   onToast: (msg: string) => void;
+  embedded?: boolean;
 };
 
 /** 账号与安全卡片：修改/设置密码、退出登录、永久注销账号及二次确认弹窗 */
@@ -27,6 +28,7 @@ export default function MeAccountSecurity({
   onDeleteAccount,
   onReload,
   onToast,
+  embedded = false,
 }: Props) {
   const [oldPwd, setOldPwd] = useState('');
   const [newPwd, setNewPwd] = useState('');
@@ -66,9 +68,9 @@ export default function MeAccountSecurity({
 
   return (
     <>
-      <section className="rounded-2xl bg-white p-4">
-        <h2 className="text-base font-bold text-ink">账号与安全</h2>
-        <div className="mt-3 flex gap-2.5">
+      <section className={embedded ? '' : 'card-3a p-4'}>
+        {!embedded && <h2 className="text-base font-bold text-ink">账号与安全</h2>}
+        <div className={embedded ? 'flex gap-2.5' : 'mt-3 flex gap-2.5'}>
           {me.isGuest ? (
             <button
               type="button"

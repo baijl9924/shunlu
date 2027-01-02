@@ -6,10 +6,34 @@ import { getShareMode, saveImageToGallery, shareImage } from '../lib/share';
 import { useApp } from '../lib/store';
 import { useModalDismiss } from '../lib/useModalDismiss';
 
-type Props = { nickname: string; seq?: number; level: string; issues: number; handled?: number; confirmed: number; fixed: number; onClose: () => void };
+type Props = {
+  nickname: string;
+  seq?: number;
+  level: string;
+  issues: number;
+  handled?: number;
+  confirmed: number;
+  fixed: number;
+  badgesCount?: number;
+  featuredBadgeId?: string;
+  featuredBadgeName?: string;
+  onClose: () => void;
+};
 
-/** 生成分享海报（Canvas 绘制） */
-export default function Poster({ nickname, seq, level, issues, handled = 0, confirmed, fixed, onClose }: Props) {
+/** 生成新版钴蓝通行卡风格分享海报（Canvas 绘制 + 3D 珐琅勋章） */
+export default function Poster({
+  nickname,
+  seq,
+  level,
+  issues,
+  handled = 0,
+  confirmed,
+  fixed,
+  badgesCount,
+  featuredBadgeId = 'shield',
+  featuredBadgeName = '',
+  onClose,
+}: Props) {
   const [url, setUrl] = useState('');
   const [genError, setGenError] = useState('');
   const { toast } = useApp();
@@ -47,7 +71,6 @@ export default function Poster({ nickname, seq, level, issues, handled = 0, conf
   };
 
   useEffect(() => {
-    // 弹窗打开时锁定背景滚动
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
@@ -67,80 +90,137 @@ export default function Poster({ nickname, seq, level, issues, handled = 0, conf
         c.height = H;
         const ctx = c.getContext('2d');
         if (!ctx) throw new Error('当前环境不支持生成海报');
+
+        // 钴蓝通行卡主背景
         const g = ctx.createLinearGradient(0, 0, 0, H);
-        g.addColorStop(0, '#2563eb');
-        g.addColorStop(1, '#0e5fd8');
+        g.addColorStop(0, '#1f5fd6');
+        g.addColorStop(1, '#17479f');
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, W, H);
 
-        // 装饰：盲道圆点
-        ctx.fillStyle = 'rgba(255,255,255,0.12)';
-        for (let x = 40; x < W; x += 60) for (let y = 40; y < 300; y += 60) (ctx.beginPath(), ctx.arc(x, y, 10, 0, Math.PI * 2), ctx.fill());
-
-        ctx.fillStyle = '#fff';
-        ctx.font = 'bold 76px "PingFang SC", "Microsoft YaHei", sans-serif';
-        ctx.fillText('顺路', 60, 150);
-        ctx.font = '32px "PingFang SC", "Microsoft YaHei", sans-serif';
-        ctx.fillText('随手拍，让每条路都顺', 60, 210);
-
-        // 卡片
-        ctx.fillStyle = '#fff';
-        roundRect(ctx, 50, 300, W - 100, 600, 36);
+        // 顶部盲道金点胶囊装饰
+        ctx.fillStyle = '#17479f';
+        roundRect(ctx, W - 186, 86, 126, 46, 23);
         ctx.fill();
-        ctx.fillStyle = '#0f172a';
-        const fontFamily = '"PingFang SC", "Microsoft YaHei", sans-serif';
-        let nameFontSize = 44;
+        ctx.fillStyle = '#ffd21f';
+        for (let i = 0; i < 3; i++) {
+          ctx.beginPath();
+          ctx.arc(W - 152 + i * 29, 109, 8.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const fontFamily = '"PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold 64px ${fontFamily}`;
+        ctx.fillText('顺路', 60, 134);
+        ctx.fillStyle = '#dce8fc';
+        ctx.font = `28px ${fontFamily}`;
+        ctx.fillText('随手拍，让每条无障碍路都好走', 60, 186);
+
+        // 纯白核心卡片
+        ctx.fillStyle = '#ffffff';
+        roundRect(ctx, 50, 248, W - 100, 620, 40);
+        ctx.fill();
+
+        // 昵称 + 编号胶囊
+        ctx.fillStyle = '#14213d';
+        let nameFontSize = 46;
         while (nameFontSize > 28) {
           ctx.font = `bold ${nameFontSize}px ${fontFamily}`;
-          if (ctx.measureText(nickname).width <= W - 200) break;
+          if (ctx.measureText(nickname).width <= W - 330) break;
           nameFontSize -= 2;
         }
-        ctx.fillText(nickname, 100, 390, W - 200);
-        ctx.fillStyle = '#0e5fd8';
-        ctx.font = `30px ${fontFamily}`;
-        ctx.fillText(seq ? `第 ${seq} 号顺路体检官 · ${level}` : level, 100, 445, W - 200);
+        ctx.fillText(nickname, 96, 344, W - 330);
 
-        const items = [
-          [issues, '标记问题'],
-          [handled, '参与处理'],
-          [fixed, '推动整改'],
-        ] as const;
-        items.forEach(([n, label], i) => {
-          const x = 100 + i * 190;
-          ctx.fillStyle = '#0e5fd8';
-          ctx.font = 'bold 72px "PingFang SC", "Microsoft YaHei", sans-serif';
-          ctx.fillText(String(n), x, 580);
-          ctx.fillStyle = '#64748b';
-          ctx.font = '28px "PingFang SC", "Microsoft YaHei", sans-serif';
-          ctx.fillText(label, x, 625);
+        const roleTag = seq
+          ? level.includes('体检官')
+            ? `第 ${seq} 号 · ${level}`
+            : `第 ${seq} 号体检官 · ${level}`
+          : level;
+        ctx.font = `bold 24px ${fontFamily}`;
+        const tagW = Math.min(W - 330, ctx.measureText(roleTag).width + 44);
+        ctx.fillStyle = '#eaf1fc';
+        roundRect(ctx, 96, 368, tagW, 46, 23);
+        ctx.fill();
+        ctx.fillStyle = '#17479f';
+        ctx.fillText(roleTag, 118, 400, W - 370);
+
+        // 右上角 3D 珐琅勋章（仅允许白名单内安全资源名）
+        const VALID_BADGES = new Set([
+          'first', 'ten', 'echo', 'helper', 'fixer', 'recheck', 'handler', 'walkthrough', 'traveler', 'shield',
+        ]);
+        const safeBadgeId = featuredBadgeId && VALID_BADGES.has(featuredBadgeId) ? featuredBadgeId : 'shield';
+        try {
+          const badgeImg = new Image();
+          badgeImg.crossOrigin = 'anonymous';
+          badgeImg.src = `/badges/${safeBadgeId}.png`;
+          await badgeImg.decode();
+          if (!cancelled) {
+            ctx.drawImage(badgeImg, W - 230, 286, 136, 136);
+          }
+        } catch {
+          // 离线或资源未就绪时忽略徽章绘制
+        }
+
+        // 浅蓝灰三列数据槽
+        ctx.fillStyle = '#f4f7fc';
+        roundRect(ctx, 92, 464, W - 184, 174, 28);
+        ctx.fill();
+
+        const thirdMetric: readonly [number, string, string] =
+          typeof badgesCount === 'number'
+            ? [badgesCount, '点亮勋章', '#0b5d3b']
+            : [fixed, '推动整改', '#1f5fd6'];
+        const items: readonly (readonly [number, string, string])[] = [
+          [issues, '标记问题', issues > 0 ? '#1f5fd6' : '#4a5670'],
+          [handled, '参与处理', handled > 0 ? '#1f5fd6' : '#4a5670'],
+          thirdMetric,
+        ];
+        const colW = (W - 184) / 3;
+        items.forEach(([n, label, numColor], i) => {
+          const cx = 92 + colW * i + colW / 2;
+          if (i > 0) {
+            ctx.fillStyle = '#e2e8f2';
+            ctx.fillRect(92 + colW * i, 504, 2, 94);
+          }
+          ctx.textAlign = 'center';
+          ctx.fillStyle = numColor;
+          ctx.font = `bold 58px ${fontFamily}`;
+          ctx.fillText(String(n), cx, 558);
+          ctx.fillStyle = '#4a5670';
+          ctx.font = `24px ${fontFamily}`;
+          ctx.fillText(label, cx, 606);
         });
+        ctx.textAlign = 'left';
 
-        ctx.fillStyle = '#334155';
-        ctx.font = '30px "PingFang SC", "Microsoft YaHei", sans-serif';
+        // 温暖公益文案
+        ctx.fillStyle = '#4a5670';
+        ctx.font = `28px ${fontFamily}`;
+        const badgeClause = featuredBadgeName ? `，点亮「${featuredBadgeName}」勋章` : '';
         const summaryLine =
           issues > 0 && handled > 0
-            ? `我在顺路标记了 ${issues} 处无障碍问题，并参与处理确认了 ${handled} 处路障，帮视障和轮椅朋友提前避开障碍。`
+            ? `我在顺路标记了 ${issues} 处无障碍问题，并参与处理确认了 ${handled} 处路障${badgeClause}，帮视障和轮椅朋友提前避开障碍。`
             : handled > 0
-              ? `我在顺路顺手处理并确认了 ${handled} 处无障碍路况，帮准备出门的视障和轮椅朋友少走弯路。`
-              : `我在顺路标记了 ${issues} 个无障碍问题，获得 ${confirmed} 次市民确认，帮出行不便的朋友提前避开路障。`;
-        wrap(ctx, summaryLine, 100, 720, W - 200, 46);
+              ? `我在顺路顺手处理并确认了 ${handled} 处无障碍路况${badgeClause}，帮准备出门的视障和轮椅朋友少走弯路。`
+              : `我在顺路标记了 ${issues} 处无障碍问题，获得 ${confirmed} 次市民确认${badgeClause}，帮出行不便的朋友提前避开路障。`;
+        wrap(ctx, summaryLine, 96, 712, W - 192, 48);
 
-        // 二维码
-        const qr = await QRCode.toDataURL(location.origin, { margin: 1, width: 220, color: { dark: '#0f172a', light: '#ffffff' } });
+        // 底部二维码
+        const qr = await QRCode.toDataURL(location.origin, { margin: 1, width: 220, color: { dark: '#14213d', light: '#ffffff' } });
         const img = new Image();
         img.src = qr;
         await img.decode();
         if (cancelled) return;
-        ctx.fillStyle = '#fff';
-        roundRect(ctx, 60, 950, 200, 200, 20);
+        ctx.fillStyle = '#ffffff';
+        roundRect(ctx, 60, 936, 184, 184, 24);
         ctx.fill();
-        ctx.drawImage(img, 70, 960, 180, 180);
-        ctx.fillStyle = '#fff';
-        ctx.font = 'bold 36px "PingFang SC", "Microsoft YaHei", sans-serif';
-        ctx.fillText('扫码一起体检', 300, 1030);
-        ctx.font = '26px "PingFang SC", "Microsoft YaHei", sans-serif';
-        ctx.fillStyle = 'rgba(255,255,255,0.8)';
-        ctx.fillText('看到路障，拍一张就是做好事', 300, 1080);
+        ctx.drawImage(img, 72, 948, 160, 160);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold 36px ${fontFamily}`;
+        ctx.fillText('扫码一起做城市体检官', 274, 1016);
+        ctx.font = `22px ${fontFamily}`;
+        ctx.fillStyle = '#dce8fc';
+        ctx.fillText('shunlu.org · 看到路障，拍一张就是帮忙', 274, 1066);
 
         setUrl(c.toDataURL('image/png'));
       } catch (e) {
@@ -150,14 +230,13 @@ export default function Poster({ nickname, seq, level, issues, handled = 0, conf
     return () => {
       cancelled = true;
     };
-  }, [nickname, seq, level, issues, handled, confirmed, fixed]);
+  }, [nickname, seq, level, issues, handled, confirmed, fixed, badgesCount, featuredBadgeId, featuredBadgeName]);
 
-  // 通过 Portal 挂到 body：页面容器带有入场动画 transform，会让 fixed 弹窗相对容器定位并被裁切
   return createPortal(
     <div
       ref={dialogRef}
       tabIndex={-1}
-      className="fixed inset-0 z-[1000] flex flex-col overflow-y-auto overscroll-contain bg-black/80 px-6 outline-none"
+      className="fixed inset-0 z-[1000] flex flex-col overflow-y-auto overscroll-contain bg-[#0b1220]/88 px-6 backdrop-blur-sm outline-none"
       style={{ paddingTop: 'calc(var(--sat, 0px) + 60px)', paddingBottom: 'calc(var(--sab, 0px) + 24px)' }}
       role="dialog"
       aria-modal="true"
@@ -183,7 +262,9 @@ export default function Poster({ nickname, seq, level, issues, handled = 0, conf
             onClick={(e) => e.stopPropagation()}
           />
         ) : genError ? (
-          <p role="alert" className="rounded-xl bg-white/15 px-4 py-3 text-base text-white">{genError}</p>
+          <p role="alert" className="rounded-xl bg-white/15 px-4 py-3 text-base text-white">
+            {genError}
+          </p>
         ) : (
           <p className="text-white">生成中…</p>
         )}
@@ -195,7 +276,7 @@ export default function Poster({ nickname, seq, level, issues, handled = 0, conf
                 type="button"
                 disabled={sharing}
                 onClick={doSave}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white px-6 py-2.5 font-semibold text-brand shadow-md disabled:opacity-60"
+                className="btn-tactile-yellow inline-flex items-center gap-1.5 rounded-full px-6 py-2.5 font-bold disabled:opacity-60"
               >
                 <Download className="h-4 w-4" />
                 保存到相册
@@ -215,8 +296,8 @@ export default function Poster({ nickname, seq, level, issues, handled = 0, conf
             {mode !== 'native' && (
               <a
                 href={url}
-                download="顺路海报.png"
-                className={`inline-flex items-center gap-1.5 rounded-full px-6 py-2.5 font-semibold shadow-md ${mode === 'none' ? 'bg-white text-brand' : 'bg-white/15 text-white'}`}
+                download="顺路体检官海报.png"
+                className={`inline-flex items-center gap-1.5 rounded-full px-6 py-2.5 font-semibold shadow-md ${mode === 'none' ? 'btn-tactile-yellow' : 'bg-white/15 text-white'}`}
                 onClick={(e) => e.stopPropagation()}
               >
                 <Download className="h-4 w-4" />
@@ -248,17 +329,9 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, x: number, y: number,
   for (const ch of text) {
     const nextW = ctx.measureText(line + ch).width;
     if (nextW > maxW) {
-      if (NO_LINE_START.has(ch)) {
-        if (nextW <= maxW + 18) {
-          ctx.fillText(line + ch, x, y);
-          line = '';
-        } else if (line.length > 1) {
-          ctx.fillText(line.slice(0, -1), x, y);
-          line = line.slice(-1) + ch;
-        } else {
-          ctx.fillText(line + ch, x, y);
-          line = '';
-        }
+      if (NO_LINE_START.has(ch) && line.length > 1) {
+        ctx.fillText(line + ch, x, y);
+        line = '';
       } else {
         ctx.fillText(line, x, y);
         line = ch;

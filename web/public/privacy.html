@@ -8,14 +8,14 @@
 <meta name="site-kind" content="software">
 <meta name="page-type" content="software">
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
-<meta name="theme-color" content="#f6f7f9">
+<meta name="theme-color" content="#f4f7fc">
 <link rel="stylesheet" href="/assets/system.css">
 <link rel="stylesheet" href="/assets/motion/motion.css">
 <link rel="stylesheet" href="/assets/layout/layout.css">
 <style>
 :root {
-  --p-bg: #f6f7f9; --p-surface: #ebedf2; --p-ink: #111318; --p-muted: #575b61;
-  --p-accent: #0e5fd8; --p-accent-ink: #f6f7f9; --p-action: #0e5fd8; --p-action-ink: #f6f7f9;
+  --p-bg: #f4f7fc; --p-surface: #e8eef8; --p-ink: #14213d; --p-muted: #4a5670;
+  --p-accent: #1f5fd6; --p-accent-ink: #ffffff; --p-action: #1f5fd6; --p-action-ink: #ffffff;
   --p-inv-bg: #111318; --p-inv-surface: #1e2025; --p-inv-ink: #f6f7f9; --p-inv-muted: #a3a6ac;
   --p-inv-accent: #60a5fa; --p-inv-accent-ink: #0b1220; --p-inv-action: #60a5fa; --p-inv-action-ink: #0b1220;
   --font-display: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", system-ui, sans-serif;
@@ -57,7 +57,7 @@
     <div class="privacy-list">
       <div>
         <h2>现场照片、相册定位、隐私打码与 7 天彻底删除说明</h2>
-        <p>为完成无障碍问题识别、防网图/重复图审核与人脸、车牌及工单敏感信息打码，压缩并清除拍摄位置与设备信息后的照片，会经由服务端加密传输至阿里云百炼视觉识别服务进行审核与脱敏定位，随后由服务端依据检出区域做像素马赛克打码并保存（未提交草稿仅本人可见，24 小时后自动清理）。上传工单回执截图前仍建议先手动遮挡个人姓名与手机号；手动补涂仅回传涂抹区域坐标由服务端叠加在审核原图上。从相册选取不含拍摄定位的照片时不会自动读取你当前住址，须由你手动选点。用户在详情页删除自己的标记后，该点位及其关联照片会立即对公众隐藏与禁止访问，并在满 7 天后由服务端定时任务彻底删除记录与照片文件；离线备份最迟在 30 天内自动轮替清除。</p>
+        <p>为完成无障碍问题识别、防网图/重复图审核与人脸、车牌及工单敏感信息打码，压缩并清除拍摄位置与设备信息后的照片，会经由服务端加密传输至第三方多模态视觉识别服务进行审核与脱敏定位，随后由服务端依据检出区域做像素马赛克打码并保存（未提交草稿仅本人可见，24 小时后自动清理）。上传工单回执截图前仍建议先手动遮挡个人姓名与手机号；手动补涂仅回传涂抹区域坐标由服务端叠加在审核原图上。从相册选取不含拍摄定位的照片时不会自动读取你当前住址，须由你手动选点。用户在详情页删除自己的标记后，该点位及其关联照片会立即对公众隐藏与禁止访问，并在满 7 天后由服务端定时任务彻底删除记录与照片文件；离线备份最迟在 30 天内自动轮替清除。</p>
       </div>
       <div>
         <h2>举报人资料仅存本机</h2>
@@ -65,7 +65,7 @@
       </div>
       <div>
         <h2>定位授权、路线排查与地图服务</h2>
-        <p>地理位置仅在你授权后用于标注路障坐标、50 米防重复检测、地址解析、现场 300 米内通行/走通确认与「出门前查这一路能不能走」步行路线避障查询。前端交互地图由腾讯地图服务提供（当地图无法加载或设备不支持时自动切换为列表视图）；地点搜索与步行路径规划由腾讯位置服务提供（不可用时提示地图直接选点或切换为带警示的直线估算）；地址解析在腾讯位置服务受限时按低频限流规则回退至 OpenStreetMap 公共地址解析服务（© OpenStreetMap contributors）。</p>
+        <p>地理位置仅在你授权后用于标注路障坐标、50 米防重复检测、地址解析、现场 300 米内通行/走通确认与「出门前查这一路能不能走」步行路线避障查询。前端交互地图由在线地图服务提供（当地图无法加载或设备不支持时自动切换为列表视图）；地点搜索与步行路径规划由在线位置服务提供（不可用时提示地图直接选点或切换为带警示的直线估算）；地址解析在主位置服务受限时按低频限流规则回退至 OpenStreetMap 公共地址解析服务（© OpenStreetMap contributors）。</p>
       </div>
       <div>
         <h2>游客模式、账号注销与开源协议</h2>

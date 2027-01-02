@@ -386,28 +386,32 @@ export default function Capture() {
 
   return (
     <div className="safe-bottom min-h-full bg-surface [--sb-pad:7.5rem]">
-      <header className="safe-top sticky top-0 z-20 flex items-center gap-1 border-b border-slate-200 bg-white/98 px-2 pb-2 backdrop-blur-sm [--st-pad:0.5rem]">
+      <header className="safe-top sticky top-0 z-20 flex items-center gap-2 border-b border-[#e2e8f2] bg-white/98 px-3.5 pb-2.5 backdrop-blur-sm [--st-pad:0.625rem]">
         <button
           type="button"
           onClick={handleHeaderBack}
-          className="grid h-11 w-11 place-items-center rounded-full text-ink transition active:scale-90 active:bg-slate-100"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[#e2e8f2] bg-white text-ink shadow-2xs transition active:scale-95 active:bg-slate-50"
           aria-label="返回"
         >
-          <ChevronLeft className="h-6 w-6" />
+          <ChevronLeft className="h-5 w-5" />
         </button>
-        <h1 className="text-lg font-bold text-ink">记录路障</h1>
-        <div className="ml-auto mr-1.5 flex items-center gap-1.5">
+        <h1 className="text-lg font-bold tracking-tight text-ink">
+          {step === 'confirm' ? '随手拍 · 核对上报' : '随手拍'}
+        </h1>
+        <div className="ml-auto flex items-center gap-1.5">
           {step === 'confirm' ? (
             <button
               type="button"
               onClick={() => setDiscardAction('retake')}
-              className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex min-h-11 items-center"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              重拍
+              <span className="inline-flex h-[34px] items-center gap-1 rounded-full border border-[#d5deec] bg-white px-3 text-xs font-semibold text-ink shadow-2xs hover:bg-slate-50">
+                <RotateCcw className="h-3.5 w-3.5 text-muted" />
+                重拍
+              </span>
             </button>
           ) : (
-            <div className="flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-sm text-slate-700">
+            <div className="flex items-center gap-1 rounded-full border border-[#e2e8f2] bg-surface px-2.5 py-1 text-xs font-medium text-ink">
               <MapPin className="h-3.5 w-3.5 text-brand" />
               <span className="max-w-[140px] truncate">
                 {geo.district || geo.city || (pos ? '已定位' : posSource === 'album_no_exif' ? '待手动选点' : locError ? '未定位' : '定位中…')}

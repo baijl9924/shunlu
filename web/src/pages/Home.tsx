@@ -507,8 +507,8 @@ export default function Home() {
           onSelectCluster={handleSelectCluster}
         />
 
-        {/* 顶部柔光渐隐遮罩：让状态栏时间/电量图标与浮层卡片在浅色底图上清晰利落 */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-28 bg-gradient-to-b from-white/75 via-white/30 to-transparent" aria-hidden />
+        {/* 仅覆盖顶部状态栏的轻量柔光，避免在搜索胶囊下方出现硬边横条 */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-10 bg-gradient-to-b from-white/60 to-transparent" aria-hidden />
 
         {error && !searchMode && (
           <button onClick={loadMore} className="absolute inset-x-6 top-36 z-20 min-h-11 rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-medium text-rose-700 shadow-sm">
@@ -554,6 +554,11 @@ export default function Home() {
         {!selected && !clusterIssues && !activeRouteReport && !quickConfirmOpen && (
           <MapLegendAndLocate
             onLocate={locateMe}
+            onOpenList={() => setView('list')}
+            cityTag={cityTag}
+            stats={stats}
+            visibleCount={issues.length}
+            matchCount={total}
             needConfirmCount={actionable?.counts.needConfirm ?? 0}
             onOpenQuickConfirm={
               (actionable?.needConfirm.length ?? 0) > 0 ? () => setQuickConfirmOpen(true) : undefined

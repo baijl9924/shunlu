@@ -34,16 +34,62 @@ type Props = {
   onOpenPoster: () => void;
   onOpenUpgrade: () => void;
   onToast: (msg: string) => void;
+  compactProfileOnly?: boolean;
 };
 
 /** 个人影响海报入口、成就勋章墙与本机举报资料卡 */
-export default function MeBadgesAndProfile({ me, profile, onSaveProfile, onOpenPoster, onOpenUpgrade, onToast }: Props) {
+export default function MeBadgesAndProfile({
+  me,
+  profile,
+  onSaveProfile,
+  onOpenPoster,
+  onOpenUpgrade,
+  onToast,
+  compactProfileOnly = false,
+}: Props) {
   const [selectedBadgeId, setSelectedBadgeId] = useState<string | null>(null);
   const [p, setP] = useState(profile);
 
   useEffect(() => {
     setP(profile);
   }, [profile]);
+
+  if (compactProfileOnly) {
+    return (
+      <div className="space-y-2.5">
+        <p className="text-xs leading-relaxed text-muted">生成 12345 反映文本时自动填入，仅保存在本机浏览器/App，不上传服务器。</p>
+        <div className="grid gap-2">
+          <input
+            value={p.name}
+            onChange={(e) => setP({ ...p, name: e.target.value })}
+            autoComplete="name"
+            placeholder="姓名"
+            className="min-h-11 w-full rounded-xl border border-[#e2e8f2] bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+            aria-label="姓名"
+          />
+          <input
+            value={p.phone}
+            onChange={(e) => setP({ ...p, phone: e.target.value })}
+            autoComplete="tel"
+            placeholder="联系电话"
+            inputMode="tel"
+            className="min-h-11 w-full rounded-xl border border-[#e2e8f2] bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
+            aria-label="联系电话"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            onSaveProfile(p);
+            onToast('已保存到本机');
+          }}
+          className="btn-tactile-cobalt min-h-11 w-full rounded-xl text-sm font-semibold"
+        >
+          保存本机资料
+        </button>
+      </div>
+    );
+  }
 
   const { stats } = me;
   const earnedBadgeCount = me.badges.filter((b) => b.got).length;

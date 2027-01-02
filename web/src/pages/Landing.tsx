@@ -43,8 +43,8 @@ export default function Landing() {
       import('qrcode')
         .then(({ default: QRCode }) =>
           Promise.all([
-            QRCode.toDataURL(`${origin}${APK_URL}`, { margin: 1, width: 180, color: { dark: '#111318', light: '#ffffff' } }).then(setQrApk),
-            QRCode.toDataURL(h5Url, { margin: 1, width: 180, color: { dark: '#0e5fd8', light: '#ffffff' } }).then(setQrWeb),
+            QRCode.toDataURL(`${origin}${APK_URL}`, { margin: 1, width: 180, color: { dark: '#14213d', light: '#ffffff' } }).then(setQrApk),
+            QRCode.toDataURL(h5Url, { margin: 1, width: 180, color: { dark: '#1f5fd6', light: '#ffffff' } }).then(setQrWeb),
           ]),
         )
         .catch(() => {}),

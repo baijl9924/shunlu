@@ -31,22 +31,22 @@
 
 ## 二、地图、地理编码与步行路线服务声明
 
-1. **腾讯位置服务（Tencent Location Service）**
-   - 用途：前端无障碍地图渲染（JavaScript API GL），以及服务端逆地址解析、地点联想搜索与步行路线规划（WebService API）。
-   - 使用方式：通过开发者自申请的 `TMAP_KEY` / `TMAP_SK` 合规调用，界面保留腾讯地图版权署名，并遵守腾讯位置服务条款（https://lbs.qq.com/）。前端未配置 `TMAP_KEY` 或设备不支持 WebGL 时降级为列表视图。
+1. **在线地图与位置服务**
+   - 用途：前端无障碍地图渲染，以及服务端逆地址解析、地点联想搜索与步行路线规划。
+   - 使用方式：通过开发者自申请的 `TMAP_KEY` / `TMAP_SK` 合规调用，界面按服务条款保留版权署名。前端未配置 `TMAP_KEY` 或设备不支持 WebGL 时降级为列表视图。
 
 2. **OpenStreetMap & Nominatim（仅用于服务端逆地址解析降级备用）**
-   - 用途：当未配置腾讯位置服务 Key 或主服务不可达时，服务端仅对逆地址解析按每秒不超过 1 次（1 req/s）串行限速降级至 `nominatim.openstreetmap.org`，带自定义 `User-Agent` 并启用内存缓存（不用于地点自动联想搜索）。
+   - 用途：当未配置主位置服务 Key 或主服务不可达时，服务端仅对逆地址解析按每秒不超过 1 次（1 req/s）串行限速降级至 `nominatim.openstreetmap.org`，带自定义 `User-Agent` 并启用内存缓存（不用于地点自动联想搜索）。
    - 数据版权与署名：地图与地理数据归属 **© OpenStreetMap contributors**，依据 **Open Database License（ODbL 1.0）** 使用（https://www.openstreetmap.org/copyright）。
-   - 步行路线规划：仅使用腾讯步行导航，不可用时直接降级为带明确警示的直线估算（不使用 OSRM 公共驾车演示服务器）。
+   - 步行路线规划：主步行导航不可用时直接降级为带明确警示的直线估算（不使用 OSRM 公共驾车演示服务器）。
 
 ---
 
 ## 三、AI 模型服务声明
 
-- **阿里云百炼（DashScope）通义千问模型**（`qwen3-vl-plus`、`qwen-plus`）
+- **外部多模态视觉与文本模型服务**（通过环境变量配置兼容接口与模型名称）
   - 用途：无障碍路障视觉识别、无关/不当图片内容审核、人脸与车牌隐私框定位、12345/12315 规范反映文本撰写及城市体检总结。
-  - 合规说明：API Key 仅保存在服务端环境变量中，不向客户端暴露；调用遵循阿里云百炼平台服务协议。
+  - 合规说明：API Key 仅保存在服务端环境变量中，不向客户端暴露；具体模型可在服务端 `.env` 中自由替换。
 
 ---
 
@@ -71,4 +71,4 @@
 | Hono / `@hono/node-server` | MIT | 后端轻量 Web 框架 |
 | better-sqlite3 | MIT | 嵌入式 SQLite 数据库驱动 |
 | sharp | Apache-2.0 | 服务端图像归一化、EXIF 擦除与马赛克打码 |
-| openai（Node SDK） | Apache-2.0 | OpenAI 兼容协议调用阿里云百炼模型 |
+| openai（Node SDK） | Apache-2.0 | 标准兼容协议调用多模态视觉与文本模型服务 |

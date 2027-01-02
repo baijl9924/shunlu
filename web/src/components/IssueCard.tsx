@@ -10,7 +10,6 @@ import {
   PASSABILITY_FRESH_MS,
   SEVERITY_TEXT,
   shouldShowPassPill,
-  STATUS_COLOR,
   STATUS_TEXT,
   timeAgo,
   VERIFIER_PROFILES,
@@ -22,14 +21,43 @@ import { useApp } from '../lib/store';
 
 /** verified 必填：漏传时编译报错，避免「未走通」被画成绿色 */
 export function StatusBadge({ status, verified }: { status: Issue['status']; verified: boolean }) {
-  // 绿色仅留给「已有人走通」的点位；仅照片清理的已整改点位改用灰蓝色，避免被误当成可直接放心通过
-  const bg = status === 'fixed' && !verified ? '#475569' : STATUS_COLOR[status];
+  // 4 组 WCAG AA/AAA 高对比状态胶囊；绿色仅留给「已有人走通」，仅照片清理的已整改点位用石板灰蓝提示仍待实地走通
+  const style =
+    status === 'fixed'
+      ? verified
+        ? {
+            cls: 'border-[#bce7d0] bg-[#e0f5ea] text-[#0b5d3b]',
+            dot: 'bg-[#0b5d3b]',
+            label: '已走通',
+          }
+        : {
+            cls: 'border-[#cbd5e1] bg-[#eef2f7] text-[#334155]',
+            dot: 'bg-[#475569]',
+            label: '修好待走通',
+          }
+      : status === 'pending'
+        ? {
+            cls: 'border-[#f8d0d0] bg-[#fdecec] text-[#9b1c1c]',
+            dot: 'bg-[#b91c1c]',
+            label: STATUS_TEXT.pending,
+          }
+        : status === 'processing'
+          ? {
+              cls: 'border-[#c6d8fa] bg-[#eaf1fc] text-[#17479f]',
+              dot: 'bg-[#1f5fd6]',
+              label: STATUS_TEXT.processing,
+            }
+          : {
+              cls: 'border-[#f6d7b6] bg-[#fff0e0] text-[#8f3d07]',
+              dot: 'bg-[#b45309]',
+              label: STATUS_TEXT[status],
+            };
   return (
     <span
-      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold leading-tight text-white"
-      style={{ background: bg }}
+      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2 py-0.5 text-xs font-semibold leading-tight ${style.cls}`}
     >
-      {status === 'fixed' ? (verified ? '有人走通' : '修好待走通') : STATUS_TEXT[status]}
+      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${style.dot}`} aria-hidden="true" />
+      {style.label}
     </span>
   );
 }
@@ -132,7 +160,7 @@ function IssueCardInner({ issue: i, reportCount = 1 }: { issue: Issue; reportCou
   return (
     <Link
       to={`/issue/${i.id}`}
-      className="flex min-h-[124px] overflow-hidden rounded-2xl bg-white transition active:scale-[0.99] active:bg-slate-50"
+      className="card-3a flex min-h-[124px] overflow-hidden transition active:scale-[0.99] active:bg-slate-50"
     >
       <img
         src={assetUrl(i.photo)}

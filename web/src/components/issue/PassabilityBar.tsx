@@ -62,13 +62,13 @@ export default function PassabilityBar({ issue, busy, onSubmitPassability }: Pro
   }
 
   return (
-    <section className="rounded-2xl bg-white p-4" aria-label="现场通行确认">
+    <section className="card-3a p-4" aria-label="现场通行确认">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-1.5 text-lg font-semibold text-ink">
-          <Footprints className="h-4 w-4 text-emerald-700" />
+        <h2 className="flex items-center gap-1.5 text-base font-bold text-ink">
+          <Footprints className="h-4 w-4 text-[#0b5d3b]" />
           路过这里？顺手告诉后面的人
         </h2>
-        <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+        <span className="shrink-0 rounded-full bg-surface px-2.5 py-0.5 text-xs font-semibold text-muted">
           免拍照
         </span>
       </div>
@@ -165,23 +165,23 @@ export default function PassabilityBar({ issue, busy, onSubmitPassability }: Pro
                 type="button"
                 disabled={actionDisabled}
                 onClick={() => submit('passable')}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-3 text-base font-semibold text-white transition active:scale-[0.98] active:bg-brand-dark disabled:opacity-50"
+                className="btn-tactile-emerald inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl px-3 text-base font-bold disabled:opacity-50"
                 aria-label="已在现场附近，确认现在能走了"
               >
                 {submitting === 'passable' ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                能走了
+                现在可以走了
               </button>
             ) : (
               <button
                 type="button"
                 disabled={actionDisabled}
                 onClick={() => submit('passable')}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-surface px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
+                className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-[#e2e8f2] bg-surface px-3 text-xs font-semibold text-muted transition hover:bg-slate-100 disabled:opacity-50"
               >
-                {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4 text-slate-500" />}
+                {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4 text-muted" />}
                 {distM !== null
-                  ? `距现场约 ${distM >= 1000 ? `${(distM / 1000).toFixed(1)} 公里` : `${distM} 米`}，到现场 ${ONSITE_VERIFY_RADIUS_M} 米内可点「能走了」`
-                  : `到现场 ${ONSITE_VERIFY_RADIUS_M} 米内定位后可点「能走了」`}
+                  ? `距现场约 ${distM >= 1000 ? `${(distM / 1000).toFixed(1)} 公里` : `${distM} 米`}，到现场 ${ONSITE_VERIFY_RADIUS_M} 米内可点「现在可以走了」`
+                  : `到现场 ${ONSITE_VERIFY_RADIUS_M} 米内定位后可点「现在可以走了」`}
               </button>
             )}
           </div>

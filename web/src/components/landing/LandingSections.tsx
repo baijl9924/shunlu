@@ -132,15 +132,16 @@ export function HeroSection({
               </a>
             </div>
             <p className="hero__proof">
-              AI 青年行 · 2026 高校好事计划入选潜力支持项目。{proofLine}手机画面为示意，照片为合成图。
+              AI 青年行 · 2026 高校好事计划入选潜力支持项目。{proofLine}示例照片为合成图，不含真实路人隐私。
             </p>
           </div>
           <div className="tp-phone start-8 span-4">
             <img
               src="/screenshots/hero-detail.webp"
               width={780}
-              height={1560}
-              alt="顺路手机画面：黄色提示「有路障，请提前绕行」，下方是共享单车占压盲道的现场照片"
+              height={1690}
+              fetchPriority="high"
+              alt="顺路新版路障详情界面：盲道黄提示「有路障，请提前绕行」并支持语音播报、免拍照通行确认与五步闭环追踪"
             />
           </div>
         </div>
@@ -293,21 +294,22 @@ export function ProductFrameSection({ appUrl }: { appUrl: (path?: string) => str
 
 export function CapabilitiesSection({ appUrl }: { appUrl: (path?: string) => string }) {
   const panelStyle = {
-    ['--fit-max' as string]: '268px',
-    ['--ax' as string]: 'max(24px, 50% - 134px)',
-    ['--ay' as string]: '24px',
-    ['--ay-sm' as string]: '16px',
+    ['--fit-max' as string]: '290px',
+    ['--ax' as string]: 'max(20px, 50% - 145px)',
+    ['--ay' as string]: '22px',
+    ['--ay-sm' as string]: '14px',
   };
 
   return (
-    <section className="section g2" id="capabilities" aria-labelledby="cap-h">
+    <section className="section" id="capabilities" aria-labelledby="cap-h">
       <div className="wrap">
         {CAPABILITY_GROUPS.map((group, gIdx) => (
           <div className={gIdx === 0 ? 'group' : undefined} key={gIdx}>
             {gIdx === 0 && (
               <div className="section-head">
                 <h2 id="cap-h">
-                  查路、拍下、反映、走通。 <span className="muted">从发现路障到真正好走，全流程透明可查。</span>
+                  <span style={{ display: 'inline-block' }}>查路、拍下、反映、走通。</span>{' '}
+                  <span className="muted">从发现路障到真正好走，全流程透明可查。</span>
                 </h2>
               </div>
             )}
@@ -320,7 +322,7 @@ export function CapabilitiesSection({ appUrl }: { appUrl: (path?: string) => str
                     <div className="stage stage--fade-b">
                       <div className="at-rise fit" style={panelStyle}>
                         <a className="m-zoom sl-phone" href={appUrl(card.hrefPath)}>
-                          <img className="frame__img" src={card.img} width={370} height={640} alt={card.alt} loading="lazy" />
+                          <img className="frame__img" src={card.img} width={390} height={844} alt={card.alt} loading="lazy" decoding="async" />
                         </a>
                       </div>
                     </div>
@@ -505,7 +507,7 @@ export function LandingFooter({ appUrl }: { appUrl: (path?: string) => string })
                 MIT 协议
               </a>
             </span>
-            <span className="credits">地图数据由腾讯位置服务与 OpenStreetMap 提供</span>
+            <span className="credits">地图与地理编码数据由在线地图服务与 OpenStreetMap 提供</span>
           </div>
         </div>
       </div>

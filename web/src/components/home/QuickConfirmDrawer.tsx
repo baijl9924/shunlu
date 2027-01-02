@@ -38,7 +38,7 @@ export default function QuickConfirmDrawer({ items, counts, onQuickPassability, 
     <div
       ref={dialogRef}
       tabIndex={-1}
-      className="sheet-up absolute inset-x-3.5 bottom-8 z-20 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl outline-none"
+      className="sheet-up absolute inset-x-3.5 bottom-9 z-20 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl outline-none"
       role="region"
       aria-label="附近待顺手确认与问题处理"
     >

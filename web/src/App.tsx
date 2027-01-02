@@ -14,6 +14,7 @@ const Home = lazy(() => import('./pages/Home'));
 const Capture = lazy(() => import('./pages/Capture'));
 const IssuePage = lazy(() => import('./pages/Issue'));
 const Me = lazy(() => import('./pages/Me'));
+const Badges = lazy(() => import('./pages/Badges'));
 const Rank = lazy(() => import('./pages/Rank'));
 const Report = lazy(() => import('./pages/Report'));
 const Tasks = lazy(() => import('./pages/Tasks'));
@@ -34,7 +35,7 @@ const PageFallback = (
   </div>
 );
 
-const KNOWN_APP_ROUTE_RE = /^\/(app|capture|issue|me|rank|report|tasks|pilot|admin)(\/|$)/;
+const KNOWN_APP_ROUTE_RE = /^\/(app|capture|issue|me|badges|rank|report|tasks|pilot|admin)(\/|$)/;
 
 function getRouteMeta(normPath: string, isSite: boolean): { title: string; label: string } {
   if (isSite) return { title: '顺路 · 城市无障碍路障记录与避障地图', label: '顺路官网' };
@@ -43,6 +44,7 @@ function getRouteMeta(normPath: string, isSite: boolean): { title: string; label
   if (normPath === '/tasks' || normPath.startsWith('/tasks/')) return { title: '问题处理台 · 顺路', label: '问题处理台' };
   if (normPath === '/report' || normPath.startsWith('/report/')) return { title: '无障碍体检报告 · 顺路', label: '无障碍体检报告' };
   if (normPath === '/me' || normPath.startsWith('/me/')) return { title: '我的 · 顺路', label: '个人中心' };
+  if (normPath === '/badges' || normPath.startsWith('/badges/')) return { title: '成就勋章 · 顺路', label: '成就勋章' };
   if (normPath === '/rank' || normPath.startsWith('/rank/')) return { title: '排行榜 · 顺路', label: '排行榜' };
   if (normPath === '/pilot' || normPath.startsWith('/pilot/')) return { title: '校园闭环试点 · 顺路', label: '校园闭环试点' };
   if (normPath === '/admin' || normPath.startsWith('/admin/')) return { title: '问题处置工作台 · 顺路', label: '问题处置工作台' };
@@ -67,6 +69,7 @@ export default function App() {
     !isFullPage &&
     !loc.pathname.startsWith('/capture') &&
     !loc.pathname.startsWith('/issue') &&
+    !loc.pathname.startsWith('/badges') &&
     !loc.pathname.startsWith('/rank') &&
     !loc.pathname.startsWith('/pilot');
 
@@ -166,6 +169,7 @@ export default function App() {
               <Route path="/capture" element={<Capture />} />
               <Route path="/issue/:id" element={<IssuePage />} />
               <Route path="/me" element={<Me />} />
+              <Route path="/badges" element={<Badges />} />
               <Route path="/rank" element={<Rank />} />
               <Route path="/report" element={<Report />} />
               <Route path="/tasks" element={<Tasks />} />

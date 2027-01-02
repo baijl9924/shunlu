@@ -1,6 +1,6 @@
-import { ChevronDown, Flag } from 'lucide-react';
+import { Check, ChevronDown, Flag } from 'lucide-react';
 import { useState, type RefObject } from 'react';
-import type { HandlerRole, IssueDetail } from '../../lib/api';
+import { isWalkthroughCurrentlyValid, type HandlerRole, type IssueDetail } from '../../lib/api';
 import ReportTextCard, { type ReportReceiptPayload } from '../ReportTextCard';
 import HandleSection from './HandleSection';
 import IssueTimeline from './IssueTimeline';
@@ -71,15 +71,68 @@ export default function IssueCollapsiblePanels({
     }
   }
 
+  const walkthroughValid = isWalkthroughCurrentlyValid(issue);
+  const loopStep = walkthroughValid
+    ? 5
+    : issue.status === 'fixed'
+      ? 4
+      : issue.status === 'processing' || !!issue.reportTicketNo
+        ? 3
+        : issue.status === 'reported'
+          ? 2
+          : 1;
+  const loopLabels = ['发现', '反映', '受理', '修好', '走通'];
+
   return (
     <>
+      {/* 5 步整改闭环可视化进度条 */}
+      <section className="card-3a p-4" aria-label="整改闭环进度">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="text-base font-bold text-ink">整改闭环与 {issue.channel} 反映</h2>
+          <span className="text-xs font-bold tabular-nums text-brand">第 {loopStep} / 5 步</span>
+        </div>
+        <ol className="flex items-center justify-between rounded-[14px] bg-surface px-3 py-3">
+          {loopLabels.map((label, idx) => {
+            const stepNum = idx + 1;
+            const done = stepNum <= loopStep;
+            const nextCurrent = stepNum === loopStep + 1;
+            return (
+              <li key={label} className="contents">
+                {idx > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className={`mb-5 h-0.5 flex-1 ${stepNum <= loopStep ? 'bg-brand' : 'bg-[#e2e8f2]'}`}
+                  />
+                )}
+                <div className="flex flex-col items-center gap-1">
+                  <span
+                    className={`grid h-6 w-6 place-items-center rounded-full text-[11px] font-bold ${
+                      done
+                        ? 'bg-brand text-white'
+                        : nextCurrent
+                          ? 'border-2 border-brand bg-white text-brand'
+                          : 'bg-[#e2e8f2] text-muted'
+                    }`}
+                  >
+                    {done ? <Check className="h-3.5 w-3.5" strokeWidth={2.6} /> : stepNum}
+                  </span>
+                  <span className={`text-[11px] ${done ? 'font-bold text-brand-dark' : nextCurrent ? 'font-bold text-ink' : 'font-medium text-muted'}`}>
+                    {label}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+
       {/* 收起项 1：跟进与清理拍照 */}
       <div id="handle" ref={handleAnchorRef} tabIndex={-1} className="scroll-mt-16 space-y-2 outline-none">
         <button
           type="button"
           aria-expanded={handleOpen}
           onClick={() => setHandleOpen((v) => !v)}
-          className="flex min-h-14 w-full items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3 text-left active:bg-slate-50"
+          className="card-3a flex min-h-14 w-full items-center justify-between gap-2 px-4 py-3 text-left active:bg-slate-50"
         >
           <span className="min-w-0">
             <span className="block text-base font-semibold text-ink">处理进度与清理拍照</span>
@@ -119,7 +172,7 @@ export default function IssueCollapsiblePanels({
           type="button"
           aria-expanded={reportOpen}
           onClick={() => setReportOpen((v) => !v)}
-          className="flex min-h-14 w-full items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3 text-left active:bg-slate-50"
+          className="card-3a flex min-h-14 w-full items-center justify-between gap-2 px-4 py-3 text-left active:bg-slate-50"
         >
           <span className="min-w-0">
             <span className="block text-base font-semibold text-ink">{issue.channel} 反映文书与工单记录</span>

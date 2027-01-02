@@ -13,7 +13,7 @@
     <link rel="icon" href="/logo.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/logo.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#f6f7f9" />
+    <meta name="theme-color" content="#f4f7fc" />
     <meta name="site-kind" content="software" />
     <meta name="page-type" content="software" />
     <script>
@@ -22,7 +22,7 @@
         var rawPath = location.pathname || '/';
         var p = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
         var isApp = h.indexOf('app.') === 0 || !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-        var isKnownAppRoute = /^\/(app|capture|issue|me|rank|report|tasks|pilot|admin)(\/|$)/.test(p);
+        var isKnownAppRoute = /^\/(app|capture|issue|me|badges|rank|report|tasks|pilot|admin)(\/|$)/.test(p);
         var isSite = p === '/site' || p === '/download' || p.indexOf('/site/') === 0 || p.indexOf('/download/') === 0 || (!isApp && !isKnownAppRoute);
         if (!isSite) {
           try {
@@ -63,7 +63,7 @@
         }
         var st = document.createElement('style');
         st.textContent =
-          'html[data-type="software"]{--p-bg:#f6f7f9;--p-surface:#ebedf2;--p-ink:#111318;--p-muted:#575b61;--p-accent:#0e5fd8;--p-accent-ink:#f6f7f9;--p-action:#0e5fd8;--p-action-ink:#f6f7f9;--p-inv-bg:#111318;--p-inv-surface:#1e2025;--p-inv-ink:#f6f7f9;--p-inv-muted:#a3a6ac;--p-inv-accent:#60a5fa;--p-inv-accent-ink:#0b1220;--p-inv-action:#60a5fa;--p-inv-action-ink:#0b1220;--font-display:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;--font-text:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;--display-weight:600;--display-tracking:0;--display-tracking-xl:0;--ly-scale:1}html[data-type="software"] #root{display:contents}';
+          'html[data-type="software"]{--p-bg:#f4f7fc;--p-surface:#e8eef8;--p-ink:#14213d;--p-muted:#4a5670;--p-accent:#1f5fd6;--p-accent-ink:#ffffff;--p-action:#1f5fd6;--p-action-ink:#ffffff;--p-inv-bg:#111318;--p-inv-surface:#1e2025;--p-inv-ink:#f6f7f9;--p-inv-muted:#a3a6ac;--p-inv-accent:#60a5fa;--p-inv-accent-ink:#0b1220;--p-inv-action:#60a5fa;--p-inv-action-ink:#0b1220;--font-display:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;--font-text:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;--font-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;--display-weight:600;--display-tracking:0;--display-tracking-xl:0;--ly-scale:1}html[data-type="software"] #root{display:contents}';
         head.appendChild(st);
         var bgScript = document.createElement('script');
         bgScript.src = '/assets/backgrounds/backgrounds.js';

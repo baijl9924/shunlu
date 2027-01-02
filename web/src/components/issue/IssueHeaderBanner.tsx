@@ -84,23 +84,23 @@ export function IssueTopBar({
   onShare: () => void;
 }) {
   return (
-    <header className="safe-top sticky top-0 z-20 flex items-center gap-1 border-b border-slate-200 bg-white/98 px-2 pb-2 backdrop-blur-sm [--st-pad:0.5rem]">
+    <header className="safe-top sticky top-0 z-20 flex items-center gap-2 border-b border-[#e2e8f2] bg-white/98 px-3.5 pb-2.5 backdrop-blur-sm [--st-pad:0.625rem]">
       <button
         type="button"
         onClick={onBack}
-        className="grid h-11 w-11 place-items-center rounded-full text-ink active:bg-slate-100"
+        className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[#e2e8f2] bg-white text-ink shadow-2xs active:scale-95 active:bg-slate-50"
         aria-label="返回"
       >
-        <ChevronLeft className="h-6 w-6" />
+        <ChevronLeft className="h-5 w-5" />
       </button>
-      <h1 className="whitespace-nowrap text-lg font-bold text-ink">路障详情</h1>
-      <div className="ml-auto flex items-center gap-0.5 pr-1">
+      <h1 className="whitespace-nowrap text-lg font-bold tracking-tight text-ink">路障详情</h1>
+      <div className="ml-auto flex items-center gap-1">
         {canManage && (
           <>
             <button
               type="button"
               onClick={onEdit}
-              className="grid h-11 w-11 place-items-center rounded-full text-slate-700 hover:bg-slate-100"
+              className="grid h-10 w-10 place-items-center rounded-full text-muted hover:bg-slate-100"
               aria-label="编辑标记"
               title="编辑标记"
             >
@@ -109,7 +109,7 @@ export function IssueTopBar({
             <button
               type="button"
               onClick={onDelete}
-              className="grid h-11 w-11 place-items-center rounded-full text-red-600 hover:bg-red-50"
+              className="grid h-10 w-10 place-items-center rounded-full text-red-600 hover:bg-red-50"
               aria-label="删除我的标记"
               title="删除标记"
             >
@@ -120,11 +120,13 @@ export function IssueTopBar({
         <button
           type="button"
           onClick={onShare}
-          className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-xl px-2 text-base font-semibold text-brand active:bg-brand-soft"
+          className="inline-flex min-h-11 items-center"
           aria-label="分享"
         >
-          <Share2 className="h-4 w-4" />
-          分享
+          <span className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-[#d5deec] bg-white px-3.5 text-xs font-semibold text-ink shadow-2xs active:bg-slate-50">
+            <Share2 className="h-3.5 w-3.5 text-brand" />
+            分享
+          </span>
         </button>
       </div>
     </header>
@@ -245,87 +247,99 @@ export default function IssueHeaderBanner({
 
   return (
     <>
-      {/* 第一屏最上方：先用一句话回答「现在能不能走」，附确认时间与语音朗读按钮 */}
-      <section className={`-mx-4 -mt-4 ${passVerdict.tone}`} aria-label="当前通行结论">
-        <div className="px-4 pb-4 pt-5">
-          <div className="flex items-start gap-3">
-            <VerdictIcon className="mt-0.5 h-8 w-8 shrink-0" strokeWidth={2.4} />
-            <div className="min-w-0 flex-1">
-              <p className="verdict-title text-2xl font-bold leading-tight">{passVerdict.headline}</p>
-              <p className="mt-1.5 text-base">{passVerdict.detail}</p>
+      {/* 第一屏最上方：安全结论横幅（附清晰纯白播报胶囊） */}
+      <section
+        className={`rounded-[20px] px-4 py-3.5 shadow-[0_6px_18px_rgba(20,33,61,0.10)] ${
+          passVerdict.tone === 'bg-tactile text-ink'
+            ? 'border-b-[3px] border-[#d4a100] bg-tactile text-ink shadow-[0_6px_18px_rgba(184,135,0,0.20)]'
+            : passVerdict.tone
+        }`}
+        aria-label="当前通行结论"
+      >
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <VerdictIcon className="h-5 w-5 shrink-0" strokeWidth={2.3} />
+              <p className="verdict-title text-lg font-bold leading-snug">{passVerdict.headline}</p>
             </div>
+            <p className="mt-1 text-xs font-medium opacity-85">{passVerdict.detail}</p>
           </div>
-          <SpeakButton className="mt-3 border-transparent! bg-white! text-ink!" text={speechSummary} />
+          <SpeakButton
+            label="播报"
+            className="shrink-0 rounded-full! border-transparent! bg-white! px-3! py-1.5! text-xs! font-bold! text-brand-dark! shadow-xs"
+            text={speechSummary}
+          />
         </div>
-        <div className={passVerdict.go ? 'tile-go' : 'tile-stop'} aria-hidden />
       </section>
 
       {/* 第二块：现场照片、说明与地址 */}
-      <section className="overflow-hidden rounded-2xl bg-white">
+      <section className="card-3a overflow-hidden p-3.5">
         <button
           type="button"
           onClick={() => onPreviewPhoto(assetUrl(issue.photo), issue.title)}
-          className="group relative block w-full bg-slate-100 focus-visible:outline-offset-[-2px]"
+          className="group relative block w-full overflow-hidden rounded-[14px] border border-[#e2e8f2] bg-slate-100 focus-visible:outline-offset-[-2px]"
           aria-label="点击查看大图查看现场照片"
         >
           <img
             src={assetUrl(issue.photo)}
             alt={`现场照片：${issue.description}`}
+            fetchPriority="high"
             className="aspect-[16/10] max-h-[34svh] w-full object-cover"
           />
-          <span className="pointer-events-none absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-slate-950/75 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-xs">
+          <span className="pointer-events-none absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-[#14213d]/80 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-xs">
             <Expand className="h-3.5 w-3.5" />
             查看大图
           </span>
         </button>
 
-        <div className="p-4">
+        <div className="pt-3">
           <div className="flex flex-wrap items-center gap-1.5">
             <StatusBadge status={issue.status} verified={walkthroughValid} />
+            <span className="inline-flex items-center gap-1 rounded-md border border-[#c6d8fa] bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand-dark">
+              <CategoryIcon category={issue.category} className="h-3.5 w-3.5" />
+              {issue.category}
+            </span>
             {showHeaderPassPill ? (
               <PassabilityPill passStatus={issue.passStatus} passAt={issue.passAt} passNearby={issue.passNearby} />
             ) : null}
-            <span className="text-sm font-medium text-slate-700">{SEVERITY_TEXT[issue.severity]}</span>
+            <span className="text-xs font-medium text-muted">{SEVERITY_TEXT[issue.severity]}</span>
           </div>
 
-          <h2 className="mt-2.5 flex items-start gap-2.5 text-xl font-bold leading-snug text-ink">
-            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand">
-              <CategoryIcon category={issue.category} className="h-4 w-4" />
-            </span>
-            <span className="min-w-0 flex-1 break-words">{issue.title}</span>
-          </h2>
+          <h2 className="mt-2.5 break-words text-lg font-bold leading-snug text-ink">{issue.title}</h2>
 
-          <p className="mt-2 text-base leading-relaxed text-slate-700">{issue.description}</p>
+          <p className="mt-1.5 text-sm leading-relaxed text-muted">{issue.description}</p>
 
-          <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
-            <span className="font-medium text-slate-700">{issue.nickname}</span>
+          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+            <span className="font-semibold text-ink">{issue.nickname}</span>
             {issue.isGuestAuthor && (
-              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">访客</span>
+              <span className="rounded bg-surface px-1.5 py-0.5 text-xs text-muted">访客</span>
             )}
             <span className="tabular-nums">{timeAgo(issue.createdAt)}发现</span>
             {(issue.recurrenceCount ?? 0) >= 1 && <span>· 曾复发 {issue.recurrenceCount} 次</span>}
           </div>
 
-          <a
-            href={navUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="mt-3 flex min-h-11 items-center gap-2 border-y border-slate-100 py-2.5 text-sm text-slate-700 transition hover:text-brand"
-          >
-            <MapPin className="h-4 w-4 shrink-0 text-brand" />
-            <span className="flex-1 truncate">{issue.address || `${issue.lat.toFixed(5)}, ${issue.lng.toFixed(5)}`}</span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-          </a>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#e2e8f2] pt-3">
+            <a
+              href={navUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="flex min-h-10 min-w-0 flex-1 items-center gap-1.5 text-xs font-medium text-ink transition hover:text-brand"
+            >
+              <MapPin className="h-4 w-4 shrink-0 text-brand" />
+              <span className="line-clamp-2 leading-snug">{issue.address || `${issue.lat.toFixed(5)}, ${issue.lng.toFixed(5)}`}</span>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#6b7894]" />
+            </a>
 
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={busy || issue.confirmed || issue.mine}
-            className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-brand bg-brand-soft/60 text-base font-semibold tabular-nums text-brand transition active:bg-brand-soft disabled:border-slate-200 disabled:bg-surface disabled:text-slate-600"
-          >
-            {issue.confirmed ? <Check className="h-4 w-4" /> : <ThumbsUp className="h-4 w-4" />}
-            {issue.mine ? `我发布的标记 · ${issue.confirmCount} 人也遇到` : issue.confirmed ? `已确认 · ${issue.confirmCount} 人也遇到` : `我也遇到（${issue.confirmCount}）`}
-          </button>
+            <button
+              type="button"
+              onClick={onConfirm}
+              disabled={busy || issue.confirmed || issue.mine}
+              className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1 rounded-full border border-[#c6d8fa] bg-brand-soft px-3 text-xs font-bold tabular-nums text-brand-dark transition active:bg-brand/15 disabled:border-[#e2e8f2] disabled:bg-surface disabled:text-muted"
+            >
+              {issue.confirmed ? <Check className="h-3.5 w-3.5" /> : <ThumbsUp className="h-3.5 w-3.5" />}
+              {issue.mine ? `我的标记 · ${issue.confirmCount}` : issue.confirmed ? `已确认 ${issue.confirmCount}` : `我也遇到 ${issue.confirmCount}`}
+            </button>
+          </div>
         </div>
       </section>
     </>
