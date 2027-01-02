@@ -226,6 +226,7 @@ export function ReopenPanel({
               </p>
               <input
                 value={note}
+                disabled={busy}
                 onChange={(e) => onNoteChange(e.target.value)}
                 maxLength={200}
                 aria-label="说明复发情况"
@@ -266,6 +267,7 @@ export function ReopenPanel({
                 )}
                 <button
                   type="button"
+                  disabled={busy}
                   onClick={onCancel}
                   className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700"
                 >
