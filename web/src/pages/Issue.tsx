@@ -588,11 +588,12 @@ export default function IssuePage() {
   const VerdictIcon = passVerdict.icon;
 
   async function submitFlag() {
-    if (!issue) return;
+    if (!issue || busyRef.current || busy) return;
     if (flagReason.trim().length < 2) return toast('请简要说明举报原因（至少 2 个字）');
-    if (!(await ensureSession())) return;
+    busyRef.current = true;
     setBusy(true);
     try {
+      if (!(await ensureSession())) return;
       const r = await api<{ message?: string }>(`/api/issues/${issue.id}/flag`, {
         method: 'POST',
         json: { reason: flagReason.trim() },
@@ -603,6 +604,7 @@ export default function IssuePage() {
     } catch (e) {
       toast((e as Error).message);
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
@@ -763,8 +765,26 @@ export default function IssuePage() {
         )}
 
         {/* 收起项 1：跟进与清理拍照 */}
-        <div id="handle" ref={handleAnchorRef} tabIndex={-1} className="scroll-mt-16 outline-none">
-          {handleOpen ? (
+        <div id="handle" ref={handleAnchorRef} tabIndex={-1} className="scroll-mt-16 space-y-2 outline-none">
+          <button
+            type="button"
+            aria-expanded={handleOpen}
+            onClick={() => setHandleOpen((v) => !v)}
+            className="flex min-h-14 w-full items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3 text-left active:bg-slate-50"
+          >
+            <span className="min-w-0">
+              <span className="block text-base font-semibold text-ink">处理进度与清理拍照</span>
+              <span className="block text-xs text-slate-600">
+                {issue.handlerOrg
+                  ? `${issue.handlerOrg}处理中`
+                  : issue.handlerName
+                    ? `${issue.handlerName}正在跟进`
+                    : '我来跟进 / 上传清理后照片'}
+              </span>
+            </span>
+            <ChevronDown className={`h-5 w-5 shrink-0 text-slate-500 transition-transform ${handleOpen ? 'rotate-180' : ''}`} />
+          </button>
+          {handleOpen && (
             <HandleSection
               issue={issue}
               isGuest={isGuest}
@@ -781,34 +801,26 @@ export default function IssuePage() {
               onReopen={submitReopen}
               onPreviewPhoto={(src, caption) => setLightbox({ src, caption })}
             />
-          ) : (
-            <button
-              type="button"
-              aria-expanded={false}
-              onClick={() => {
-                setHandleOpen(true);
-                requestAnimationFrame(() => handleAnchorRef.current?.focus());
-              }}
-              className="flex min-h-14 w-full items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3 text-left active:bg-slate-50"
-            >
-              <span className="min-w-0">
-                <span className="block text-base font-semibold text-ink">处理进度与清理拍照</span>
-                <span className="block text-xs text-slate-600">
-                  {issue.handlerOrg
-                    ? `${issue.handlerOrg}处理中`
-                    : issue.handlerName
-                      ? `${issue.handlerName}正在跟进`
-                      : '我来跟进 / 上传清理后照片'}
-                </span>
-              </span>
-              <ChevronDown className="h-5 w-5 shrink-0 text-slate-500" />
-            </button>
           )}
         </div>
 
         {/* 收起项 2：12345 / 12315 反映文书与工单回执 */}
-        <div ref={reportPanelRef} tabIndex={-1} className="outline-none">
-          {reportOpen ? (
+        <div ref={reportPanelRef} tabIndex={-1} className="space-y-2 outline-none">
+          <button
+            type="button"
+            aria-expanded={reportOpen}
+            onClick={() => setReportOpen((v) => !v)}
+            className="flex min-h-14 w-full items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3 text-left active:bg-slate-50"
+          >
+            <span className="min-w-0">
+              <span className="block text-base font-semibold text-ink">{issue.channel} 反映文书与工单记录</span>
+              <span className="block text-xs text-slate-600">
+                {issue.reportTicketNo ? `已登记工单：${issue.reportTicketNo}` : '一键复制带法条依据的反映文书、登记受理单号'}
+              </span>
+            </span>
+            <ChevronDown className={`h-5 w-5 shrink-0 text-slate-500 transition-transform ${reportOpen ? 'rotate-180' : ''}`} />
+          </button>
+          {reportOpen && (
             <ReportTextCard
               text={issue.reportText}
               channel={issue.channel}
@@ -823,47 +835,25 @@ export default function IssuePage() {
               onSubmitReceipt={submitReportReceipt}
               onPreviewPhoto={(src, caption) => setLightbox({ src, caption })}
             />
-          ) : (
-            <button
-              type="button"
-              aria-expanded={false}
-              onClick={() => {
-                setReportOpen(true);
-                requestAnimationFrame(() => reportPanelRef.current?.focus());
-              }}
-              className="flex min-h-14 w-full items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3 text-left active:bg-slate-50"
-            >
-              <span className="min-w-0">
-                <span className="block text-base font-semibold text-ink">{issue.channel} 反映文书与工单记录</span>
-                <span className="block text-xs text-slate-600">
-                  {issue.reportTicketNo ? `已登记工单：${issue.reportTicketNo}` : '一键复制带法条依据的反映文书、登记受理单号'}
-                </span>
-              </span>
-              <ChevronDown className="h-5 w-5 shrink-0 text-slate-500" />
-            </button>
           )}
         </div>
 
         {/* 收起项 3：处理记录时间线 */}
-        <div ref={timelinePanelRef} tabIndex={-1} className="outline-none">
-          {timelineOpen ? (
+        <div ref={timelinePanelRef} tabIndex={-1} className="space-y-2 outline-none">
+          <button
+            type="button"
+            aria-expanded={timelineOpen}
+            onClick={() => setTimelineOpen((v) => !v)}
+            className="flex min-h-14 w-full items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3 text-left active:bg-slate-50"
+          >
+            <span className="min-w-0">
+              <span className="block text-base font-semibold text-ink">查看处理记录（{issue.updates.length} 条）</span>
+              <span className="block text-xs text-slate-600">展开查看历次反映、跟进、复查与走通记录</span>
+            </span>
+            <ChevronDown className={`h-5 w-5 shrink-0 text-slate-500 transition-transform ${timelineOpen ? 'rotate-180' : ''}`} />
+          </button>
+          {timelineOpen && (
             <IssueTimeline issue={issue} onPreviewPhoto={(src, caption) => setLightbox({ src, caption })} />
-          ) : (
-            <button
-              type="button"
-              aria-expanded={false}
-              onClick={() => {
-                setTimelineOpen(true);
-                requestAnimationFrame(() => timelinePanelRef.current?.focus());
-              }}
-              className="flex min-h-14 w-full items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3 text-left active:bg-slate-50"
-            >
-              <span className="min-w-0">
-                <span className="block text-base font-semibold text-ink">查看处理记录（{issue.updates.length} 条）</span>
-                <span className="block text-xs text-slate-600">展开查看历次反映、跟进、复查与走通记录</span>
-              </span>
-              <ChevronDown className="h-5 w-5 shrink-0 text-slate-500" />
-            </button>
           )}
         </div>
 

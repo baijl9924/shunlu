@@ -9,11 +9,30 @@ export function hashPassword(password: string): string {
   return `${salt}:${hash}`;
 }
 
+export async function hashPasswordAsync(password: string): Promise<string> {
+  const salt = crypto.randomBytes(SALT_LEN).toString('hex');
+  const derived = await new Promise<Buffer>((resolve, reject) => {
+    crypto.scrypt(password, salt, KEY_LEN, (err, key) => (err ? reject(err) : resolve(key)));
+  });
+  return `${salt}:${derived.toString('hex')}`;
+}
+
 export function verifyPassword(password: string, stored: string): boolean {
   const [salt, hash] = stored.split(':');
   if (!salt || !hash) return false;
   const derived = crypto.scryptSync(password, salt, KEY_LEN);
   const expected = Buffer.from(hash, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
+
+export async function verifyPasswordAsync(password: string, stored: string): Promise<boolean> {
+  const [salt, hash] = stored.split(':');
+  if (!salt || !hash) return false;
+  const expected = Buffer.from(hash, 'hex');
+  const derived = await new Promise<Buffer>((resolve, reject) => {
+    crypto.scrypt(password, salt, KEY_LEN, (err, key) => (err ? reject(err) : resolve(key)));
+  });
   if (derived.length !== expected.length) return false;
   return crypto.timingSafeEqual(derived, expected);
 }

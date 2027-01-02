@@ -1,8 +1,12 @@
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
+import { distanceMeters } from '../../shared/geo.js';
+import type { IssueStatus, PassStatus } from '../../shared/passability.js';
 import { PILOT_ZONES } from '../../shared/pilot.js';
 import { hashToken } from './auth.js';
+
+export type { IssueStatus, PassStatus };
 
 const DATA_DIR = path.resolve(import.meta.dirname, '../data');
 const inMemory = process.env.SHUNLU_TEST_IN_MEMORY === '1';
@@ -36,6 +40,7 @@ CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
 CREATE TABLE IF NOT EXISTS admin_sessions (
   token TEXT PRIMARY KEY,
+  password_fp TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL
 );
@@ -182,6 +187,10 @@ if (!cols.includes('verified_role')) {
 }
 if (!cols.includes('verified_org')) {
   db.exec("ALTER TABLE users ADD COLUMN verified_org TEXT NOT NULL DEFAULT ''");
+}
+const adminSessionCols = (db.prepare('PRAGMA table_info(admin_sessions)').all() as { name: string }[]).map((c) => c.name);
+if (!adminSessionCols.includes('password_fp')) {
+  db.exec("ALTER TABLE admin_sessions ADD COLUMN password_fp TEXT NOT NULL DEFAULT ''");
 }
 const draftCols = (db.prepare('PRAGMA table_info(drafts)').all() as { name: string }[]).map((c) => c.name);
 if (!draftCols.includes('is_demo')) {
@@ -381,13 +390,6 @@ db.exec(`
 {
   const done = db.prepare("SELECT value FROM app_meta WHERE key = 'pilot_zone_backfilled'").get() as { value: string } | undefined;
   if (!done) {
-    const haversineMeters = (lat1: number, lng1: number, lat2: number, lng2: number): number => {
-      const rad = (d: number) => (d * Math.PI) / 180;
-      const dLat = rad(lat2 - lat1);
-      const dLng = rad(lng2 - lng1);
-      const s = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
-      return 6371000 * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
-    };
     const untagged = db.prepare("SELECT id, lat, lng FROM issues WHERE pilot_zone = ''").all() as {
       id: string;
       lat: number;
@@ -397,7 +399,7 @@ db.exec(`
     const backfill = db.transaction(() => {
       for (const row of untagged) {
         for (const z of PILOT_ZONES) {
-          if (haversineMeters(row.lat, row.lng, z.lat, z.lng) <= z.radiusMeters) {
+          if (distanceMeters({ lat: row.lat, lng: row.lng }, { lat: z.lat, lng: z.lng }) <= z.radiusMeters) {
             tagStmt.run(z.id, row.id);
             break;
           }
@@ -435,6 +437,7 @@ export function migrateLegacyPasswordlessSessions(): void {
       }
       scrubUserTokenStmt.run(`__migrated_${u.id}`, u.id);
     }
+    db.exec("UPDATE users SET token = '__revoked__' || id WHERE id NOT IN ('system_admin', 'deleted_user') AND SUBSTR(token, 1, 2) <> '__'");
     db.exec("DELETE FROM sessions WHERE user_id = 'system_admin' OR token = '__system_admin__'");
   });
   migrate();
@@ -530,9 +533,6 @@ export type User = {
   created_at: number;
 };
 
-export type IssueStatus = 'pending' | 'reported' | 'processing' | 'fixed';
-export type PassStatus = '' | 'passable' | 'blocked';
-
 export type IssueRow = {
   id: string;
   user_id: string;
@@ -612,5 +612,5 @@ export const POINTS_SQL = `
   + (SELECT COUNT(*) FROM confirmations c JOIN issues i ON i.id = c.issue_id JOIN users cu ON cu.id = c.user_id WHERE i.user_id = u.id AND i.hidden = 0 AND cu.is_guest = 0) * 2
   + (SELECT COUNT(DISTINCT up.issue_id) FROM updates up JOIN issues i ON i.id = up.issue_id WHERE up.user_id = u.id AND up.type = 'reported' AND i.hidden = 0) * 5
   + (SELECT COUNT(DISTINCT up.issue_id) FROM updates up JOIN issues i ON i.id = up.issue_id WHERE up.user_id = u.id AND up.type IN ('claimed','processing') AND i.user_id <> u.id AND i.hidden = 0) * 10
-  + (SELECT COUNT(DISTINCT up.issue_id) FROM updates up JOIN issues i ON i.id = up.issue_id WHERE up.user_id = u.id AND up.type IN ('fixed','recheck','fixed_claim') AND i.hidden = 0) * 20
+  + (SELECT COUNT(DISTINCT up.issue_id) FROM updates up JOIN issues i ON i.id = up.issue_id WHERE up.user_id = u.id AND up.type IN ('fixed','recheck','fixed_claim') AND (up.type <> 'recheck' OR i.user_id <> u.id) AND i.hidden = 0) * 20
 `;

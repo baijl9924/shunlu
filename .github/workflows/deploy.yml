@@ -80,6 +80,8 @@ jobs:
             fi
             ls -1t backups/uploads-*.tar.gz 2>/dev/null | tail -n +8 | xargs -r rm -f
           fi
+          # 严格落实《隐私与数据说明》30 天离线备份最长留存承诺
+          find backups/ -maxdepth 1 -type f -mtime +30 -delete 2>/dev/null || true
 
           PREV_SHA=$(git rev-parse HEAD)
           OLD_LOCK=$(sha256sum package-lock.json | awk '{print $1}')

@@ -164,6 +164,7 @@ export default function Onboarding() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 maxLength={16}
+                autoComplete="username"
                 placeholder="2–16 个字"
                 className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-3 pl-10 pr-4 text-base outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/15"
                 autoFocus
@@ -180,6 +181,7 @@ export default function Onboarding() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 maxLength={64}
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 placeholder={mode === 'login' ? '输入你的登录密码' : '设置至少 6 位密码'}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-3 pl-10 pr-4 text-base outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/15"
               />

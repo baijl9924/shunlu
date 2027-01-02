@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import CategoryIcon from '../components/CategoryIcon';
 import { StatusBadge } from '../components/IssueCard';
 import CityPickerModal from '../components/report/CityPickerModal';
-import HealthCard, { calcHealth, parseSummary, ratePercent, type ReportTotals } from '../components/report/HealthCard';
+import HealthCard, { parseSummary, ratePercent, type ReportTotals } from '../components/report/HealthCard';
 import SpeakButton from '../components/SpeakButton';
 import { api, assetUrl, isWalkthroughCurrentlyValid, type Issue } from '../lib/api';
 import { useApp } from '../lib/store';
@@ -80,7 +80,6 @@ export default function Report() {
   }
 
   const max = Math.max(1, ...(data?.byCategory.map((c) => c.n) || [1]));
-  const health = data && data.total.n > 0 ? calcHealth(data.total) : null;
   const parsed = useMemo(() => (data?.summary ? parseSummary(data.summary) : { overview: '', suggestions: [] }), [data?.summary]);
   const titleText = `${data?.scope || activeCity + district || '全国'}无障碍体检报告`;
   const shareParams = new URLSearchParams();
@@ -229,7 +228,7 @@ export default function Report() {
         </div>
       )}
 
-      {data && data.total.n > 0 && health && (
+      {data && data.total.n > 0 && (
         <div className="space-y-3.5 p-4">
           <HealthCard total={data.total} userVerified={data.closedLoop?.userVerified} />
 
@@ -434,15 +433,13 @@ export default function Report() {
         />
       )}
 
-      {posterOpen && data && health && (
+      {posterOpen && data && data.total.n > 0 && (
         <Suspense fallback={null}>
           <ReportPoster
             title={titleText}
             reportUrl={reportUrl}
-            score={health.score}
-            grade={health.grade}
-            gradeColor={health.color}
             total={data.total}
+            userVerified={data.closedLoop?.userVerified ?? 0}
             byCategory={data.byCategory}
             overview={parsed.overview || data.summary}
             suggestions={parsed.suggestions}

@@ -27,6 +27,7 @@ import {
 import {
   canEditIssueReportReceipt,
   hasPriorRecheckReward,
+  isUserSelfResolver,
   latestReopenTs,
   latestResolutionCycleTs,
   queryPriorFormalResolution,
@@ -43,6 +44,7 @@ import {
 } from '../lib/recheck.js';
 import { getUser, isAdmin } from '../lib/session.js';
 import { distanceMeters } from '../lib/spatial.js';
+import { invalidateHotStatsCaches } from './report.js';
 
 function normalizeReportChannel(raw: unknown): string {
   const s = String(raw || '').trim();
@@ -116,6 +118,10 @@ issueActionRoutes.post('/api/issues/:id/updates', async (c) => {
     const channelUsed = normalizeReportChannel(body.channelUsed);
     const ticketNo = String(body.ticketNo || '').trim().slice(0, 48);
     const reportNote = String(body.note || '').trim().slice(0, 200);
+    const channelMod = moderatePublicText(channelUsed, { fieldLabel: '反映渠道' });
+    if (!channelMod.ok) return c.json({ error: channelMod.error }, 400);
+    const ticketMod = moderatePublicText(ticketNo, { fieldLabel: '工单编号' });
+    if (!ticketMod.ok) return c.json({ error: ticketMod.error }, 400);
     const reportNoteMod = moderatePublicText(reportNote, { fieldLabel: '补充说明' });
     if (!reportNoteMod.ok) return c.json({ error: reportNoteMod.error }, 400);
     let receiptRaw: Buffer | null = null;
@@ -269,6 +275,7 @@ issueActionRoutes.post('/api/issues/:id/updates', async (c) => {
 
     const reportedOutcome = await runTxWithPhotoCleanup(savedReceipt, commitReported);
     if (!reportedOutcome.ok) return c.json({ error: reportedOutcome.error }, reportedOutcome.status);
+    invalidateHotStatsCaches();
     return c.json({ ok: true, status: reportedOutcome.status, message: reportedOutcome.message });
   }
 
@@ -472,6 +479,7 @@ issueActionRoutes.post('/api/issues/:id/updates', async (c) => {
   if (!outcome.ok) {
     return c.json({ error: outcome.error, aiVerdict: outcome.aiVerdict, aiReason: outcome.aiReason }, outcome.status);
   }
+  invalidateHotStatsCaches();
 
   return c.json({
     ok: true,
@@ -573,6 +581,7 @@ issueActionRoutes.post('/api/issues/:id/passability', async (c) => {
 
   const r = commitPass();
   if (!r.ok) return c.json({ error: r.error }, r.status);
+  invalidateHotStatsCaches();
 
   const label = passStatus === 'passable' ? '现在可以走了' : '还挡着';
   const nearbyHint = r.nearby ? `（现场约 ${r.distRounded} 米内）` : '';
@@ -865,6 +874,7 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
     if (!outcome.ok) {
       return c.json({ error: outcome.error, aiVerdict: aiCompare.verdict, aiReason: aiCompare.summary }, outcome.status);
     }
+    invalidateHotStatsCaches();
 
     return c.json({
       ok: true,
@@ -1027,6 +1037,7 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
   if (!actionRes.ok) {
     return c.json({ error: actionRes.error }, actionRes.status);
   }
+  invalidateHotStatsCaches();
 
   return c.json({
     ok: true,
@@ -1104,13 +1115,7 @@ issueActionRoutes.post('/api/issues/:id/verify-walkthrough', async (c) => {
     }
     return { nearby, distRounded };
   };
-  const isSelfResolverFor = (row: IssueRow) => {
-    if (row.handler_user_id && row.handler_user_id === user.id) return true;
-    const cycleTs = latestResolutionCycleTs(row.id);
-    return !!db
-      .prepare("SELECT 1 FROM updates WHERE issue_id = ? AND user_id = ? AND type IN ('fixed','fixed_claim') AND created_at > ?")
-      .get(row.id, user.id, cycleTs);
-  };
+  const isSelfResolverFor = (row: IssueRow) => isUserSelfResolver(row, user.id);
   const hasSameProfileVerifiedInCycle = (row: IssueRow, profileVal: string | null, atTs = now()) => {
     if (!row.user_verified_at || !profileVal) return false;
     const validCutoff = Math.max(latestResolutionCycleTs(row.id), atTs - walkthroughValidMs(row.category));
@@ -1153,7 +1158,7 @@ issueActionRoutes.post('/api/issues/:id/verify-walkthrough', async (c) => {
     isAdminResolved: issue.handler_user_id === 'system_admin',
     isNearby: !!preProx.nearby,
     hasPhoto: !!rawPhoto,
-    hasHandler: !!issue.handler_name || !!issue.handler_org,
+    hasHandler: isOfficialHandlerRole(issue.handler_role) || !!issue.handler_org,
     isFirstWalkthroughByUser: true,
   });
   if (!preDecision.accepted) return c.json({ error: preDecision.error }, preDecision.httpStatus);
@@ -1205,7 +1210,7 @@ issueActionRoutes.post('/api/issues/:id/verify-walkthrough', async (c) => {
       isAdminResolved: fresh.handler_user_id === 'system_admin',
       isNearby: !!nearby,
       hasPhoto: !!savedPhoto,
-      hasHandler: !!fresh.handler_name || !!fresh.handler_org,
+      hasHandler: isOfficialHandlerRole(fresh.handler_role) || !!fresh.handler_org,
       isFirstWalkthroughByUser: !alreadyVerifiedByMe,
     });
     if (!decision.accepted) return { ok: false as const, status: decision.httpStatus, error: decision.error };
@@ -1337,5 +1342,6 @@ issueActionRoutes.post('/api/issues/:id/verify-walkthrough', async (c) => {
 
   const outcome = await runTxWithPhotoCleanup(savedPhoto, commitWalkthrough);
   if (!outcome.ok) return c.json({ error: outcome.error }, outcome.status);
+  invalidateHotStatsCaches();
   return c.json({ ok: true, status: outcome.status, passed: outcome.passed, message: outcome.message });
 });

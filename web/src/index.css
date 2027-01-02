@@ -3,13 +3,13 @@
 @font-face {
   font-family: "SplashBrush";
   src: url("./assets/fonts/splash-brush.woff2") format("woff2");
-  font-display: block;
+  font-display: swap;
 }
 
 @font-face {
   font-family: "SplashTagline";
   src: url("./assets/fonts/splash-tagline.woff2") format("woff2");
-  font-display: block;
+  font-display: swap;
 }
 
 .font-splash-brush {

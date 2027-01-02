@@ -2,7 +2,7 @@ import { Flag, Footprints, Navigation, Wrench, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import TaskCard from '../components/tasks/TaskCard';
-import { api, getPilotZone, type ActionableIssue, type ActionableResponse, type HandlerRole, type IssueStatus } from '../lib/api';
+import { api, getPilotZone, type ActionableIssue, type ActionableResponse, type IssueStatus } from '../lib/api';
 import { useApp } from '../lib/store';
 import { useQuickPassability } from '../lib/useQuickPassability';
 
@@ -21,7 +21,7 @@ const TABS: { id: TabFilter; label: string }[] = [
 ];
 
 export default function Tasks() {
-  const { userGeo, refreshGeo, ensureSession, toast } = useApp();
+  const { userGeo, refreshGeo } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlStatus = (searchParams.get('status') || '') as TabFilter;
   const initialFilter: TabFilter = VALID_TAB_FILTERS.has(urlStatus) ? urlStatus : '';
@@ -54,10 +54,6 @@ export default function Tasks() {
   const [loadError, setLoadError] = useState('');
   const [revision, setRevision] = useState(0);
   const [busyKey, setBusyKey] = useState('');
-  const [claimingId, setClaimingId] = useState<string | null>(null);
-  const [roleLabel, setRoleLabel] = useState<HandlerRole>('热心路人');
-  const [claimNote, setClaimNote] = useState('');
-  const [claimError, setClaimError] = useState('');
   const loadCtrlRef = useRef<AbortController | null>(null);
 
   const load = useCallback(
@@ -106,9 +102,6 @@ export default function Tasks() {
     // 仅在切换筛选标签/城市/试点范围时清空旧列表，避免点选「现在可以走了」或认领后闪烁白屏并破坏滚动位置与焦点
     if (scopeChanged) {
       setData(null);
-      setClaimingId(null);
-      setClaimNote('');
-      setClaimError('');
     }
     load();
     return () => loadCtrlRef.current?.abort();
@@ -119,36 +112,6 @@ export default function Tasks() {
     try {
       const r = await submitPassability(item.id, status);
       if (r) setRevision((v) => v + 1);
-    } finally {
-      setBusyKey('');
-    }
-  }
-
-  async function submitQuickClaim(item: ActionableIssue) {
-    setClaimError('');
-    if (!(await ensureSession())) return;
-    const isProgress = item.status === 'processing';
-    if (isProgress && claimNote.trim().length < 4) {
-      setClaimError('请填写至少 4 字的最新处理进展说明，或点选下方快捷进展');
-      return;
-    }
-    setBusyKey(`claim:${item.id}`);
-    try {
-      const r = await api<{ message?: string }>(`/api/issues/${item.id}/handle`, {
-        method: 'POST',
-        json: {
-          action: isProgress ? 'progress' : 'claim',
-          roleLabel,
-          note: claimNote.trim(),
-        },
-      });
-      toast(r.message || (isProgress ? '已更新处理进展' : '已认领处理，状态已更新为「处理中」'));
-      setClaimingId(null);
-      setClaimNote('');
-      setClaimError('');
-      setRevision((v) => v + 1);
-    } catch (e) {
-      setClaimError((e as Error).message);
     } finally {
       setBusyKey('');
     }
@@ -322,22 +285,7 @@ export default function Tasks() {
             key={item.id}
             item={item}
             busyKey={busyKey}
-            isClaimOpen={claimingId === item.id}
-            roleLabel={roleLabel}
-            claimNote={claimNote}
-            claimError={claimingId === item.id ? claimError : ''}
-            onToggleClaim={() => {
-              setClaimingId((prev) => (prev === item.id ? null : item.id));
-              setClaimNote('');
-              setClaimError('');
-            }}
-            onRoleChange={setRoleLabel}
-            onClaimNoteChange={(note) => {
-              setClaimNote(note);
-              if (claimError) setClaimError('');
-            }}
             onQuickPassability={(st) => quickPassability(item, st)}
-            onSubmitClaim={() => submitQuickClaim(item)}
           />
         ))}
         {loadError && <p role="alert" className="text-center text-sm text-rose-700">{loadError}</p>}

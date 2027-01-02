@@ -5,7 +5,8 @@
   "server": {
     "url": "https://app.shunlu.org",
     "cleartext": false,
-    "allowNavigation": ["app.shunlu.org"]
+    "allowNavigation": ["app.shunlu.org"],
+    "errorPath": "offline.html"
   },
   "android": {
     "allowMixedContent": false

@@ -16,6 +16,7 @@ import {
 } from '../image.js';
 import { clientIp, GUEST_ANALYZE_HOURLY, now, rateLimit, readImage, uid } from '../lib/http.js';
 import { removeUploadQuietly } from '../lib/media.js';
+import { moderatePublicText } from '../lib/moderation.js';
 import { getUser } from '../lib/session.js';
 
 const AI_IP_HOURLY_LIMIT = Number(process.env.AI_IP_HOURLY_LIMIT || 120);
@@ -172,6 +173,12 @@ draftRoutes.post('/api/drafts/:id/preview-report', async (c) => {
   const title = String(body.title || a.title).trim().slice(0, 20) || a.title;
   const description = String(body.description || a.description).trim().slice(0, 200);
   const address = String(body.address || '').trim().slice(0, 120) || '示范路段人行道盲道处';
+  const titleMod = moderatePublicText(title, { fieldLabel: '问题标题' });
+  if (!titleMod.ok) return c.json({ error: titleMod.error }, 400);
+  const descMod = moderatePublicText(description, { fieldLabel: '问题描述' });
+  if (!descMod.ok) return c.json({ error: descMod.error }, 400);
+  const addrMod = moderatePublicText(address, { fieldLabel: '地点描述' });
+  if (!addrMod.ok) return c.json({ error: addrMod.error }, 400);
   const reportText = await generateReport({
     category,
     title,

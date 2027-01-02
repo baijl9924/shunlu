@@ -10,9 +10,12 @@
   "scripts": {
     "dev": "concurrently -n server,web -c green,cyan \"npm run dev -w server\" \"npm run dev -w web\"",
     "build": "npm run build -w web",
-    "test": "npm test -w server",
+    "test": "npm test -w server && npm test -w web",
     "check": "npm run typecheck -w server && npm test && npm run build",
     "start": "npm run start -w server"
+  },
+  "overrides": {
+    "tar": "^8.2.5"
   },
   "devDependencies": {
     "concurrently": "^9.2.5"

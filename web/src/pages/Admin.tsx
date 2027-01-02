@@ -16,6 +16,7 @@ import {
   type IssueStatus,
 } from '../lib/api';
 import { useApp } from '../lib/store';
+import { useModalDismiss } from '../lib/useModalDismiss';
 
 type AdminIssue = Issue & {
   reviewStatus?: string;
@@ -104,7 +105,7 @@ function AdminThumb({ photo, title, hidden, reviewStatus }: { photo: string; tit
 }
 
 export default function Admin() {
-  const { loggedIn, role, nickname } = useApp();
+  const { loggedIn, role, nickname, toast } = useApp();
   const nav = useNavigate();
   const [hasToken, setHasToken] = useState(!!sessionStorage.getItem('shunlu.admin'));
   const isRoleAdmin = loggedIn && role === 'admin';
@@ -124,9 +125,16 @@ export default function Admin() {
   const [verifyingUser, setVerifyingUser] = useState<AdminUser | null>(null);
   const [verifyRoleInput, setVerifyRoleInput] = useState('');
   const [verifyOrgInput, setVerifyOrgInput] = useState('');
+  const [resettingUser, setResettingUser] = useState<AdminUser | null>(null);
+  const [resetPwdInput, setResetPwdInput] = useState('');
+  const verifyDialogRef = useRef<HTMLDivElement>(null);
+  const resetDialogRef = useRef<HTMLDivElement>(null);
   const loadCtrlRef = useRef<AbortController | null>(null);
 
-  const load = () => {
+  useModalDismiss(!!verifyingUser, () => setVerifyingUser(null), { containerRef: verifyDialogRef });
+  useModalDismiss(!!resettingUser, () => (setResettingUser(null), setResetPwdInput('')), { containerRef: resetDialogRef });
+
+  const load = (includeGuests = showGuests) => {
     loadCtrlRef.current?.abort();
     const ctrl = new AbortController();
     loadCtrlRef.current = ctrl;
@@ -145,7 +153,7 @@ export default function Admin() {
           if (!ctrl.signal.aborted) setFlags(rows);
         })
         .catch(() => {}),
-      api<AdminUser[]>('/api/admin/users', { signal: ctrl.signal })
+      api<AdminUser[]>(`/api/admin/users${includeGuests ? '?guests=1' : ''}`, { signal: ctrl.signal })
         .then((rows) => {
           if (!ctrl.signal.aborted) setUsers(rows);
         })
@@ -154,9 +162,9 @@ export default function Admin() {
   };
   useEffect(() => () => loadCtrlRef.current?.abort(), []);
   useEffect(() => {
-    if (authed) load();
+    if (authed) load(showGuests);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authed]);
+  }, [authed, showGuests]);
 
   const counts = useMemo(() => {
     const c = { all: 0, pending: 0, reported: 0, processing: 0, fixed: 0, hidden: 0, pendingReview: 0, flagged: 0 };
@@ -217,9 +225,10 @@ export default function Admin() {
         json: { verifiedRole: verifyRoleInput, verifiedOrg: verifyOrgInput.trim() },
       });
       setVerifyingUser(null);
+      toast('已保存单位认证配置');
       load();
     } catch (error) {
-      window.alert((error as Error).message);
+      toast((error as Error).message);
     } finally {
       setRowBusyId('');
     }
@@ -232,7 +241,7 @@ export default function Admin() {
       await api(`/api/admin/issues/${id}`, { method: 'PATCH', json: body });
       load();
     } catch (error) {
-      window.alert((error as Error).message);
+      toast((error as Error).message);
     } finally {
       setRowBusyId('');
     }
@@ -245,7 +254,7 @@ export default function Admin() {
       await api(`/api/admin/flags/${flagId}/dismiss`, { method: 'POST' });
       load();
     } catch (error) {
-      window.alert((error as Error).message);
+      toast((error as Error).message);
     } finally {
       setRowBusyId('');
     }
@@ -259,7 +268,7 @@ export default function Admin() {
       await api(`/api/admin/flags/${f.id}/dismiss`, { method: 'POST' });
       load();
     } catch (error) {
-      window.alert((error as Error).message);
+      toast((error as Error).message);
     } finally {
       setRowBusyId('');
     }
@@ -272,23 +281,34 @@ export default function Admin() {
       await api(`/api/admin/users/${u.id}`, { method: 'PATCH', json: { role: u.role === 'admin' ? 'user' : 'admin' } });
       load();
     } catch (error) {
-      window.alert((error as Error).message);
+      toast((error as Error).message);
     } finally {
       setRowBusyId('');
     }
   }
 
-  async function resetPassword(u: AdminUser) {
+  function openResetPassword(u: AdminUser) {
     if (rowBusyId) return;
-    const next = window.prompt(`为「${u.nickname}」设置新密码（至少 6 位）：`);
-    if (!next) return;
-    setRowBusyId(u.id);
+    setResettingUser(u);
+    setResetPwdInput('');
+  }
+
+  async function submitResetPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!resettingUser || rowBusyId) return;
+    if (resetPwdInput.length < 6 || resetPwdInput.length > 64) {
+      toast('新密码需为 6–64 位');
+      return;
+    }
+    setRowBusyId(resettingUser.id);
     try {
-      await api(`/api/admin/users/${u.id}/reset-password`, { method: 'POST', json: { newPassword: next } });
-      window.alert(`已重置「${u.nickname}」的密码，该用户需重新登录`);
+      await api(`/api/admin/users/${resettingUser.id}/reset-password`, { method: 'POST', json: { newPassword: resetPwdInput } });
+      toast(`已重置「${resettingUser.nickname}」的密码，该用户需重新登录`);
+      setResettingUser(null);
+      setResetPwdInput('');
       load();
-    } catch (e) {
-      window.alert((e as Error).message);
+    } catch (err) {
+      toast((err as Error).message);
     } finally {
       setRowBusyId('');
     }
@@ -321,7 +341,7 @@ export default function Admin() {
         }}
       >
         <h1 className="text-xl font-bold text-slate-900">顺路 · 问题处置工作台</h1>
-        <input type="password" value={pwd} onChange={(e) => setPwd(e.target.value)} aria-label="管理密码" placeholder="管理密码" className="w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-brand" />
+        <input type="password" autoComplete="current-password" value={pwd} onChange={(e) => setPwd(e.target.value)} aria-label="管理密码" placeholder="管理密码" className="w-full rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-brand" />
         <button className="w-full rounded-xl bg-brand py-2.5 font-semibold text-white">登录</button>
         {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
       </form>
@@ -673,7 +693,7 @@ export default function Admin() {
                           <button type="button" disabled={rowBusyId === u.id} onClick={() => toggleRole(u)} className="rounded-lg border border-slate-200 px-3 py-1 text-sm font-medium text-slate-700 hover:border-brand hover:text-brand disabled:opacity-50">
                             {u.role === 'admin' ? '取消管理员' : '设为管理员'}
                           </button>
-                          <button type="button" disabled={rowBusyId === u.id} onClick={() => resetPassword(u)} className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1 text-sm font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50">
+                          <button type="button" disabled={rowBusyId === u.id} onClick={() => openResetPassword(u)} className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1 text-sm font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50">
                             重置密码
                           </button>
                         </>
@@ -699,7 +719,9 @@ export default function Admin() {
       {/* 单位身份授权弹窗 */}
       {verifyingUser && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-[1px]"
+          ref={verifyDialogRef}
+          tabIndex={-1}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 outline-none backdrop-blur-[1px]"
           onClick={() => setVerifyingUser(null)}
           role="dialog"
           aria-modal="true"
@@ -755,6 +777,58 @@ export default function Admin() {
                 className="min-h-10 rounded-xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50"
               >
                 保存认证
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* 安全重置用户密码弹窗（掩码输入，替代明文 window.prompt） */}
+      {resettingUser && (
+        <div
+          ref={resetDialogRef}
+          tabIndex={-1}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 outline-none backdrop-blur-[1px]"
+          onClick={() => (setResettingUser(null), setResetPwdInput(''))}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`重置「${resettingUser.nickname}」的登录密码`}
+        >
+          <form
+            className="w-full max-w-md space-y-3.5 rounded-2xl bg-white p-5 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={submitResetPassword}
+          >
+            <h2 className="text-lg font-bold text-ink">重置密码：{resettingUser.nickname}</h2>
+            <p className="text-sm text-slate-600">重置后该账号的所有旧登录会话将立即失效，需使用新密码重新登录。</p>
+            <div>
+              <label className="mb-1 block text-sm font-semibold text-ink">新密码（6–64 位）</label>
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={resetPwdInput}
+                onChange={(e) => setResetPwdInput(e.target.value)}
+                minLength={6}
+                maxLength={64}
+                placeholder="输入至少 6 位新密码"
+                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-ink outline-none focus:border-brand"
+                autoFocus
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => (setResettingUser(null), setResetPwdInput(''))}
+                className="min-h-10 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={rowBusyId === resettingUser.id}
+                className="min-h-10 rounded-xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                确认重置
               </button>
             </div>
           </form>

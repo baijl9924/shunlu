@@ -49,6 +49,8 @@ export default function Capture() {
   const cameraInput = useRef<HTMLInputElement>(null);
   const albumInput = useRef<HTMLInputElement>(null);
   const blobUrlsRef = useRef<Set<string>>(new Set());
+  const analyzeCtrlRef = useRef<AbortController | null>(null);
+  const submittingRef = useRef(false);
   const mountedRef = useRef(true);
 
   function trackBlobUrl(url: string) {
@@ -68,6 +70,7 @@ export default function Capture() {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      analyzeCtrlRef.current?.abort();
       for (const u of urls) URL.revokeObjectURL(u);
       urls.clear();
     };
@@ -147,9 +150,12 @@ export default function Capture() {
 
   async function onFile(file?: File, source: 'camera' | 'album' | 'demo' = 'camera') {
     if (!file) return;
+    analyzeCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    analyzeCtrlRef.current = ctrl;
     const isDemo = source === 'demo';
     const ready = await ensureSession();
-    if (!ready) return;
+    if (!ready || ctrl.signal.aborted) return;
     revokeBlobUrl(preview);
     revokeBlobUrl(draft?.photo);
     revokeBlobUrl(demoPhoto);
@@ -160,27 +166,38 @@ export default function Capture() {
     promptedDraftKeyRef.current = '';
     setPreview(trackBlobUrl(URL.createObjectURL(file)));
     setStep('analyzing');
+    let createdDraftId = '';
     try {
       if (source === 'album') {
         const photoGps = await readPhotoGps(file);
+        if (ctrl.signal.aborted) return;
         select(photoGps ? { source: 'exif', point: photoGps } : { source: 'album_no_exif' });
       } else {
         select({ source: 'live' });
       }
 
       const blob = await compressImage(file);
+      if (ctrl.signal.aborted) return;
       const fd = new FormData();
       fd.append('image', blob, 'photo.jpg');
       if (isDemo) fd.append('demo', '1');
-      const r = await api('/api/analyze', { method: 'POST', body: fd });
+      const r = await api('/api/analyze', { method: 'POST', body: fd, signal: ctrl.signal });
       if (!r.accept) {
-        setReason(r.reason);
-        setStep('rejected');
+        if (!ctrl.signal.aborted) {
+          setReason(r.reason);
+          setStep('rejected');
+        }
         return;
       }
-      const rawBlobUrl = await fetchAuthedBlobUrl(r.photo);
-      if (!mountedRef.current) {
+      createdDraftId = !r.isDemo && r.draftId ? String(r.draftId) : '';
+      if (ctrl.signal.aborted || !mountedRef.current) {
+        if (createdDraftId) api(`/api/drafts/${createdDraftId}`, { method: 'DELETE' }).catch(() => {});
+        return;
+      }
+      const rawBlobUrl = await fetchAuthedBlobUrl(r.photo, ctrl.signal);
+      if (ctrl.signal.aborted || !mountedRef.current) {
         URL.revokeObjectURL(rawBlobUrl);
+        if (createdDraftId) api(`/api/drafts/${createdDraftId}`, { method: 'DELETE' }).catch(() => {});
         return;
       }
       const blobUrl = trackBlobUrl(rawBlobUrl);
@@ -200,8 +217,14 @@ export default function Capture() {
       setDemoReport(null);
       setStep('confirm');
     } catch (e) {
+      if (ctrl.signal.aborted || !mountedRef.current) {
+        if (createdDraftId) api(`/api/drafts/${createdDraftId}`, { method: 'DELETE' }).catch(() => {});
+        return;
+      }
       toast((e as Error).message);
       setStep('pick');
+    } finally {
+      if (analyzeCtrlRef.current === ctrl) analyzeCtrlRef.current = null;
     }
   }
 
@@ -243,7 +266,8 @@ export default function Capture() {
   }
 
   async function previewDemoReport() {
-    if (!draft || !form) return;
+    if (!draft || !form || submittingRef.current) return;
+    submittingRef.current = true;
     setStep('submitting');
     try {
       const editedBlob = await mosaic.current?.getBlob();
@@ -266,11 +290,13 @@ export default function Capture() {
     } catch (e) {
       toast((e as Error).message);
       setStep('confirm');
+    } finally {
+      submittingRef.current = false;
     }
   }
 
   async function submit() {
-    if (!draft || !form) return;
+    if (!draft || !form || submittingRef.current) return;
     if (draft.isDemo) {
       await previewDemoReport();
       return;
@@ -280,6 +306,7 @@ export default function Capture() {
       setDupModalOpen(true);
       return;
     }
+    submittingRef.current = true;
     setStep('submitting');
     try {
       const fd = new FormData();
@@ -307,6 +334,8 @@ export default function Capture() {
     } catch (e) {
       toast((e as Error).message);
       setStep('confirm');
+    } finally {
+      submittingRef.current = false;
     }
   }
 
@@ -314,6 +343,14 @@ export default function Capture() {
 
   function handleHeaderBack() {
     if (step === 'submitting') return;
+    if (step === 'analyzing') {
+      analyzeCtrlRef.current?.abort();
+      analyzeCtrlRef.current = null;
+      revokeBlobUrl(preview);
+      setPreview('');
+      setStep('pick');
+      return;
+    }
     if (step === 'confirm') {
       setDiscardAction('leave');
       return;

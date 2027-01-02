@@ -1,0 +1,20 @@
+{
+  "name": "顺路 · 城市无障碍路障地图",
+  "short_name": "顺路",
+  "description": "随手拍记录城市无障碍路障、自动遮挡人脸车牌、生成 12345 反映文书并排查避障路线。",
+  "lang": "zh-CN",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#eceef1",
+  "theme_color": "#0e5fd8",
+  "icons": [
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

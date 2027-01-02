@@ -2,12 +2,13 @@ import { Hono, type Context } from 'hono';
 import { isStructuralHazard, parseDateEndOfDayCST } from '../../../shared/passability.js';
 import { normalizePilotZone } from '../../../shared/pilot.js';
 import { OFFICIAL_HANDLER_ROLES } from '../lib/recheck.js';
-import { hashPassword, hashToken, newToken, safeEqual } from '../auth.js';
+import { hashPasswordAsync, hashToken, safeEqual } from '../auth.js';
 import { db, type IssueRow, type IssueStatus } from '../db.js';
 import { clientIp, now, rateLimit, readImage, uid } from '../lib/http.js';
-import { ISSUE_SELECT, publicIssue } from '../lib/issues.js';
+import { ISSUE_SELECT, loadVerifiedProfilesMap, publicIssue } from '../lib/issues.js';
 import { moderateAndBlurUpdatePhoto, runTxWithPhotoCleanup } from '../lib/media.js';
 import { ADMIN_PASSWORD, ADMIN_PASSWORD_VALID, createAdminSession, getUser, isAdmin } from '../lib/session.js';
+import { invalidateHotStatsCaches } from './report.js';
 
 export const adminRoutes = new Hono();
 
@@ -304,7 +305,9 @@ function applyAdminDisposition(params: {
     return { ok: true as const };
   });
 
-  return commit();
+  const out = commit();
+  if (out.ok) invalidateHotStatsCaches();
+  return out;
 }
 
 adminRoutes.post('/api/admin/login', async (c) => {
@@ -325,16 +328,32 @@ adminRoutes.post('/api/admin/logout', (c) => {
 
 adminRoutes.get('/api/admin/issues', (c) => {
   if (!isAdmin(c)) return c.json({ error: '无权限' }, 401);
-  const rows = db.prepare(`${ISSUE_SELECT} ORDER BY i.created_at DESC LIMIT 500`).all() as IssueRow[];
+  const rawLimit = Number(c.req.query('limit'));
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(1000, Math.round(rawLimit)) : 500;
+  const q = (c.req.query('q') || '').trim().slice(0, 64);
+  const like = q ? `%${q.replace(/[\\%_]/g, '\\$&')}%` : '';
+  const rows = db
+    .prepare(
+      `${ISSUE_SELECT}
+       WHERE (@q = '' OR i.id LIKE @like ESCAPE '\\' OR i.title LIKE @like ESCAPE '\\' OR i.address LIKE @like ESCAPE '\\' OR i.city LIKE @like ESCAPE '\\' OR u.nickname LIKE @like ESCAPE '\\')
+       ORDER BY
+         (CASE WHEN i.review_status = 'pending_review' THEN 0
+               WHEN EXISTS (SELECT 1 FROM content_flags cf WHERE cf.issue_id = i.id AND cf.status = 'open') THEN 1
+               ELSE 2 END) ASC,
+         i.created_at DESC
+       LIMIT @limit`,
+    )
+    .all({ q, like, limit }) as IssueRow[];
   const flagMap = new Map<string, number>();
   for (const r of db
     .prepare("SELECT issue_id, COUNT(*) AS n FROM content_flags WHERE status = 'open' GROUP BY issue_id")
     .all() as { issue_id: string; n: number }[]) {
     flagMap.set(r.issue_id, r.n);
   }
+  const vpMap = loadVerifiedProfilesMap(rows);
   return c.json(
     rows.map((row) => ({
-      ...publicIssue(row),
+      ...publicIssue(row, vpMap.get(row.id)),
       reviewStatus: row.review_status || 'approved',
       deletedAt: row.deleted_at || null,
       openFlags: flagMap.get(row.id) || 0,
@@ -361,9 +380,11 @@ adminRoutes.patch('/api/admin/issues/:id', async (c) => {
       db.prepare("UPDATE issues SET hidden = 0, review_status = 'approved', deleted_at = NULL, updated_at = ? WHERE id = ?").run(ts, issueId);
     }
     db.prepare('DELETE FROM report_cache').run();
+    invalidateHotStatsCaches();
   }
   if (typeof body.pilotZone === 'string') {
     db.prepare('UPDATE issues SET pilot_zone = ?, updated_at = ? WHERE id = ?').run(normalizePilotZone(body.pilotZone), ts, issueId);
+    invalidateHotStatsCaches();
   }
   if (VALID_STATUSES.includes(body.status)) {
     const actorName = resolveAdminDisplayName(c);
@@ -497,14 +518,22 @@ adminRoutes.post('/api/admin/issues/:id/handle', async (c) => {
 
 adminRoutes.get('/api/admin/users', (c) => {
   if (!isAdmin(c)) return c.json({ error: '无权限' }, 401);
+  const includeGuests = c.req.query('guests') === '1' ? 1 : 0;
+  const q = (c.req.query('q') || '').trim().slice(0, 32);
+  const like = q ? `%${q.replace(/[\\%_]/g, '\\$&')}%` : '';
   const rows = db
     .prepare(
       `SELECT u.id, u.nickname, u.role, u.verified_role AS verifiedRole, u.verified_org AS verifiedOrg,
         u.is_guest AS isGuest, (u.password_hash <> '') AS hasPassword, u.created_at AS createdAt,
         (SELECT COUNT(*) FROM issues i WHERE i.user_id = u.id AND i.hidden = 0) AS issues
-       FROM users u WHERE u.id NOT IN ('system_admin', 'deleted_user') ORDER BY u.created_at DESC LIMIT 200`,
+       FROM users u
+       WHERE u.id NOT IN ('system_admin', 'deleted_user')
+         AND (@includeGuests = 1 OR u.is_guest = 0)
+         AND (@q = '' OR u.nickname LIKE @like ESCAPE '\\')
+       ORDER BY (u.role = 'admin') DESC, (u.verified_role <> '') DESC, u.created_at DESC
+       LIMIT 300`,
     )
-    .all();
+    .all({ includeGuests, q, like });
   return c.json(rows);
 });
 
@@ -554,15 +583,18 @@ adminRoutes.post('/api/admin/flags/:id/dismiss', (c) => {
 adminRoutes.post('/api/admin/users/:id/reset-password', async (c) => {
   if (!isAdmin(c)) return c.json({ error: '无权限' }, 401);
   const targetId = c.req.param('id');
-  if (targetId === SYSTEM_ADMIN_ID) return c.json({ error: '系统内置账号不允许重置密码' }, 403);
+  if (targetId === SYSTEM_ADMIN_ID || targetId === 'deleted_user') {
+    return c.json({ error: '系统内置账号不允许重置密码' }, 403);
+  }
   const body = await c.req.json().catch(() => ({}));
   const next = typeof body.newPassword === 'string' ? body.newPassword : '';
   if (next.length < 6 || next.length > 64) return c.json({ error: '新密码需为 6–64 位' }, 400);
   const user = db.prepare('SELECT id, is_guest FROM users WHERE id = ?').get(targetId) as { id: string; is_guest: number } | undefined;
   if (!user) return c.json({ error: '用户不存在' }, 404);
   if (user.is_guest) return c.json({ error: '临时访客账号无需重置密码' }, 400);
+  const nextHash = await hashPasswordAsync(next);
   const reset = db.transaction(() => {
-    db.prepare('UPDATE users SET password_hash = ?, token = ? WHERE id = ?').run(hashPassword(next), newToken(), targetId);
+    db.prepare('UPDATE users SET password_hash = ?, token = ? WHERE id = ?').run(nextHash, `__revoked__${targetId}`, targetId);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(targetId);
   });
   reset();

@@ -1,8 +1,19 @@
-import { computeSlaStatus, STRUCTURAL_HAZARDS } from '../../../shared/passability.js';
+import {
+  computeSlaStatus,
+  isWalkthroughCurrentlyValid,
+  STRUCTURAL_HAZARDS,
+  WALKTHROUGH_ELEVATOR_VALID_MS,
+  WALKTHROUGH_STRUCTURAL_VALID_MS,
+} from '../../../shared/passability.js';
 import { getPilotZone, PILOT_ZONES, type PilotZoneConfig } from '../../../shared/pilot.js';
 import { db, type IssueRow, type IssueStatus } from '../db.js';
 import { PASSABILITY_ROUTE_MS, scoreActionableIssue } from './recheck.js';
 import { boundingBox, distanceMeters, polylineBounds, type LatLng, type RouteCandidateIssue } from './spatial.js';
+
+/** SQL 端实测走通有效期判定（与前端 isWalkthroughCurrentlyValid 严格一致：无障碍电梯 7 天、结构性设施 180 天，含 60s 时钟偏移余量） */
+export function walkthroughValidSql(alias = 'i'): string {
+  return `(${alias}.user_verified_at IS NOT NULL AND (? - ${alias}.user_verified_at) BETWEEN -60000 AND (CASE WHEN ${alias}.category = '无障碍电梯故障' THEN ${WALKTHROUGH_ELEVATOR_VALID_MS} ELSE ${WALKTHROUGH_STRUCTURAL_VALID_MS} END))`;
+}
 
 export const ISSUE_SELECT = `
   SELECT i.*, u.nickname, u.is_guest AS is_guest_author,
@@ -222,6 +233,16 @@ export function latestResolutionCycleTs(issueId: string): number {
       .prepare("SELECT COALESCE(MAX(created_at), 0) AS ts FROM updates WHERE issue_id = ? AND type IN ('reopened','walkthrough_failed','reset')")
       .get(issueId) as { ts: number }
   ).ts;
+}
+
+/** 判断用户是否为该问题点当前轮次的整改处置/办结提交人（前后端共用，避免自测验收时才触发 403） */
+export function isUserSelfResolver(row: Pick<IssueRow, 'id' | 'handler_user_id'>, userId?: string | null): boolean {
+  if (!userId) return false;
+  if (row.handler_user_id && row.handler_user_id === userId) return true;
+  const cycleTs = latestResolutionCycleTs(row.id);
+  return !!db
+    .prepare("SELECT 1 FROM updates WHERE issue_id = ? AND user_id = ? AND type IN ('fixed','fixed_claim') AND created_at > ?")
+    .get(row.id, userId, cycleTs);
 }
 
 /** 判断指定用户是否有权修改或补充该问题点的工单回执字段（保护管理员与正式市民已登记的回执不被陌生人或游客劫持） */
@@ -445,8 +466,8 @@ export function queryActionableIssues(params: {
   }
   counts.awaitingVerify = (
     db
-      .prepare(`SELECT COUNT(*) AS n FROM issues i WHERE ${baseSql} AND i.status = 'fixed' AND i.user_verified_at IS NULL`)
-      .get(...baseArgs) as { n: number }
+      .prepare(`SELECT COUNT(*) AS n FROM issues i WHERE ${baseSql} AND i.status = 'fixed' AND NOT ${walkthroughValidSql('i')}`)
+      .get(...baseArgs, nowMs) as { n: number }
   ).n;
 
   const limit = Math.max(1, Math.min(100, Math.round(params.limit ?? 30)));
@@ -512,14 +533,14 @@ export function queryActionableIssues(params: {
 
   const offset = params.offset ?? 0;
 
-  // 专属分支：待实际使用者实测验收（已拍整改照/AI初审通过，尚未经轮椅/视障用户走通）
+  // 专属分支：待实际使用者实测验收（含尚未走通及实测已超有效期的点位，如超过 7 天的无障碍电梯）
   if (params.status === 'awaiting_verify') {
     const awaitingRows = db
       .prepare(
-        `SELECT ${fields} FROM issues i WHERE ${baseSql} AND i.status = 'fixed' AND i.user_verified_at IS NULL
-         ORDER BY i.ai_verified_fixed DESC, COALESCE(i.resolved_at, i.updated_at) DESC, i.id LIMIT ? OFFSET ?`,
+        `SELECT ${fields} FROM issues i WHERE ${baseSql} AND i.status = 'fixed' AND NOT ${walkthroughValidSql('i')}
+         ORDER BY (i.user_verified_at IS NULL) DESC, i.ai_verified_fixed DESC, COALESCE(i.resolved_at, i.updated_at) DESC, i.id LIMIT ? OFFSET ?`,
       )
-      .all(...baseArgs, limit, offset) as TaskRow[];
+      .all(...baseArgs, nowMs, limit, offset) as TaskRow[];
     const selected = awaitingRows.map(score);
     const nextOffset = offset + selected.length < counts.awaitingVerify ? offset + selected.length : null;
     const details = issueDetails([...new Set([...quick, ...selected].map((i) => i.id))]);
@@ -597,15 +618,16 @@ export function queryPilotZoneOverview(zone: PilotZoneConfig) {
           .all(zone.city, zone.district) as EnrichedIssueRow[],
       );
 
-  // 严格按真实发生的阶段计数：已反映需有反映时间/回执，处理中需进入已授权处理流程
+  // 严格按真实发生的阶段计数：已反映需有反映时间/回执，处理中需进入已授权处理流程，实测走通须处于有效期内
+  const nowTs = Date.now();
   const funnel = {
     discovered: allItems.length,
     reported: allItems.filter((i) => !!i.reportedAt || !!i.reportTicketNo || !!i.reportReceiptPhoto).length,
     withTicket: allItems.filter((i) => !!i.reportTicketNo || !!i.reportReceiptPhoto).length,
     processing: allItems.filter((i) => i.status === 'processing' || (i.status === 'fixed' && !!i.handlerOrg)).length,
     photoFixed: allItems.filter((i) => i.status === 'fixed').length,
-    userVerified: allItems.filter((i) => i.status === 'fixed' && !!i.userVerifiedAt).length,
-    awaitingVerify: allItems.filter((i) => i.status === 'fixed' && !i.userVerifiedAt).length,
+    userVerified: allItems.filter((i) => i.status === 'fixed' && isWalkthroughCurrentlyValid(i, nowTs)).length,
+    awaitingVerify: allItems.filter((i) => i.status === 'fixed' && !isWalkthroughCurrentlyValid(i, nowTs)).length,
     overdue: allItems.filter((i) => i.slaStatus === 'overdue_accept' || i.slaStatus === 'overdue_fix').length,
   };
 

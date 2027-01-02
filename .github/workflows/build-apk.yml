@@ -44,6 +44,9 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Run typecheck & tests
+        run: npm run typecheck -w server && npm test
+
       - name: Build web
         run: npm run build
 
@@ -63,16 +66,19 @@ jobs:
       - name: Add Android platform, version & permissions
         working-directory: web
         run: |
-          # APK 直接加载线上 App 入口，剔除仅用于官网与参赛介绍页的静态图以瘦身安装包
-          rm -rf dist/screenshots dist/intro.html
+          # APK 直接加载线上 App 入口（本地仅保留断网重试页 offline.html 与核心静态文件），剔除仅用于官网与参赛介绍页的静态资源以瘦身安装包
+          rm -rf dist/screenshots dist/intro.html dist/privacy.html dist/share.jpg dist/demo-barrier.jpg \
+                 dist/assets/backgrounds dist/assets/diagrams dist/assets/effects dist/assets/icons \
+                 dist/assets/layout dist/assets/moments dist/assets/motion dist/assets/ui \
+                 dist/assets/system.css dist/assets/system.js
           npx cap add android
           npx cap sync android
           node -e '
             const fs = require("fs");
             const p = "android/app/src/main/AndroidManifest.xml";
             let xml = fs.readFileSync(p, "utf8");
+            // 拍照通过系统级 <input type="file" capture="environment"> Intent 完成，不声明未动态申请的 CAMERA 权限以免国产 ROM WebView 拦截
             const perms = [
-              "android.permission.CAMERA",
               "android.permission.ACCESS_COARSE_LOCATION",
               "android.permission.ACCESS_FINE_LOCATION"
             ];

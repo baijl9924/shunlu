@@ -25,7 +25,7 @@ const { decideRecheckOutcome, decideWalkthroughVerification } = await import('./
 const { analyzeRouteAccessibility } = await import('./lib/spatial.js');
 const { issueRoutes } = await import('./routes/issues.js');
 const { issueActionRoutes } = await import('./routes/issueActions.js');
-const { reportRoutes } = await import('./routes/report.js');
+const { reportRoutes, invalidateHotStatsCaches } = await import('./routes/report.js');
 const { authRoutes } = await import('./routes/auth.js');
 const { draftRoutes } = await import('./routes/drafts.js');
 
@@ -50,6 +50,7 @@ const adminToken = createAdminSession();
 
 beforeEach(() => {
   db.exec('DELETE FROM updates; DELETE FROM confirmations; DELETE FROM issues; DELETE FROM report_cache;');
+  invalidateHotStatsCaches();
 });
 
 const insertIssue = db.prepare(`
@@ -1520,5 +1521,105 @@ describe('Pillar 5: Audit 7.5 safety, legal, anti-duplicate, moderation & compli
       body: JSON.stringify({ hidden: false }),
     });
     assert.equal(restoreRes.status, 400);
+  });
+
+  it('re-enters awaiting_verify across actionable, stats, report and pilot funnel when elevator 7d walkthrough expires', async () => {
+    const nowTs = Date.now();
+    const expiredAt = nowTs - 8 * 86400_000;
+    seedIssue('iss_elev_ttl_funnel', {
+      status: 'fixed',
+      category: '无障碍电梯故障',
+      pilotZone: 'jlu-qianwei',
+      aiFixed: 1,
+      aiAt: nowTs - 10 * 86400_000,
+      uvAt: expiredAt,
+      uvBy: '实测志愿者小陈',
+      uvProfile: 'wheelchair',
+      uvChecks: JSON.stringify(['电梯门宽与轿厢可进出']),
+      resolvedAt: nowTs - 10 * 86400_000,
+    });
+
+    const act = (await (await issueRoutes.request('/api/issues/actionable?status=awaiting_verify')).json()) as {
+      counts: { awaitingVerify: number };
+      items: { id: string }[];
+    };
+    assert.equal(act.counts.awaitingVerify, 1);
+    assert.deepEqual(act.items.map((i) => i.id), ['iss_elev_ttl_funnel']);
+
+    const stats = (await (await reportRoutes.request('/api/stats')).json()) as {
+      userVerified: number;
+      awaitingVerify: number;
+    };
+    assert.equal(stats.userVerified, 0);
+    assert.equal(stats.awaitingVerify, 1);
+
+    const rep = (await (await reportRoutes.request('/api/report')).json()) as {
+      closedLoop: { userVerified: number; awaitingVerify: number };
+    };
+    assert.equal(rep.closedLoop.userVerified, 0);
+    assert.equal(rep.closedLoop.awaitingVerify, 1);
+
+    const pilot = (await (await issueRoutes.request('/api/pilots/jlu-qianwei')).json()) as {
+      funnel: { userVerified: number; awaitingVerify: number };
+    };
+    assert.equal(pilot.funnel.userVerified, 0);
+    assert.equal(pilot.funnel.awaitingVerify, 1);
+  });
+
+  it('exposes isSelfResolver on detail, keeps casual volunteer walkthrough_failed out of official processing, and blocks self-recheck points', async () => {
+    const nowTs = Date.now();
+    // 1) 通过 /updates fixed 结案（handler_user_id 为空）时，详情页仍对提交者返回 isSelfResolver = true
+    seedIssue('iss_self_res', { status: 'fixed', userId: 'u_handler', resolvedAt: nowTs - 1000 });
+    db.prepare(
+      "INSERT INTO updates (id, issue_id, user_id, type, note, created_at) VALUES ('up_self_fx', 'iss_self_res', 'u_formal', 'fixed', '已拍照结案', ?)",
+    ).run(nowTs - 500);
+    const selfDetail = (await (
+      await issueRoutes.request('/api/issues/iss_self_res', { headers: { 'x-user-token': formalToken } })
+    ).json()) as { isHandler: boolean; isSelfResolver: boolean };
+    assert.equal(selfDetail.isHandler, false);
+    assert.equal(selfDetail.isSelfResolver, true);
+
+    // 2) 非官方志愿者（高校志愿者，无官方单位）跟进过的 fixed 点位若实测不通过，应退回 reported 而非误入官方 processing
+    seedIssue('iss_casual_wf', {
+      status: 'fixed',
+      userId: 'u_handler',
+      reportedAt: nowTs - 3 * 86400_000,
+      handlerUid: 'u_handler',
+      handlerName: '热心同学',
+      handlerOrg: '',
+      aiFixed: 1,
+      aiAt: nowTs - 3600_000,
+      resolvedAt: nowTs - 3600_000,
+    });
+    db.prepare("UPDATE issues SET handler_role = '高校志愿者' WHERE id = 'iss_casual_wf'").run();
+    const wfFail = await issueActionRoutes.request('/api/issues/iss_casual_wf/verify-walkthrough', {
+      method: 'POST',
+      headers: { 'x-user-token': formalToken, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        profile: 'wheelchair',
+        passed: false,
+        note: '坡口仍有高差无法独自推上',
+        lat: 43.8228,
+        lng: 125.2769,
+      }),
+    });
+    assert.equal(wfFail.status, 200);
+    const wfBody = (await wfFail.json()) as { status: string };
+    assert.equal(wfBody.status, 'reported');
+
+    // 3) 发布者对本人创建的点位提交 recheck（「还是老样子」）不刷积分；未知城市查询排行榜不污染缓存且返回空数组
+    seedIssue('iss_self_recheck_pts', { status: 'pending', userId: 'u_formal' });
+    db.prepare(
+      "INSERT INTO updates (id, issue_id, user_id, type, note, created_at) VALUES ('up_self_rc', 'iss_self_recheck_pts', 'u_formal', 'recheck', '自己复查自己', ?)",
+    ).run(nowTs);
+    const mePts = (await (
+      await authRoutes.request('/api/me', { headers: { 'x-user-token': formalToken } })
+    ).json()) as { stats: { points: number } };
+    // 仅计入前序他人点位 up_self_fx 的 20 分 + 发布本人点位 iss_self_recheck_pts 的 10 分 = 30 分，不计自刷 recheck 的 +20 分
+    assert.equal(mePts.stats.points, 30);
+
+    const bogusCityLb = await reportRoutes.request('/api/leaderboard?city=' + encodeURIComponent('虚构不存在的城市XYZ'));
+    assert.equal(bogusCityLb.status, 200);
+    assert.deepEqual(((await bogusCityLb.json()) as { users: unknown[] }).users, []);
   });
 });

@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono';
-import { hashPassword, hashToken, newToken, verifyPassword } from '../auth.js';
+import { hashPasswordAsync, hashToken, verifyPasswordAsync } from '../auth.js';
 import { db, HANDLED_UPDATE_TYPES_SQL, POINTS_SQL, type IssueRow, type User } from '../db.js';
 import {
   clientIp,
@@ -15,6 +15,7 @@ import { computeBadges, ISSUE_SELECT, levelOf, loadVerifiedProfilesMap, publicIs
 import { removeUploadQuietly } from '../lib/media.js';
 import { moderatePublicText } from '../lib/moderation.js';
 import { createSession, getUser } from '../lib/session.js';
+import { invalidateHotStatsCaches } from './report.js';
 
 export const authRoutes = new Hono();
 
@@ -32,14 +33,14 @@ async function registerFormalAccount(c: Context, opts: { pwdError: string; dupEr
   if (dup) return c.json({ error: opts.dupError, code: 'NICKNAME_TAKEN' }, 409);
 
   const id = uid();
-  const token = newToken();
+  const pwdHash = await hashPasswordAsync(password);
   const t = now();
   try {
     db.prepare('INSERT INTO users (id, token, nickname, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
       id,
-      token,
+      `__revoked__${id}`,
       check.value,
-      hashPassword(password),
+      pwdHash,
       'user',
       t,
     );
@@ -72,7 +73,8 @@ authRoutes.post('/api/auth/login', async (c) => {
   if (!name || !password) return c.json({ error: '请填写昵称和密码' }, 400);
   if (password.length > 64) return c.json({ error: '昵称或密码错误' }, 401);
   const ip = clientIp(c);
-  if (!rateLimit(`login:ip:${ip}`, 30, 600_000) || !rateLimit(`login:${ip}:${name.toLowerCase()}`, 10, 600_000)) {
+  const rlName = name.slice(0, 32).toLowerCase();
+  if (!rateLimit(`login:ip:${ip}`, 30, 600_000) || !rateLimit(`login:${ip}:${rlName}`, 10, 600_000)) {
     return c.json({ error: '尝试次数过多，请 10 分钟后再试' }, 429);
   }
 
@@ -84,7 +86,7 @@ authRoutes.post('/api/auth/login', async (c) => {
   if (!user.password_hash) {
     return c.json({ error: '该昵称尚未设置密码，请在原设备的「我的」里设置密码后再跨设备登录' }, 400);
   }
-  if (!verifyPassword(password, user.password_hash)) return c.json({ error: '昵称或密码错误' }, 401);
+  if (!(await verifyPasswordAsync(password, user.password_hash))) return c.json({ error: '昵称或密码错误' }, 401);
 
   const sessionToken = createSession(user.id);
   return c.json({
@@ -117,13 +119,12 @@ authRoutes.post('/api/auth/guest', (c) => {
     return c.json({ error: '访客创建过于频繁，请稍后再试或直接注册正式账号' }, 429);
   }
   const id = uid();
-  const token = newToken();
   const nickname = createGuestNickname();
   const t = now();
   try {
     db.prepare('INSERT INTO users (id, token, nickname, password_hash, role, is_guest, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
       id,
-      token,
+      `__revoked__${id}`,
       nickname,
       '',
       'user',
@@ -153,11 +154,12 @@ authRoutes.post('/api/auth/upgrade', async (c) => {
   const dup = db.prepare('SELECT id FROM users WHERE LOWER(nickname) = LOWER(?) AND id <> ?').get(check.value, user.id);
   if (dup) return c.json({ error: '该昵称已被使用，请换一个昵称或切换「已有账号登录」', code: 'NICKNAME_TAKEN' }, 409);
 
+  const pwdHash = await hashPasswordAsync(password);
   try {
     const syncUpgrade = db.transaction(() => {
       db.prepare('UPDATE users SET nickname = ?, password_hash = ?, is_guest = 0 WHERE id = ?').run(
         check.value,
-        hashPassword(password),
+        pwdHash,
         user.id,
       );
       syncDenormalizedNickname(user.id, check.value);
@@ -166,6 +168,7 @@ authRoutes.post('/api/auth/upgrade', async (c) => {
   } catch {
     return c.json({ error: '该昵称已被使用，请换一个昵称', code: 'NICKNAME_TAKEN' }, 409);
   }
+  invalidateHotStatsCaches();
   return c.json({ id: user.id, nickname: check.value, role: user.role, hasPassword: true, isGuest: false });
 });
 
@@ -285,6 +288,7 @@ authRoutes.patch('/api/me', async (c) => {
   } catch {
     return c.json({ error: '该昵称已被其他用户使用，请换一个', code: 'NICKNAME_TAKEN' }, 409);
   }
+  invalidateHotStatsCaches();
   return c.json({ ok: true, nickname: check.value });
 });
 
@@ -300,12 +304,13 @@ authRoutes.post('/api/me/password', async (c) => {
   const next = String(newPassword || '');
   if (next.length < 6 || next.length > 64) return c.json({ error: '新密码需为 6–64 位' }, 400);
   if (oldStr.length > 64) return c.json({ error: '原密码不正确' }, 400);
-  if (user.password_hash && !verifyPassword(oldStr, user.password_hash)) {
+  if (user.password_hash && !(await verifyPasswordAsync(oldStr, user.password_hash))) {
     return c.json({ error: '原密码不正确' }, 400);
   }
+  const nextHash = await hashPasswordAsync(next);
   const currentToken = c.req.header('x-user-token') || '';
   const updatePwd = db.transaction(() => {
-    db.prepare('UPDATE users SET password_hash = ?, token = ? WHERE id = ?').run(hashPassword(next), newToken(), user.id);
+    db.prepare('UPDATE users SET password_hash = ?, token = ? WHERE id = ?').run(nextHash, `__revoked__${user.id}`, user.id);
     // 保留当前设备会话，同时注销该账号在其他设备上的全部旧会话
     db.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').run(user.id, hashToken(currentToken));
   });
@@ -320,25 +325,47 @@ authRoutes.post('/api/me/delete', async (c) => {
   if (user.id === 'system_admin' || user.id === 'deleted_user') {
     return c.json({ error: '内置系统账号不可注销' }, 403);
   }
+  if (!rateLimit(`del:${user.id}`, 10, 600_000) || !rateLimit(`delip:${clientIp(c)}`, 20, 600_000)) {
+    return c.json({ error: '操作过于频繁，请 10 分钟后再试' }, 429);
+  }
   const body = await c.req.json().catch(() => ({}));
   const mode = body.mode === 'delete_all' ? 'delete_all' : 'anonymize';
   if (!user.is_guest && user.password_hash) {
     const pwd = String(body.password || '');
-    if (!pwd || pwd.length > 64 || !verifyPassword(pwd, user.password_hash)) {
+    if (!pwd || pwd.length > 64 || !(await verifyPasswordAsync(pwd, user.password_hash))) {
       return c.json({ error: '请输入正确的当前密码以确认注销' }, 400);
     }
   }
-  const draftPhotos = (db.prepare('SELECT photo FROM drafts WHERE user_id = ?').all(user.id) as { photo: string }[]).map(
-    (d) => d.photo,
-  );
+  const filesToUnlink = new Set<string>();
   const ts = now();
   const purgeAccount = db.transaction(() => {
+    for (const d of db.prepare('SELECT photo FROM drafts WHERE user_id = ?').all(user.id) as { photo: string }[]) {
+      if (d.photo) filesToUnlink.add(d.photo);
+    }
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
     db.prepare('DELETE FROM drafts WHERE user_id = ?').run(user.id);
     if (mode === 'delete_all') {
+      // 删除本人上传至他人点位时间线/工单回执的照片及工单号（本人创建的点位进入 7 天待物理清理窗口）
+      for (const u of db
+        .prepare("SELECT up.photo FROM updates up JOIN issues i ON i.id = up.issue_id WHERE up.user_id = ? AND i.user_id <> ? AND up.photo IS NOT NULL AND up.photo <> ''")
+        .all(user.id, user.id) as { photo: string }[]) {
+        filesToUnlink.add(u.photo);
+      }
+      for (const r of db
+        .prepare("SELECT report_receipt_photo FROM issues WHERE report_submitted_user_id = ? AND user_id <> ? AND report_receipt_photo <> ''")
+        .all(user.id, user.id) as { report_receipt_photo: string }[]) {
+        filesToUnlink.add(r.report_receipt_photo);
+      }
       db.prepare(
         "UPDATE issues SET hidden = 1, review_status = 'deleted', deleted_at = ?, updated_at = ? WHERE user_id = ? AND deleted_at IS NULL",
       ).run(ts, ts, user.id);
+      db.prepare("UPDATE updates SET photo = NULL, ticket_no = '' WHERE user_id = ? AND issue_id NOT IN (SELECT id FROM issues WHERE user_id = ?)").run(
+        user.id,
+        user.id,
+      );
+      db.prepare(
+        "UPDATE issues SET report_receipt_photo = '', report_ticket_no = '' WHERE report_submitted_user_id = ? AND user_id <> ?",
+      ).run(user.id, user.id);
     }
     db.prepare("UPDATE content_flags SET user_id = 'deleted_user' WHERE user_id = ?").run(user.id);
     db.prepare("UPDATE issues SET user_id = 'deleted_user' WHERE user_id = ?").run(user.id);
@@ -353,6 +380,7 @@ authRoutes.post('/api/me/delete', async (c) => {
     db.prepare('DELETE FROM report_cache').run();
   });
   purgeAccount();
-  for (const p of draftPhotos) await removeUploadQuietly(p);
+  invalidateHotStatsCaches();
+  for (const p of filesToUnlink) await removeUploadQuietly(p);
   return c.json({ ok: true, mode });
 });

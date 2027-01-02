@@ -18,7 +18,7 @@ export default function QuickConfirmDrawer({ items, counts, onQuickPassability, 
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
 
-  useModalDismiss(true, onClose, { handleBack: false, containerRef: dialogRef });
+  useModalDismiss(true, onClose, { handleBack: false, trapFocus: false, containerRef: dialogRef });
 
   useEffect(() => {
     closeBtnRef.current?.focus();

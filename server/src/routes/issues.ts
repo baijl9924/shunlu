@@ -13,6 +13,7 @@ import {
   detectPilotZoneForCoord,
   findNearbyDuplicates,
   ISSUE_SELECT,
+  isUserSelfResolver,
   latestReopenTs,
   loadVerifiedProfilesMap,
   publicIssue,
@@ -23,6 +24,7 @@ import { removeUploadQuietly, runTxWithPhotoCleanup } from '../lib/media.js';
 import { moderatePublicText } from '../lib/moderation.js';
 import { getUser, isAdmin } from '../lib/session.js';
 import { findDuplicatePhotoByDHash } from './drafts.js';
+import { invalidateHotStatsCaches } from './report.js';
 
 const AI_IP_HOURLY_LIMIT = Number(process.env.AI_IP_HOURLY_LIMIT || 120);
 
@@ -95,6 +97,7 @@ issueRoutes.get('/api/issues/actionable', (c) => {
 
 // ---------- 校园/社区单点闭环试点看板 ----------
 issueRoutes.get('/api/pilots', (c) => {
+  if (!rateLimit(`pilots:${clientIp(c)}`, 120, 60_000)) return c.json({ error: '请求过于频繁' }, 429);
   const list = PILOT_ZONES.map((z) => {
     const ov = queryPilotZoneOverview(z);
     return { zone: ov.zone, scopeNote: ov.scopeNote, funnel: ov.funnel };
@@ -103,6 +106,7 @@ issueRoutes.get('/api/pilots', (c) => {
 });
 
 issueRoutes.get('/api/pilots/:id', (c) => {
+  if (!rateLimit(`pilots:${clientIp(c)}`, 120, 60_000)) return c.json({ error: '请求过于频繁' }, 429);
   const zone = getPilotZone(c.req.param('id'));
   if (!zone) return c.json({ error: '试点专区不存在' }, 404);
   return c.json(queryPilotZoneOverview(zone));
@@ -162,6 +166,12 @@ issueRoutes.post('/api/issues', async (c) => {
     const reqAddress = sanitizeGeoText(body.address, 120);
     const reqCity = sanitizeGeoText(body.city, 32);
     const reqDistrict = sanitizeGeoText(body.district, 32);
+    const addrMod = moderatePublicText(reqAddress, { fieldLabel: '地点描述' });
+    if (!addrMod.ok) return c.json({ error: addrMod.error }, 400);
+    const cityMod = moderatePublicText(reqCity, { fieldLabel: '城市名称' });
+    if (!cityMod.ok) return c.json({ error: cityMod.error }, 400);
+    const distMod = moderatePublicText(reqDistrict, { fieldLabel: '区县名称' });
+    if (!distMod.ok) return c.json({ error: distMod.error }, 400);
     // 优先采用服务端逆地理编码结果确定城市/区县，防止客户端伪造任意城市名污染全国导航；外部服务不可用时回退至已限长的客户端字段
     const resolved = await reverseGeocode(lat, lng);
     const geo = {
@@ -265,6 +275,7 @@ issueRoutes.post('/api/issues', async (c) => {
     const committed = await runTxWithPhotoCleanup(stagedPhoto, commitIssue);
     if (!committed.ok) return c.json({ error: committed.error }, committed.status);
 
+    invalidateHotStatsCaches();
     await removeUploadQuietly(draft.photo);
     return c.json({
       id,
@@ -279,6 +290,7 @@ issueRoutes.post('/api/issues', async (c) => {
 
 // 城市导航独立聚合，不受首页当前页、关键词和分类的影响。
 issueRoutes.get('/api/issues/cities', (c) => {
+  if (!rateLimit(`cities:${clientIp(c)}`, 180, 60_000)) return c.json({ error: '请求过于频繁' }, 429);
   const rows = db.prepare(`
     WITH ranked AS (
       SELECT city, lat, lng, COUNT(*) OVER (PARTITION BY city) AS count,
@@ -291,6 +303,7 @@ issueRoutes.get('/api/issues/cities', (c) => {
 });
 
 issueRoutes.get('/api/issues', (c) => {
+  if (!rateLimit(`issues:list:${clientIp(c)}`, 300, 60_000)) return c.json({ error: '请求过于频繁' }, 429);
   // 旧客户端继续接收数组。新客户端用 paged=1 获取分页元数据。
   const paged = c.req.query('paged') === '1';
   const offset = Number(c.req.query('offset') ?? 0);
@@ -321,6 +334,7 @@ issueRoutes.get('/api/issues', (c) => {
 });
 
 issueRoutes.get('/api/issues/:id', (c) => {
+  if (!rateLimit(`issues:detail:${clientIp(c)}`, 300, 60_000)) return c.json({ error: '请求过于频繁' }, 429);
   const user = getUser(c);
   const row = db.prepare(`${ISSUE_SELECT} WHERE i.id = ?`).get(c.req.param('id')) as IssueRow | undefined;
   if (!row || row.hidden) return c.json({ error: '问题点不存在或已下架' }, 404);
@@ -359,6 +373,7 @@ issueRoutes.get('/api/issues/:id', (c) => {
   const adminActor = isAdmin(c);
   const canManage = adminActor || (!!user && user.id === row.user_id);
   const isHandler = !!user && !!row.handler_user_id && row.handler_user_id === user.id;
+  const isSelfResolver = user ? isUserSelfResolver(row, user.id) : false;
   // 未登录访客在首次提交时会自动创建游客会话（ensureSession），展示层按“潜在访客”评估是否可登记回执，避免空白 pending 点位误显示“已锁定”
   const canEditReportReceipt = canEditIssueReportReceipt(row, user || { id: '', is_guest: 1 }, adminActor);
   const verifiedProfiles = loadVerifiedProfilesMap([row]).get(row.id) || [];
@@ -370,6 +385,7 @@ issueRoutes.get('/api/issues/:id', (c) => {
     mine: user?.id === row.user_id,
     canManage,
     isHandler,
+    isSelfResolver,
     canEditReportReceipt,
   });
 });
@@ -432,6 +448,7 @@ issueRoutes.patch('/api/issues/:id', async (c) => {
   });
   const patchRes = commitPatch();
   if (!patchRes.ok) return c.json({ error: patchRes.error }, patchRes.status);
+  if (changed) invalidateHotStatsCaches();
   return c.json({ ok: true, reportText });
 });
 
@@ -447,6 +464,7 @@ issueRoutes.delete('/api/issues/:id', (c) => {
   // 先隐藏 7 天，之后由定时清理任务彻底删除数据库记录与磁盘照片文件
   db.prepare('UPDATE issues SET hidden = 1, deleted_at = ?, updated_at = ? WHERE id = ?').run(ts, ts, issue.id);
   db.prepare('DELETE FROM report_cache').run();
+  invalidateHotStatsCaches();
   return c.json({ ok: true, purgeAfterDays: 7 });
 });
 
@@ -454,7 +472,7 @@ issueRoutes.delete('/api/issues/:id', (c) => {
 issueRoutes.post('/api/issues/:id/flag', async (c) => {
   const user = getUser(c);
   if (!user) return c.json({ error: '请先登录或开启游客体验后再举报' }, 401);
-  if (!rateLimit(`flag:${clientIp(c)}`, 15, 3600_000)) {
+  if (!rateLimit(`flag:${clientIp(c)}`, 15, 3600_000) || !rateLimit(`flag:u:${user.id}`, 15, 3600_000)) {
     return c.json({ error: '举报过于频繁，请稍后再试' }, 429);
   }
   const issue = db.prepare('SELECT id FROM issues WHERE id = ? AND hidden = 0').get(c.req.param('id')) as { id: string } | undefined;
@@ -491,10 +509,11 @@ issueRoutes.post('/api/issues/:id/confirm', (c) => {
     | undefined;
   if (!row) return c.json({ error: '问题点不存在' }, 404);
   if (row.user_id === user.id) return c.json({ error: '不能确认自己的标记' }, 400);
-  db.prepare('INSERT OR IGNORE INTO confirmations (issue_id, user_id, created_at) VALUES (?, ?, ?)').run(
+  const ins = db.prepare('INSERT OR IGNORE INTO confirmations (issue_id, user_id, created_at) VALUES (?, ?, ?)').run(
     c.req.param('id'),
     user.id,
     now(),
   );
+  if (ins.changes > 0) invalidateHotStatsCaches();
   return c.json({ ok: true });
 });

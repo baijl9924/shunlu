@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>顺路 · 当前网络暂不可用</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #eceef1;
+        color: #111318;
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+        padding: 24px;
+        box-sizing: border-box;
+      }
+      .card {
+        width: 100%;
+        max-width: 340px;
+        background: #ffffff;
+        border-radius: 20px;
+        padding: 28px 22px;
+        text-align: center;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+      }
+      h1 {
+        margin: 0 0 10px;
+        font-size: 20px;
+        line-height: 1.35;
+      }
+      p {
+        margin: 0 0 22px;
+        font-size: 15px;
+        line-height: 1.6;
+        color: #526071;
+      }
+      button {
+        width: 100%;
+        min-height: 46px;
+        border: 0;
+        border-radius: 14px;
+        background: #0e5fd8;
+        color: #ffffff;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:active {
+        background: #0a49ad;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card" role="main">
+      <h1>当前网络连接不稳定</h1>
+      <p>地铁站、地下通道或电梯内信号较弱时可能暂时无法连接。请检查移动数据或 Wi-Fi 后点击重试。</p>
+      <button type="button" onclick="location.replace('https://app.shunlu.org')">重新连接顺路</button>
+    </main>
+  </body>
+</html>

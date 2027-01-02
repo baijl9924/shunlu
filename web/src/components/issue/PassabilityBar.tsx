@@ -26,10 +26,13 @@ export default function PassabilityBar({ issue, busy, onSubmitPassability }: Pro
   const isPassable = issue.passStatus === 'passable';
   const passableDisabledOnFixed = issue.status === 'fixed' && issue.passStatus !== 'blocked';
   const untrustedRemotePassable = fresh && isPassable && !isTrustedPassableForSafety(issue);
-  const distM = userGeo ? Math.round(distanceMeters(userGeo, { lat: issue.lat, lng: issue.lng })) : null;
+  const geoFresh = !!userGeo?.fetchedAt && Date.now() - userGeo.fetchedAt < 15 * 60_000;
+  const distM = userGeo && geoFresh ? Math.round(distanceMeters(userGeo, { lat: issue.lat, lng: issue.lng })) : null;
   const isOnsite = distM !== null && distM <= ONSITE_VERIFY_RADIUS_M;
+  const actionDisabled = busy || locating || submitting !== null;
 
   async function submit(status: 'passable' | 'blocked') {
+    if (actionDisabled) return;
     if (status === 'passable' && !isOnsite) {
       setLocating(true);
       try {
@@ -133,7 +136,7 @@ export default function PassabilityBar({ issue, busy, onSubmitPassability }: Pro
         <div className="mt-3">
           <button
             type="button"
-            disabled={busy || submitting !== null}
+            disabled={actionDisabled}
             onClick={() => submit('blocked')}
             className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-base font-semibold text-red-800 transition active:scale-[0.98] active:bg-red-100 disabled:opacity-50"
             aria-label="路过发现障碍复发：标记还挡着，提醒视障和轮椅朋友绕行"
@@ -147,7 +150,7 @@ export default function PassabilityBar({ issue, busy, onSubmitPassability }: Pro
           <div className={isOnsite ? 'grid grid-cols-2 gap-2.5' : 'flex flex-col gap-2'}>
             <button
               type="button"
-              disabled={busy || submitting !== null}
+              disabled={actionDisabled}
               onClick={() => submit('blocked')}
               className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-base font-semibold text-red-800 transition active:scale-[0.98] active:bg-red-100 disabled:opacity-50"
               aria-label="确认目前还挡着，提醒后面的人绕行"
@@ -158,7 +161,7 @@ export default function PassabilityBar({ issue, busy, onSubmitPassability }: Pro
             {isOnsite ? (
               <button
                 type="button"
-                disabled={busy || submitting !== null}
+                disabled={actionDisabled}
                 onClick={() => submit('passable')}
                 className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-3 text-base font-semibold text-white transition active:scale-[0.98] active:bg-brand-dark disabled:opacity-50"
                 aria-label="已在现场附近，确认现在能走了"
@@ -169,7 +172,7 @@ export default function PassabilityBar({ issue, busy, onSubmitPassability }: Pro
             ) : (
               <button
                 type="button"
-                disabled={busy || submitting !== null || locating}
+                disabled={actionDisabled}
                 onClick={() => submit('passable')}
                 className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-surface px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
               >

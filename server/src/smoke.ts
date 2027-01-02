@@ -1,8 +1,30 @@
-// 安全、权限与核心流程全链路测试：npm run smoke -w server（需先启动本地服务）
+// 安全、权限与核心流程全链路测试：npm run smoke -w server（默认连本地服务；设 SMOKE_IN_PROCESS=1 自动启动内存测试实例）
+import { serve } from '@hono/node-server';
 import assert from 'node:assert/strict';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import sharp from 'sharp';
 
-const BASE = process.env.BASE || 'http://localhost:8787';
+let ephemeralServer: Server | null = null;
+let ephemeralCleanup: (() => void) | null = null;
+let BASE = process.env.BASE || 'http://localhost:8787';
+
+if (process.env.SMOKE_IN_PROCESS === '1') {
+  process.env.SHUNLU_TEST_IN_MEMORY = '1';
+  process.env.DASHSCOPE_API_KEY = '';
+  process.env.SMOKE_ADMIN_PASSWORD ||= 'smoke-strong-admin-pwd-2026';
+  process.env.ADMIN_PASSWORD ||= process.env.SMOKE_ADMIN_PASSWORD;
+  const { createApp, runMaintenanceCleanup } = await import('./app.js');
+  const app = createApp();
+  ephemeralCleanup = () => runMaintenanceCleanup(Date.now() + 9 * 86400_000);
+  await new Promise<void>((resolve) => {
+    ephemeralServer = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 }, (info) => {
+      BASE = `http://127.0.0.1:${(info as AddressInfo).port}`;
+      resolve();
+    }) as unknown as Server;
+  });
+}
+
 let token = '';
 
 async function rawCall(path: string, init: RequestInit & { json?: unknown } = {}) {
@@ -25,7 +47,29 @@ async function ok(path: string, init: RequestInit & { json?: unknown } = {}) {
   return r.data;
 }
 
-const img = await sharp({ create: { width: 1200, height: 900, channels: 3, background: '#c9b27c' } }).jpeg().toBuffer();
+/** 生成 1200x900 具独立 64-bit 感知指纹（dHash 汉明距离 ~32 > 6）的合成场景图，避免不同测试点位误命中重复网图复核 */
+async function makeSceneImg(seed: number) {
+  const gw = 9;
+  const gh = 8;
+  const raw = Buffer.alloc(gw * gh * 3);
+  let x = (BigInt(seed) * 0x9e3779b97f4a7c15n) ^ 0xbf58476d1ce4e5b9n;
+  for (let i = 0; i < gw * gh; i++) {
+    x ^= x >> 12n;
+    x ^= x << 25n;
+    x ^= x >> 27n;
+    const v = Number(((x * 0x2545f4914f6cdd1dn) >> 56n) & 0xffn);
+    const lum = 60 + Math.round((v / 255) * 150);
+    raw[i * 3] = lum;
+    raw[i * 3 + 1] = Math.max(30, lum - 15);
+    raw[i * 3 + 2] = Math.max(20, lum - 30);
+  }
+  return sharp(raw, { raw: { width: gw, height: gh, channels: 3 } })
+    .resize(1200, 900, { fit: 'fill', kernel: 'nearest' })
+    .jpeg({ quality: 90 })
+    .toBuffer();
+}
+
+const img = await makeSceneImg(1);
 const form = (fields: Record<string, string | Blob>) => {
   const fd = new FormData();
   for (const [k, v] of Object.entries(fields)) fd.append(k, v);
@@ -166,14 +210,16 @@ assert.equal(demoPublish.status, 400, '示例图试玩草稿不得写入公共�
 // 8.2 游客每日限发 3 条真实标记，第 4 条触发 429；且游客不计入排行榜
 const guestIssueIds: string[] = [];
 for (let i = 0; i < 3; i++) {
-  const ga = await ok('/api/analyze', { method: 'POST', body: form({ image: new Blob([img], { type: 'image/jpeg' }) }) });
+  const gImg = await makeSceneImg(10 + i);
+  const ga = await ok('/api/analyze', { method: 'POST', body: form({ image: new Blob([gImg], { type: 'image/jpeg' }) }) });
   const gi = await ok('/api/issues', {
     method: 'POST',
     body: form({ draftId: ga.draftId, lat: '39.9087', lng: '116.3975', address: `访客测试路 ${i + 1} 号`, city: '北京市', district: '东城区' }),
   });
   guestIssueIds.push(gi.id);
 }
-const ga4 = await ok('/api/analyze', { method: 'POST', body: form({ image: new Blob([img], { type: 'image/jpeg' }) }) });
+const gImg4 = await makeSceneImg(14);
+const ga4 = await ok('/api/analyze', { method: 'POST', body: form({ image: new Blob([gImg4], { type: 'image/jpeg' }) }) });
 const gi4 = await rawCall('/api/issues', {
   method: 'POST',
   body: form({ draftId: ga4.draftId, lat: '39.9087', lng: '116.3975', address: '访客测试路 4 号', city: '北京市', district: '东城区' }),
@@ -194,7 +240,8 @@ assert.equal(
 
 // 8.5 访客可点「我也遇到」与提交复查，但不计入「2 人自动结案」权重
 token = uA.token;
-const a2 = await ok('/api/analyze', { method: 'POST', body: form({ image: new Blob([img], { type: 'image/jpeg' }) }) });
+const targetImg = await makeSceneImg(20);
+const a2 = await ok('/api/analyze', { method: 'POST', body: form({ image: new Blob([targetImg], { type: 'image/jpeg' }) }) });
 const targetIssue = await ok('/api/issues', {
   method: 'POST',
   body: form({ draftId: a2.draftId, lat: '39.9087', lng: '116.3975', address: '北京市东城区复查测试路', city: '北京市', district: '东城区' }),
@@ -202,13 +249,13 @@ const targetIssue = await ok('/api/issues', {
 token = uB.token;
 await ok(`/api/issues/${targetIssue.id}/updates`, {
   method: 'POST',
-  body: form({ type: 'fixed', photo: new Blob([img], { type: 'image/jpeg' }) }),
+  body: form({ type: 'fixed', photo: new Blob([targetImg], { type: 'image/jpeg' }) }),
 });
 token = guest.token;
 await ok(`/api/issues/${targetIssue.id}/confirm`, { method: 'POST' });
 const guestFixed = await ok(`/api/issues/${targetIssue.id}/updates`, {
   method: 'POST',
-  body: form({ type: 'fixed', photo: new Blob([img], { type: 'image/jpeg' }) }),
+  body: form({ type: 'fixed', photo: new Blob([targetImg], { type: 'image/jpeg' }) }),
 });
 assert.notEqual(guestFixed.status, 'fixed', '访客复查不得触发自动结案变为 fixed');
 
@@ -231,7 +278,8 @@ await ok(`/api/issues/${targetIssue.id}`, { method: 'DELETE' });
 
 // 9. 50 米内同位置防重复检测 + 废弃草稿清理
 token = uA.token;
-const dupDraftA = await ok('/api/analyze', { method: 'POST', body: form({ image: new Blob([img], { type: 'image/jpeg' }) }) });
+const dupSceneImg = await makeSceneImg(30);
+const dupDraftA = await ok('/api/analyze', { method: 'POST', body: form({ image: new Blob([dupSceneImg], { type: 'image/jpeg' }) }) });
 const dupIssue = await ok('/api/issues', {
   method: 'POST',
   body: form({
@@ -284,7 +332,8 @@ const pt1 = baseRoute.polyline[Math.floor(baseRoute.polyline.length * 0.3)] || b
 const pt2 = baseRoute.polyline[Math.floor(baseRoute.polyline.length * 0.7)] || baseRoute.polyline[baseRoute.polyline.length - 1];
 
 token = uA.token;
-const rDraft1 = await ok('/api/analyze', { method: 'POST', body: form({ image: new Blob([img], { type: 'image/jpeg' }) }) });
+const rImg1 = await makeSceneImg(41);
+const rDraft1 = await ok('/api/analyze', { method: 'POST', body: form({ image: new Blob([rImg1], { type: 'image/jpeg' }) }) });
 const rIssue1 = await ok('/api/issues', {
   method: 'POST',
   body: form({
@@ -298,7 +347,8 @@ const rIssue1 = await ok('/api/issues', {
     title: '盲道被共享单车占压',
   }),
 });
-const rDraft2 = await ok('/api/analyze', { method: 'POST', body: form({ image: new Blob([img], { type: 'image/jpeg' }) }) });
+const rImg2 = await makeSceneImg(42);
+const rDraft2 = await ok('/api/analyze', { method: 'POST', body: form({ image: new Blob([rImg2], { type: 'image/jpeg' }) }) });
 const rIssue2 = await ok('/api/issues', {
   method: 'POST',
   body: form({
@@ -347,7 +397,8 @@ assert.equal(routeTooFar.status, 400, '超 30 公里跨城路线应返回 400 �
 // 12. 顺手确认「现在可以走了」+ 问题处理闭环（认领→处理中→AI验真办结→复发重开）+ 待回看聚合清单
 const ptMid = baseRoute.polyline[Math.floor(baseRoute.polyline.length * 0.5)] || pt1;
 token = uA.token;
-const hDraft = await ok('/api/analyze', { method: 'POST', body: form({ image: new Blob([img], { type: 'image/jpeg' }) }) });
+const hImg = await makeSceneImg(50);
+const hDraft = await ok('/api/analyze', { method: 'POST', body: form({ image: new Blob([hImg], { type: 'image/jpeg' }) }) });
 const hIssue = await ok('/api/issues', {
   method: 'POST',
   body: form({
@@ -377,7 +428,7 @@ assert.ok(passRes.passDistance > 0 && passRes.passDistance <= 120, `passDistance
 
 const dupPass = await rawCall(`/api/issues/${hIssue.id}/passability`, {
   method: 'POST',
-  json: { status: 'passable' },
+  json: { status: 'passable', lat: ptMid.lat + 0.0005, lng: ptMid.lng },
 });
 assert.equal(dupPass.status, 429, '10 分钟内同用户重复提交相同通行结论应拦截');
 
@@ -402,24 +453,35 @@ const routeWithPass = await ok('/api/route/check', {
 });
 assert.ok(String(routeWithPass.speechText).includes('现在可以走了'), '沿途语音播报应包含路人刚确认的实时通行提示');
 
-// 12.3 游客也可体验认领处理，状态流转至 processing
+// 12.3 游客可跟进留言（公开志愿者身份不伪造官方 processing 主状态），未授权普通用户不得冒充官方身份
 const claimRes = await ok(`/api/issues/${hIssue.id}/handle`, {
   method: 'POST',
   json: { action: 'claim', roleLabel: '高校志愿者', note: '已联系校门口物业共同清理' },
 });
-assert.equal(claimRes.status, 'processing', '认领处理后状态应变为 processing');
+assert.equal(claimRes.status, 'pending', '访客/公开志愿者跟进不应伪造官方 processing 主状态');
 
-const actionable = await ok(`/api/issues/actionable?lat=${pt1.lat}&lng=${pt1.lng}&status=processing`);
-assert.ok(actionable.counts.processing >= 1, 'actionable 统计应包含处理中计数');
-assert.ok(actionable.items.some((x: any) => x.id === hIssue.id && x.status === 'processing'), '处理台应查到处理中任务');
+const actionable = await ok(`/api/issues/actionable?lat=${pt1.lat}&lng=${pt1.lng}&status=pending`);
+assert.ok(actionable.counts.pending >= 1, 'actionable 统计应包含待反映计数');
+assert.ok(actionable.items.some((x: any) => x.id === hIssue.id), '处理台应查到待跟进任务');
 
-// 12.4 正式用户上传处理后现场照办结：AI 验真通过 -> fixed 且同步 passStatus = passable
+// 12.4 正式用户未授权冒充官方身份应被 403 拦截；使用公开志愿者身份上传处理后现场照办结：AI 验真通过 -> fixed 且同步 passStatus = passable
 token = uB.token;
-const resolveRes = await ok(`/api/issues/${hIssue.id}/handle`, {
+const spoofOfficialRes = await rawCall(`/api/issues/${hIssue.id}/handle`, {
   method: 'POST',
   body: form({
     action: 'resolve',
     roleLabel: '校园后勤·物业',
+    note: '未经认证尝试冒充物业身份',
+    photo: new Blob([cleanImg], { type: 'image/jpeg' }),
+  }),
+});
+assert.equal(spoofOfficialRes.status, 403, '未经管理员认证的用户不得使用官方单位身份办结');
+
+const resolveRes = await ok(`/api/issues/${hIssue.id}/handle`, {
+  method: 'POST',
+  body: form({
+    action: 'resolve',
+    roleLabel: '高校志愿者',
     note: '已将占道单车清理完毕并画线规范停放',
     photo: new Blob([cleanImg], { type: 'image/jpeg' }),
   }),
@@ -427,7 +489,7 @@ const resolveRes = await ok(`/api/issues/${hIssue.id}/handle`, {
 assert.equal(resolveRes.status, 'fixed', '正式用户处理完成并 AI 验真通过应结案为 fixed');
 assert.equal(resolveRes.aiVerifiedFixed, true);
 const handledDetail = await ok(`/api/issues/${hIssue.id}`);
-assert.equal(handledDetail.handlerRole, '校园后勤·物业');
+assert.equal(handledDetail.handlerRole, '高校志愿者');
 assert.equal(handledDetail.passStatus, 'passable');
 assert.equal(handledDetail.passNearby, false, '非现场定位办结后不得残留上次路人的 passNearby 标记');
 assert.equal(handledDetail.passDistance, null, '非现场定位办结后不得残留上次路人的 passDistance');
@@ -451,7 +513,7 @@ const recurrenceRoute = await ok('/api/route/check', {
   json: { from: { lat: 39.9300, lng: 116.4200 }, to: { lat: 39.9390, lng: 116.4200 }, profile: 'blind' },
 });
 assert.ok(recurrenceRoute.obstacles.some((o: any) => o.id === hIssue.id && o.status === 'fixed' && o.passStatus === 'blocked'));
-assert.match(recurrenceRoute.speechText, /仍挡道/);
+assert.match(recurrenceRoute.speechText, /还挡着|仍挡道/);
 const firstPage = await ok('/api/issues/actionable?limit=1');
 assert.equal(firstPage.nextOffset, 1);
 const secondPage = await ok('/api/issues/actionable?limit=1&offset=1');
@@ -486,7 +548,7 @@ assert.equal(reopenedDetail.aiVerifiedFixed, false, '重开后应清除旧的 AI
 token = uC.token;
 const cycle2Uncertain = await ok(`/api/issues/${hIssue.id}/updates`, {
   method: 'POST',
-  body: form({ type: 'fixed', photo: new Blob([img], { type: 'image/jpeg' }) }),
+  body: form({ type: 'fixed', photo: new Blob([hImg], { type: 'image/jpeg' }) }),
 });
 assert.notEqual(cycle2Uncertain.status, 'fixed', '重开后单人上传 AI 不确定图不得复用旧轮次记录直接结案');
 assert.equal(cycle2Uncertain.aiVerifiedFixed, false, '重开后不得残留或误打 AI 核验已整改标记');
@@ -565,11 +627,11 @@ if (process.env.SMOKE_ADMIN_PASSWORD) {
   token = uC.token;
   const afterAdminRevertCheck = await ok(`/api/issues/${dupIssue.id}/updates`, {
     method: 'POST',
-    body: form({ type: 'fixed', photo: new Blob([img], { type: 'image/jpeg' }) }),
+    body: form({ type: 'fixed', photo: new Blob([dupSceneImg], { type: 'image/jpeg' }) }),
   });
   assert.notEqual(afterAdminRevertCheck.status, 'fixed', '管理员退回后不得复用旧轮次记录单人自动结案');
 
-  // 验证 system_admin 不可通过后台用户管理被篡改或重置密码
+  // 验证 system_admin 与 deleted_user 不可通过后台用户管理被篡改或重置密码
   const patchSys = await fetch(`${BASE}/api/admin/users/system_admin`, {
     method: 'PATCH',
     headers: { ...adminHeaders, 'content-type': 'application/json' },
@@ -579,9 +641,15 @@ if (process.env.SMOKE_ADMIN_PASSWORD) {
   const resetSys = await fetch(`${BASE}/api/admin/users/system_admin/reset-password`, {
     method: 'POST',
     headers: { ...adminHeaders, 'content-type': 'application/json' },
-    body: JSON.stringify({ password: 'hacked-password-123' }),
+    body: JSON.stringify({ newPassword: 'hacked-password-123' }),
   });
   assert.equal(resetSys.status, 403, '不得通过后台接口重置 system_admin 密码');
+  const resetDeleted = await fetch(`${BASE}/api/admin/users/deleted_user/reset-password`, {
+    method: 'POST',
+    headers: { ...adminHeaders, 'content-type': 'application/json' },
+    body: JSON.stringify({ newPassword: 'hacked-password-123' }),
+  });
+  assert.equal(resetDeleted.status, 403, '不得通过后台接口重置 deleted_user 密码');
 }
 
 // 12.8 Round 2 安全与一致性回归测试
@@ -665,7 +733,8 @@ assert.equal(rIssue1AfterRename.passBy, renamedNick, '用户改名后最近通�
 
 // (7) 对已整改(fixed)点位点击冗余的「现在可以走了」应返回 400 引导
 token = uA.token;
-const fixedTargetDraft = await ok('/api/analyze', { method: 'POST', body: form({ image: new Blob([img], { type: 'image/jpeg' }) }) });
+const fixedTargetImg = await makeSceneImg(60);
+const fixedTargetDraft = await ok('/api/analyze', { method: 'POST', body: form({ image: new Blob([fixedTargetImg], { type: 'image/jpeg' }) }) });
 const fixedTarget = await ok('/api/issues', {
   method: 'POST',
   body: form({
@@ -699,3 +768,7 @@ await ok(`/api/issues/${hIssue.id}`, { method: 'DELETE' });
 await ok(`/api/issues/${fixedTarget.id}`, { method: 'DELETE' });
 
 console.log('✅ 权限控制、防重复、AI 前后对比验真、出门前查顺路、顺手确认通行与问题处理全闭环测试全部通过！');
+if (ephemeralCleanup) ephemeralCleanup();
+if (ephemeralServer) {
+  await new Promise<void>((resolve) => (ephemeralServer as Server).close(() => resolve()));
+}

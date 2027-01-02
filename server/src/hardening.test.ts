@@ -31,7 +31,9 @@ after(() => {
 });
 
 beforeEach(() => {
-  db.exec("DELETE FROM updates; DELETE FROM confirmations; DELETE FROM issues; DELETE FROM sessions; DELETE FROM admin_sessions; DELETE FROM users WHERE id <> 'system_admin';");
+  db.exec(
+    "DELETE FROM content_flags; DELETE FROM drafts; DELETE FROM updates; DELETE FROM confirmations; DELETE FROM issues; DELETE FROM sessions; DELETE FROM admin_sessions; DELETE FROM users WHERE id NOT IN ('system_admin', 'deleted_user');",
+  );
 });
 
 describe('AI fail-closed parsing & media availability guard', () => {
@@ -293,7 +295,7 @@ describe('Static caching, SPA fallback boundaries, hidden upload access & global
 
       const pubVisible = await app.request(`/uploads/${issuePhoto}`);
       assert.equal(pubVisible.status, 200);
-      assert.equal(pubVisible.headers.get('cache-control'), 'public, max-age=3600');
+      assert.equal(pubVisible.headers.get('cache-control'), 'public, no-cache');
 
       db.prepare("UPDATE issues SET hidden = 1 WHERE id = 'i1'").run();
 
@@ -459,5 +461,176 @@ describe('Reserved nickname impersonation guard', () => {
 
     const ok = await register('顺路热心市民');
     assert.equal(ok.status, 200);
+  });
+});
+
+describe('Security, privacy & admin queue hardening regressions', () => {
+  it('never writes raw tokens into users.token, invalidates admin sessions on password fingerprint rotation, and protects deleted_user', async () => {
+    const reg = await app.request('/api/auth/register', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ nickname: '安全审计用户A', password: 'password123' }),
+    });
+    assert.equal(reg.status, 200);
+    const { id: uidA, token: tokA } = (await reg.json()) as { id: string; token: string };
+
+    const guest = await app.request('/api/auth/guest', { method: 'POST' });
+    assert.equal(guest.status, 200);
+    const { id: uidG } = (await guest.json()) as { id: string };
+
+    const pwdChange = await app.request('/api/me/password', {
+      method: 'POST',
+      headers: { 'x-user-token': tokA, 'content-type': 'application/json' },
+      body: JSON.stringify({ oldPassword: 'password123', newPassword: 'password456' }),
+    });
+    assert.equal(pwdChange.status, 200);
+
+    const adminTok = createAdminSession();
+    const adminReset = await app.request(`/api/admin/users/${uidA}/reset-password`, {
+      method: 'POST',
+      headers: { 'x-admin-token': adminTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ newPassword: 'password789' }),
+    });
+    assert.equal(adminReset.status, 200);
+
+    // deleted_user 与 system_admin 均禁止重置密码
+    const delUserReset = await app.request('/api/admin/users/deleted_user/reset-password', {
+      method: 'POST',
+      headers: { 'x-admin-token': adminTok, 'content-type': 'application/json' },
+      body: JSON.stringify({ newPassword: 'password789' }),
+    });
+    assert.equal(delUserReset.status, 403);
+
+    for (const checkId of [uidA, uidG]) {
+      const row = db.prepare('SELECT token FROM users WHERE id = ?').get(checkId) as { token: string };
+      assert.match(row.token, /^__revoked__/, `users.token for ${checkId} must only hold revoked placeholder`);
+    }
+
+    // 模拟 ADMIN_PASSWORD 轮换后旧 admin_sessions 指纹不匹配立即失效
+    db.prepare("UPDATE admin_sessions SET password_fp = 'rotated_old_fp'").run();
+    const staleAdminRes = await app.request('/api/admin/users', {
+      headers: { 'x-admin-token': adminTok },
+    });
+    assert.equal(staleAdminRes.status, 401);
+  });
+
+  it('keeps formal users visible under guest bursts, prioritizes flagged/pending issues in admin, purges receipt files on delete_all, and rate-limits confirm', async () => {
+    const adminTok = createAdminSession();
+    // 插入 1 名较早注册的正式用户 + 220 名后续访客：默认 /api/admin/users 必须仍返回正式用户
+    db.prepare(
+      "INSERT INTO users (id, token, nickname, password_hash, role, is_guest, created_at) VALUES ('u_early_formal', '__revoked__f', '早期正式用户', 'h', 'user', 0, 100)",
+    ).run();
+    const insertGuest = db.prepare(
+      "INSERT INTO users (id, token, nickname, password_hash, role, is_guest, created_at) VALUES (?, ?, ?, '', 'user', 1, ?)",
+    );
+    db.transaction(() => {
+      for (let i = 0; i < 220; i++) {
+        insertGuest.run(`g_burst_${i}`, `__revoked__g${i}`, `访客批量${i}`, 1000 + i);
+      }
+    })();
+
+    const formalList = (await (
+      await app.request('/api/admin/users', { headers: { 'x-admin-token': adminTok } })
+    ).json()) as { id: string; isGuest: number }[];
+    assert.equal(formalList.some((u) => u.id === 'u_early_formal'), true);
+    assert.equal(formalList.every((u) => !u.isGuest), true);
+
+    const withGuests = (await (
+      await app.request('/api/admin/users?guests=1', { headers: { 'x-admin-token': adminTok } })
+    ).json()) as { id: string; isGuest: number }[];
+    assert.equal(withGuests.some((u) => u.isGuest === 1), true);
+
+    // 管理后台问题列表优先置顶待复核与被举报项，不被新普通记录挤出
+    db.prepare(
+      `INSERT INTO issues (id, user_id, lat, lng, title, city, district, category, severity, description, photo, status, hidden, review_status, created_at, updated_at)
+       VALUES
+         ('i_old_flagged', 'u_early_formal', 39.9, 116.4, '早期被举报点位', '北京市', '朝阳区', '盲道被占用', 2, 'd', 'a.jpg', 'pending', 0, 'approved', 50, 50),
+         ('i_new_normal', 'u_early_formal', 39.9, 116.4, '最新普通点位', '北京市', '朝阳区', '盲道被占用', 2, 'd', 'b.jpg', 'pending', 0, 'approved', 5000, 5000)`,
+    ).run();
+    db.prepare(
+      "INSERT INTO content_flags (id, issue_id, user_id, reason, status, created_at) VALUES ('cf_1', 'i_old_flagged', 'u_early_formal', '疑似广告', 'open', 60)",
+    ).run();
+    const adminIssues = (await (
+      await app.request('/api/admin/issues?limit=1', { headers: { 'x-admin-token': adminTok } })
+    ).json()) as { id: string; openFlags: number }[];
+    assert.equal(adminIssues[0]?.id, 'i_old_flagged');
+    assert.equal(adminIssues[0]?.openFlags, 1);
+
+    // POST /api/issues 地址栏垃圾引流词拦截
+    const tokEarly = createSession('u_early_formal');
+    db.prepare(
+      "INSERT INTO drafts (id, user_id, analysis, photo, photo_dhash, is_demo, created_at) VALUES ('dr_spam_addr', 'u_early_formal', ?, 'drafts/nonexistent.jpg', '', 0, ?)",
+    ).run(
+      JSON.stringify({
+        accept: true,
+        category: '盲道被占用',
+        severity: 2,
+        title: '盲道受阻',
+        description: '客观描述',
+        department: '城管',
+        channel: '12345',
+        privacy_boxes: [],
+      }),
+      Date.now(),
+    );
+    const spamFd = new FormData();
+    spamFd.append('draftId', 'dr_spam_addr');
+    spamFd.append('lat', '39.9');
+    spamFd.append('lng', '116.4');
+    spamFd.append('address', '朝阳路加微信 abcdef123 领红包');
+    const spamIssueRes = await app.request('/api/issues', {
+      method: 'POST',
+      headers: { 'x-user-token': tokEarly },
+      body: spamFd,
+    });
+    assert.equal(spamIssueRes.status, 400);
+
+    // delete_all 注销时清理该用户在他人点位上传的工单回执截图、时间线照片与工单号
+    db.prepare(
+      "INSERT INTO users (id, token, nickname, password_hash, role, is_guest, created_at) VALUES ('u_rcpt_leaver', '__revoked__l', '上传回执者', '', 'user', 1, 200)",
+    ).run();
+    const leaverTok = createSession('u_rcpt_leaver');
+    const rcptRel = 'updates/test-leaver-receipt.jpg';
+    const rcptFull = path.join(UPLOAD_DIR, rcptRel);
+    fs.mkdirSync(path.dirname(rcptFull), { recursive: true });
+    fs.writeFileSync(rcptFull, Buffer.from('fake-receipt'));
+    try {
+      db.prepare(
+        "UPDATE issues SET report_receipt_photo = ?, report_ticket_no = 'SENSITIVE-123', report_submitted_user_id = 'u_rcpt_leaver', report_submitted_by = '上传回执者' WHERE id = 'i_new_normal'",
+      ).run(rcptRel);
+      db.prepare(
+        "INSERT INTO updates (id, issue_id, user_id, type, note, photo, ticket_no, created_at) VALUES ('up_leaver_1', 'i_new_normal', 'u_rcpt_leaver', 'reported', '回执', ?, 'SENSITIVE-123', 300)",
+      ).run(rcptRel);
+
+      const delAll = await app.request('/api/me/delete', {
+        method: 'POST',
+        headers: { 'x-user-token': leaverTok, 'content-type': 'application/json' },
+        body: JSON.stringify({ mode: 'delete_all' }),
+      });
+      assert.equal(delAll.status, 200);
+      assert.equal(fs.existsSync(rcptFull), false);
+      const cleanedIssue = db
+        .prepare("SELECT report_receipt_photo, report_ticket_no FROM issues WHERE id = 'i_new_normal'")
+        .get() as { report_receipt_photo: string; report_ticket_no: string };
+      assert.equal(cleanedIssue.report_receipt_photo, '');
+      assert.equal(cleanedIssue.report_ticket_no, '');
+    } finally {
+      fs.rmSync(rcptFull, { force: true });
+    }
+
+    // 正式用户 confirm 接口每小时 60 次上限生效（Issue #37 回归保护）
+    db.prepare(
+      "INSERT INTO users (id, token, nickname, password_hash, role, is_guest, created_at) VALUES ('u_confirmer', '__revoked__c', '连续确认测试员', 'h', 'user', 0, 200)",
+    ).run();
+    const confirmerTok = createSession('u_confirmer');
+    let lastConfirmStatus = 200;
+    for (let i = 0; i < 61; i++) {
+      const r = await app.request('/api/issues/i_new_normal/confirm', {
+        method: 'POST',
+        headers: { 'x-user-token': confirmerTok },
+      });
+      lastConfirmStatus = r.status;
+    }
+    assert.equal(lastConfirmStatus, 429);
   });
 });

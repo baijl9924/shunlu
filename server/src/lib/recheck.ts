@@ -1,35 +1,35 @@
 import {
+  HANDLER_ROLES,
+  isOfficialHandlerRole,
   isPassabilityFresh,
   isTrustedPassableForSafety,
+  normalizeHandlerRole,
   normalizeVerifierProfile,
+  OFFICIAL_HANDLER_ROLES,
   ONSITE_VERIFY_RADIUS_M,
   PASSABILITY_ROUTE_MS,
+  PUBLIC_HANDLER_ROLES,
   VERIFIER_PROFILES,
+  type HandlerRole,
+  type IssueStatus,
+  type PassStatus,
   type VerifierProfile,
 } from '../../../shared/passability.js';
-export { isPassabilityFresh, ONSITE_VERIFY_RADIUS_M, PASSABILITY_FRESH_MS, PASSABILITY_ROUTE_MS } from '../../../shared/passability.js';
-import type { IssueStatus, PassStatus } from '../db.js';
+export {
+  HANDLER_ROLES,
+  isOfficialHandlerRole,
+  isPassabilityFresh,
+  normalizeHandlerRole,
+  OFFICIAL_HANDLER_ROLES,
+  ONSITE_VERIFY_RADIUS_M,
+  PASSABILITY_FRESH_MS,
+  PASSABILITY_ROUTE_MS,
+  PUBLIC_HANDLER_ROLES,
+  type HandlerRole,
+} from '../../../shared/passability.js';
 import type { PrivacyBox } from '../image.js';
 
 export type AiVerdict = 'fixed' | 'not_fixed' | 'uncertain';
-
-/** 普通市民与志愿者可直接使用的跟进身份 */
-export const PUBLIC_HANDLER_ROLES = ['热心路人', '高校志愿者'] as const;
-/** 官方/物业/网格等单位认证身份，须由管理员核实授权后方可使用 */
-export const OFFICIAL_HANDLER_ROLES = ['校园后勤·物业', '社区网格员', '市政/城管联动'] as const;
-
-export const HANDLER_ROLES = [...PUBLIC_HANDLER_ROLES, ...OFFICIAL_HANDLER_ROLES] as const;
-export type HandlerRole = (typeof HANDLER_ROLES)[number];
-
-export function isOfficialHandlerRole(raw: unknown): boolean {
-  const s = String(raw || '').trim();
-  return (OFFICIAL_HANDLER_ROLES as readonly string[]).includes(s) || s === '平台管理员';
-}
-
-export function normalizeHandlerRole(raw: unknown): HandlerRole {
-  const s = String(raw || '').trim();
-  return (HANDLER_ROLES as readonly string[]).includes(s) ? (s as HandlerRole) : '热心路人';
-}
 
 export type AiCompareResult = {
   accept: boolean;

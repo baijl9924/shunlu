@@ -66,7 +66,7 @@ export function createApp(opts: { webDistDir?: string; apkFilePath?: string } = 
     return c.json({ error: '服务暂时异常，请稍后重试' }, 500);
   });
 
-  // 基础安全响应头（兼容腾讯地图 GL 外链脚本/Worker 与首页按需加载样式）
+  // 基础安全响应头（兼容腾讯地图 GL 外链脚本/Worker 与首页按需加载样式，HTTPS 反代下启用 HSTS）
   app.use('*', async (c, next) => {
     await next();
     c.header('x-content-type-options', 'nosniff');
@@ -74,6 +74,9 @@ export function createApp(opts: { webDistDir?: string; apkFilePath?: string } = 
     c.header('referrer-policy', 'strict-origin-when-cross-origin');
     c.header('permissions-policy', 'geolocation=(self), camera=(self), microphone=()');
     c.header('content-security-policy', CSP_HEADER);
+    if (c.req.header('x-forwarded-proto') === 'https') {
+      c.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
+    }
   });
 
   // 限制 API 单次请求体体积（最大 16MB），防止超大 multipart 恶意撑爆内存
@@ -123,7 +126,7 @@ export function createApp(opts: { webDistDir?: string; apkFilePath?: string } = 
     }
     await next();
     if (c.res.status === 200 || c.res.status === 206) {
-      c.header('cache-control', hiddenRecord ? 'private, no-store' : 'public, max-age=3600');
+      c.header('cache-control', hiddenRecord ? 'private, no-store' : 'public, no-cache');
     }
   });
   app.use('/uploads/*', serveStatic({ root: path.relative(process.cwd(), path.resolve(UPLOAD_DIR, '..')) || '.' }));
@@ -178,6 +181,9 @@ export function createApp(opts: { webDistDir?: string; apkFilePath?: string } = 
       'referrer-policy': 'strict-origin-when-cross-origin',
       'permissions-policy': 'geolocation=(self), camera=(self), microphone=()',
       'content-security-policy': CSP_HEADER,
+      ...(c.req.header('x-forwarded-proto') === 'https'
+        ? { 'strict-transport-security': 'max-age=31536000; includeSubDomains' }
+        : {}),
     };
 
     if (c.req.method === 'HEAD') {
@@ -258,13 +264,18 @@ export function createApp(opts: { webDistDir?: string; apkFilePath?: string } = 
       c.header('cache-control', 'no-store');
       return c.text('Not Found', 404);
     });
-    // HTML 入口禁用强缓存，确保 WebView / 浏览器在每次发布后立刻热更新到最新构建
+    // HTML 入口与 PWA manifest 禁用强缓存，确保 WebView / 浏览器在每次发布后立刻热更新到最新构建并识别正确 MIME
     app.use('/*', async (c, next) => {
       await next();
-      if (c.res.status === 200 && !c.res.headers.get('cache-control')) {
-        const ct = c.res.headers.get('content-type') || '';
-        if (ct.includes('text/html')) {
+      if (c.res.status === 200) {
+        if (c.req.path === '/manifest.webmanifest') {
+          c.header('content-type', 'application/manifest+json; charset=utf-8');
           c.header('cache-control', 'no-cache');
+        } else if (!c.res.headers.get('cache-control')) {
+          const ct = c.res.headers.get('content-type') || '';
+          if (ct.includes('text/html')) {
+            c.header('cache-control', 'no-cache');
+          }
         }
       }
     });
@@ -278,41 +289,46 @@ export function createApp(opts: { webDistDir?: string; apkFilePath?: string } = 
 /** 定时清理过期草稿、满 7 天已删除记录及照片、过期会话、限流桶、地理缓存与超期无活跃记录的僵尸游客 */
 export function runMaintenanceCleanup(nowMs = now()): void {
   const t = nowMs;
-  const old = db.prepare('SELECT id, photo FROM drafts WHERE created_at < ?').all(t - 86400_000) as { id: string; photo: string }[];
-  for (const d of old) {
-    fs.rmSync(path.join(UPLOAD_DIR, d.photo), { force: true });
-    db.prepare('DELETE FROM drafts WHERE id = ?').run(d.id);
-  }
-  // 彻底清理删除已满 7 天的记录及其关联照片文件（含主图、回执图及全部时间线附图）
-  const expiredDeleted = db
-    .prepare('SELECT id, photo, report_receipt_photo FROM issues WHERE hidden = 1 AND deleted_at IS NOT NULL AND deleted_at <= ?')
-    .all(t - 7 * 86400_000) as { id: string; photo: string; report_receipt_photo: string }[];
-  for (const iss of expiredDeleted) {
-    const upPhotos = db
-      .prepare("SELECT photo FROM updates WHERE issue_id = ? AND photo IS NOT NULL AND photo <> ''")
-      .all(iss.id) as { photo: string }[];
-    db.prepare('DELETE FROM issues WHERE id = ?').run(iss.id);
-    for (const rel of [iss.photo, iss.report_receipt_photo, ...upPhotos.map((u) => u.photo)]) {
-      if (rel && !rel.includes('..')) {
-        fs.rmSync(path.join(UPLOAD_DIR, rel), { force: true });
+  const filesToDelete: string[] = [];
+  const purgeDb = db.transaction(() => {
+    const old = db.prepare('SELECT id, photo FROM drafts WHERE created_at < ?').all(t - 86400_000) as { id: string; photo: string }[];
+    if (old.length > 0) {
+      for (const d of old) if (d.photo) filesToDelete.push(d.photo);
+      db.prepare('DELETE FROM drafts WHERE created_at < ?').run(t - 86400_000);
+    }
+    // 彻底清理删除已满 7 天的记录及其关联照片文件（含主图、回执图及全部时间线附图）
+    const expiredDeleted = db
+      .prepare('SELECT id, photo, report_receipt_photo FROM issues WHERE hidden = 1 AND deleted_at IS NOT NULL AND deleted_at <= ?')
+      .all(t - 7 * 86400_000) as { id: string; photo: string; report_receipt_photo: string }[];
+    const getUpPhotos = db.prepare("SELECT photo FROM updates WHERE issue_id = ? AND photo IS NOT NULL AND photo <> ''");
+    const delIssue = db.prepare('DELETE FROM issues WHERE id = ?');
+    for (const iss of expiredDeleted) {
+      const upPhotos = getUpPhotos.all(iss.id) as { photo: string }[];
+      delIssue.run(iss.id);
+      for (const rel of [iss.photo, iss.report_receipt_photo, ...upPhotos.map((u) => u.photo)]) {
+        if (rel && !rel.includes('..')) filesToDelete.push(rel);
       }
     }
+    db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(t);
+    db.prepare('DELETE FROM report_cache WHERE created_at < ?').run(t - 86400_000);
+    db.prepare('DELETE FROM admin_sessions WHERE expires_at < ?').run(t);
+    db.prepare(
+      `DELETE FROM users
+       WHERE is_guest = 1 AND created_at < ?
+         AND NOT EXISTS (SELECT 1 FROM issues i WHERE i.user_id = users.id)
+         AND NOT EXISTS (SELECT 1 FROM issues ih WHERE ih.handler_user_id = users.id)
+         AND NOT EXISTS (SELECT 1 FROM issues ip WHERE ip.pass_user_id = users.id)
+         AND NOT EXISTS (SELECT 1 FROM issues iv WHERE iv.user_verified_user_id = users.id)
+         AND NOT EXISTS (SELECT 1 FROM issues ir WHERE ir.report_submitted_user_id = users.id)
+         AND NOT EXISTS (SELECT 1 FROM drafts d WHERE d.user_id = users.id)
+         AND NOT EXISTS (SELECT 1 FROM confirmations c WHERE c.user_id = users.id)
+         AND NOT EXISTS (SELECT 1 FROM updates up WHERE up.user_id = users.id)`,
+    ).run(t - 7 * 86400_000);
+  });
+  purgeDb();
+  for (const rel of filesToDelete) {
+    fs.rmSync(path.join(UPLOAD_DIR, rel), { force: true });
   }
-  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(t);
-  db.prepare('DELETE FROM report_cache WHERE created_at < ?').run(t - 86400_000);
-  db.prepare('DELETE FROM admin_sessions WHERE expires_at < ?').run(t);
-  db.prepare(
-    `DELETE FROM users
-     WHERE is_guest = 1 AND created_at < ?
-       AND NOT EXISTS (SELECT 1 FROM issues i WHERE i.user_id = users.id)
-       AND NOT EXISTS (SELECT 1 FROM issues ih WHERE ih.handler_user_id = users.id)
-       AND NOT EXISTS (SELECT 1 FROM issues ip WHERE ip.pass_user_id = users.id)
-       AND NOT EXISTS (SELECT 1 FROM issues iv WHERE iv.user_verified_user_id = users.id)
-       AND NOT EXISTS (SELECT 1 FROM issues ir WHERE ir.report_submitted_user_id = users.id)
-       AND NOT EXISTS (SELECT 1 FROM drafts d WHERE d.user_id = users.id)
-       AND NOT EXISTS (SELECT 1 FROM confirmations c WHERE c.user_id = users.id)
-       AND NOT EXISTS (SELECT 1 FROM updates up WHERE up.user_id = users.id)`,
-  ).run(t - 7 * 86400_000);
   pruneRateLimitBuckets(t);
   pruneGeoCaches(t);
 }

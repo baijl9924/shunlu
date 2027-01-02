@@ -27,9 +27,9 @@ function getFocusableElements(root: HTMLElement): HTMLElement[] {
 export function useModalDismiss(
   open: boolean,
   onClose: () => void,
-  opts: { captureBack?: boolean; handleBack?: boolean; containerRef?: RefObject<HTMLElement | null> } = {},
+  opts: { captureBack?: boolean; handleBack?: boolean; trapFocus?: boolean; containerRef?: RefObject<HTMLElement | null> } = {},
 ): void {
-  const { captureBack = true, handleBack = true, containerRef } = opts;
+  const { captureBack = true, handleBack = true, trapFocus = true, containerRef } = opts;
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
@@ -56,7 +56,7 @@ export function useModalDismiss(
         closeRef.current();
         return;
       }
-      if (e.key === 'Tab' && containerRef?.current) {
+      if (e.key === 'Tab' && trapFocus && containerRef?.current) {
         const container = containerRef.current;
         const focusables = getFocusableElements(container);
         if (focusables.length === 0) {
@@ -94,5 +94,5 @@ export function useModalDismiss(
         prevFocus.focus();
       }
     };
-  }, [open, captureBack, handleBack, containerRef]);
+  }, [open, captureBack, handleBack, trapFocus, containerRef]);
 }

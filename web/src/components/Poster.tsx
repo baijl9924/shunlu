@@ -88,11 +88,17 @@ export default function Poster({ nickname, seq, level, issues, handled = 0, conf
         roundRect(ctx, 50, 300, W - 100, 600, 36);
         ctx.fill();
         ctx.fillStyle = '#0f172a';
-        ctx.font = 'bold 44px "PingFang SC", "Microsoft YaHei", sans-serif';
-        ctx.fillText(nickname, 100, 390);
+        const fontFamily = '"PingFang SC", "Microsoft YaHei", sans-serif';
+        let nameFontSize = 44;
+        while (nameFontSize > 28) {
+          ctx.font = `bold ${nameFontSize}px ${fontFamily}`;
+          if (ctx.measureText(nickname).width <= W - 200) break;
+          nameFontSize -= 2;
+        }
+        ctx.fillText(nickname, 100, 390, W - 200);
         ctx.fillStyle = '#0e5fd8';
-        ctx.font = '30px "PingFang SC", "Microsoft YaHei", sans-serif';
-        ctx.fillText(seq ? `第 ${seq} 号顺路体检官 · ${level}` : level, 100, 445);
+        ctx.font = `30px ${fontFamily}`;
+        ctx.fillText(seq ? `第 ${seq} 号顺路体检官 · ${level}` : level, 100, 445, W - 200);
 
         const items = [
           [issues, '标记问题'],

@@ -625,6 +625,7 @@ export default function Me() {
             <input
               value={p.name}
               onChange={(e) => setP({ ...p, name: e.target.value })}
+              autoComplete="name"
               placeholder="姓名"
               className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
               aria-label="姓名"
@@ -632,6 +633,7 @@ export default function Me() {
             <input
               value={p.phone}
               onChange={(e) => setP({ ...p, phone: e.target.value })}
+              autoComplete="tel"
               placeholder="联系电话"
               inputMode="tel"
               className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
@@ -695,6 +697,7 @@ export default function Me() {
                   type="password"
                   value={oldPwd}
                   onChange={(e) => setOldPwd(e.target.value)}
+                  autoComplete="current-password"
                   aria-label="当前密码"
                   placeholder="当前密码"
                   className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
@@ -704,6 +707,7 @@ export default function Me() {
                 type="password"
                 value={newPwd}
                 onChange={(e) => setNewPwd(e.target.value)}
+                autoComplete="new-password"
                 aria-label="新密码（至少 6 位）"
                 placeholder="新密码（至少 6 位）"
                 className="min-h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base text-ink outline-none focus:border-brand focus:bg-white"
@@ -766,6 +770,7 @@ export default function Me() {
                     type="password"
                     value={deletePwd}
                     onChange={(e) => setDeletePwd(e.target.value)}
+                    autoComplete="current-password"
                     aria-label="输入当前密码确认注销"
                     placeholder="输入当前密码以确认注销"
                     className="min-h-11 w-full rounded-xl border border-red-200 bg-white px-3 text-sm text-ink outline-none focus:border-red-600"

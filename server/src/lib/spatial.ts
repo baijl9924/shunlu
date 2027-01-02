@@ -1,3 +1,4 @@
+import { distanceMeters, gcj02ToWgs84, wgs84ToGcj02 } from '../../../shared/geo.js';
 import {
   getValidVerifiedProfiles,
   type VerifiedProfileRecord,
@@ -9,63 +10,14 @@ import {
   type RouteObstacle, type WalkingRoute,
 } from '../../../shared/route.js';
 
+export { distanceMeters, gcj02ToWgs84, wgs84ToGcj02 };
 export { buildRouteSummary, classifyObstacleForProfile, formatMetersZh, normalizeMobilityProfile } from '../../../shared/route.js';
 export type {
   LatLng, MobilityProfile, RouteAccessibilityReport, RouteCandidateIssue, RouteObstacle, WalkingRoute,
 } from '../../../shared/route.js';
 
 const PI = Math.PI;
-const EARTH_A = 6378245.0;
-const EARTH_EE = 0.00669342162296594323;
 const EARTH_R = 6371000;
-
-function tLat(x: number, y: number): number {
-  let r = -100 + 2 * x + 3 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
-  r += ((20 * Math.sin(6 * x * PI) + 20 * Math.sin(2 * x * PI)) * 2) / 3;
-  r += ((20 * Math.sin(y * PI) + 40 * Math.sin((y / 3) * PI)) * 2) / 3;
-  r += ((160 * Math.sin((y / 12) * PI) + 320 * Math.sin((y * PI) / 30)) * 2) / 3;
-  return r;
-}
-
-function tLng(x: number, y: number): number {
-  let r = 300 + x + 2 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
-  r += ((20 * Math.sin(6 * x * PI) + 20 * Math.sin(2 * x * PI)) * 2) / 3;
-  r += ((20 * Math.sin(x * PI) + 40 * Math.sin((x / 3) * PI)) * 2) / 3;
-  r += ((150 * Math.sin((x / 12) * PI) + 300 * Math.sin((x / 30) * PI)) * 2) / 3;
-  return r;
-}
-
-function gcjOffset(lat: number, lng: number): { dLat: number; dLng: number } | null {
-  if (lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271) return null;
-  let dLat = tLat(lng - 105, lat - 35);
-  let dLng = tLng(lng - 105, lat - 35);
-  const radLat = (lat / 180) * PI;
-  let magic = Math.sin(radLat);
-  magic = 1 - EARTH_EE * magic * magic;
-  const sqrtMagic = Math.sqrt(magic);
-  dLat = (dLat * 180) / (((EARTH_A * (1 - EARTH_EE)) / (magic * sqrtMagic)) * PI);
-  dLng = (dLng * 180) / ((EARTH_A / sqrtMagic) * Math.cos(radLat) * PI);
-  return { dLat, dLng };
-}
-
-export function gcj02ToWgs84(lat: number, lng: number): LatLng {
-  const off = gcjOffset(lat, lng);
-  return off ? { lat: lat - off.dLat, lng: lng - off.dLng } : { lat, lng };
-}
-
-export function wgs84ToGcj02(lat: number, lng: number): LatLng {
-  const off = gcjOffset(lat, lng);
-  return off ? { lat: lat + off.dLat, lng: lng + off.dLng } : { lat, lng };
-}
-
-/** 两点球面距离（米） */
-export function distanceMeters(a: LatLng, b: LatLng): number {
-  const toRad = (d: number) => (d * PI) / 180;
-  const dLat = toRad(b.lat - a.lat);
-  const dLng = toRad(b.lng - a.lng);
-  const s = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
-  return EARTH_R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(Math.max(0, 1 - s)));
-}
 
 /** 以某点为圆心的经纬度外包框，用于 SQLite 范围索引预过滤 */
 export function boundingBox(lat: number, lng: number, radiusMeters: number) {

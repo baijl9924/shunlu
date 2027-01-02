@@ -4,6 +4,7 @@ import {
   formatDateInputCST,
   formatMonthDayCST,
   getValidVerifiedProfiles,
+  HANDLER_ROLES,
   hasExpiredWalkthrough,
   isAiOnlyStructuralUnverified,
   isDynamicObstacle,
@@ -12,13 +13,19 @@ import {
   isStructuralHazard,
   isTrustedPassableForSafety,
   isWalkthroughCurrentlyValid,
+  OFFICIAL_HANDLER_ROLES,
   ONSITE_VERIFY_RADIUS_M,
   PASSABILITY_FRESH_MS,
   PASSABILITY_ROUTE_MS,
+  PUBLIC_HANDLER_ROLES,
   REPORT_CHANNELS,
+  SEVERITY_TEXT,
   VERIFIER_PROFILES,
   verifierProfileLabel,
   walkthroughValidMs,
+  type HandlerRole,
+  type IssueStatus,
+  type PassStatus,
   type SlaStatus,
   type VerifiedProfileRecord,
   type VerifierProfile,
@@ -33,31 +40,28 @@ export {
   formatMonthDayCST,
   getPilotZone,
   getValidVerifiedProfiles,
+  HANDLER_ROLES,
   hasExpiredWalkthrough,
   isAiOnlyStructuralUnverified,
   isDynamicObstacle,
+  isPassabilityFresh,
   isStaleDynamicIssue,
   isStructuralHazard,
   isTrustedPassableForSafety,
   isWalkthroughCurrentlyValid,
+  OFFICIAL_HANDLER_ROLES,
   ONSITE_VERIFY_RADIUS_M,
   PASSABILITY_FRESH_MS,
   PASSABILITY_ROUTE_MS,
   PILOT_ZONES,
+  PUBLIC_HANDLER_ROLES,
   REPORT_CHANNELS,
+  SEVERITY_TEXT,
   VERIFIER_PROFILES,
   verifierProfileLabel,
   walkthroughValidMs,
 };
-export type { PilotZoneConfig, SlaStatus, VerifiedProfileRecord, VerifierProfile };
-
-export type IssueStatus = 'pending' | 'reported' | 'processing' | 'fixed';
-export type PassStatus = '' | 'passable' | 'blocked';
-
-export const PUBLIC_HANDLER_ROLES = ['热心路人', '高校志愿者'] as const;
-export const OFFICIAL_HANDLER_ROLES = ['校园后勤·物业', '社区网格员', '市政/城管联动'] as const;
-export const HANDLER_ROLES = [...PUBLIC_HANDLER_ROLES, ...OFFICIAL_HANDLER_ROLES] as const;
-export type HandlerRole = (typeof HANDLER_ROLES)[number];
+export type { HandlerRole, IssueStatus, PassStatus, PilotZoneConfig, SlaStatus, VerifiedProfileRecord, VerifierProfile };
 
 export function isPassFresh(passAt?: number | null, windowMs = PASSABILITY_FRESH_MS): boolean {
   return isPassabilityFresh(passAt, Date.now(), windowMs);
@@ -206,6 +210,7 @@ export type IssueDetail = Issue & {
   mine: boolean;
   canManage: boolean;
   isHandler?: boolean;
+  isSelfResolver?: boolean;
   canEditReportReceipt?: boolean;
   updates: {
     id: string;
@@ -231,7 +236,7 @@ export type IssueDetail = Issue & {
 
 export type Config = { tmapKey: string; aiMock: boolean; categories: string[] };
 
-const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || '';
+const API_BASE = (import.meta.env?.VITE_API_BASE as string | undefined) || '';
 export const assetUrl = (p: string) => (p.startsWith('http') ? p : API_BASE + p);
 
 const TOKEN_KEY = 'shunlu.token';
@@ -239,14 +244,14 @@ export const getToken = () => localStorage.getItem(TOKEN_KEY) || '';
 export const setToken = (t: string) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
 
 /** 带用户/管理员鉴权头拉取私有图片（如草稿预览图、管理后台待复核图）并返回本地 Object URL */
-export async function fetchAuthedBlobUrl(path: string): Promise<string> {
+export async function fetchAuthedBlobUrl(path: string, signal?: AbortSignal): Promise<string> {
   const headers: Record<string, string> = {};
   const token = getToken();
   if (token) headers['x-user-token'] = token;
   const admin = sessionStorage.getItem('shunlu.admin');
   if (admin) headers['x-admin-token'] = admin;
   const url = path.startsWith('http') ? path : API_BASE + path;
-  const res = await fetch(url, { headers });
+  const res = await fetch(url, { headers, signal });
   if (!res.ok) throw new Error('图片加载失败');
   return URL.createObjectURL(await res.blob());
 }
@@ -294,7 +299,6 @@ export function issueStatusColor(i: {
 }): string {
   return i.status === 'fixed' && !isWalkthroughCurrentlyValid(i) ? UNVERIFIED_FIXED_COLOR : STATUS_COLOR[i.status];
 }
-export const SEVERITY_TEXT: Record<number, string> = { 1: '轻微不便', 2: '影响通行', 3: '安全隐患' };
 
 export function timeAgo(ts: number) {
   const s = Math.max(0, (Date.now() - ts) / 1000);

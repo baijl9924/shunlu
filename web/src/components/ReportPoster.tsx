@@ -9,18 +9,16 @@ import { useModalDismiss } from '../lib/useModalDismiss';
 type Props = {
   title: string;
   reportUrl: string;
-  score: number;
-  grade: string;
-  gradeColor: string;
-  total: { n: number; fixed: number; reported: number; severe: number; users: number };
+  total: { n: number; fixed: number; processing?: number; reported: number; severe: number; users: number };
+  userVerified?: number;
   byCategory: { category: string; n: number }[];
   overview: string;
   suggestions: string[];
   onClose: () => void;
 };
 
-/** 一键生成城市无障碍体检报告长图（PNG） */
-export default function ReportPoster({ title, reportUrl, score, grade, gradeColor, total, byCategory, overview, suggestions, onClose }: Props) {
+/** 一键生成城市无障碍体检报告长图（PNG，与网页版一致只呈现真实闭环数字，不打主观评级） */
+export default function ReportPoster({ title, reportUrl, total, userVerified = 0, byCategory, overview, suggestions, onClose }: Props) {
   const [url, setUrl] = useState('');
   const [genError, setGenError] = useState('');
   const { toast } = useApp();
@@ -116,57 +114,75 @@ export default function ReportPoster({ title, reportUrl, score, grade, gradeColo
         ctx.font = `22px ${font}`;
         ctx.fillText(`生成日期：${new Date().toLocaleDateString('zh-CN')}`, 48, 195);
 
-        // 健康度评分卡（悬浮压在蓝底上）
+        // 真实记录闭环概况卡（与网页版 HealthCard 保持严格一致：只呈现真实汇总数字，不给未核实数据打主观评级）
         let y = 225;
         ctx.fillStyle = '#ffffff';
         roundRect(ctx, 40, y, W - 80, 210, 28);
         ctx.fill();
 
-        // 环形进度条
-        const cx = 148;
-        const cy = y + 105;
-        const r = 64;
-        ctx.lineWidth = 14;
-        ctx.strokeStyle = '#e2e8f0';
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.strokeStyle = gradeColor;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * score) / 100);
-        ctx.stroke();
+        const processingCount = total.processing || 0;
+        const fixedCount = total.fixed || 0;
+        const walkedCount = Math.min(fixedCount, userVerified);
+        const reportedCount = total.reported || 0;
+        const pendingCount = Math.max(0, total.n - reportedCount - processingCount - fixedCount);
 
         ctx.fillStyle = '#0f172a';
-        ctx.font = `bold 44px ${font}`;
-        ctx.textAlign = 'center';
-        ctx.fillText(String(score), cx, cy + 12);
+        ctx.font = `bold 28px ${font}`;
+        ctx.fillText('当前记录概况（真实闭环数据）', 72, y + 48);
         ctx.fillStyle = '#64748b';
-        ctx.font = `20px ${font}`;
-        ctx.fillText('健康度', cx, cy + 40);
+        ctx.font = `21px ${font}`;
+        ctx.textAlign = 'right';
+        ctx.fillText(`${total.users} 人参与`, W - 72, y + 48);
         ctx.textAlign = 'left';
 
-        // 右侧数据
-        ctx.fillStyle = '#0f172a';
-        ctx.font = `bold 30px ${font}`;
-        ctx.fillText(`综合评级：${grade}`, 254, y + 66);
-        const fixRate = total.n ? Math.round(((total.fixed || 0) / total.n) * 100) : 0;
-        const kpis = [
-          [`${total.n}`, '已记录'],
-          [`${total.severe || 0}`, '安全隐患'],
-          [`${fixRate}%`, '整改率'],
-          [`${total.users}`, '参与市民'],
+        const kpis: [string, string, string][] = [
+          [`${total.n}`, '已发现', '#0f172a'],
+          [`${reportedCount + processingCount + fixedCount}`, '已反映', '#b45309'],
+          [`${fixedCount}`, '已修好', '#475569'],
+          [`${walkedCount}`, '有人走通', '#047857'],
         ];
-        kpis.forEach(([val, lbl], idx) => {
-          const kx = 254 + idx * 112;
-          ctx.fillStyle = idx === 1 && Number(val) > 0 ? '#ef4444' : '#0f172a';
-          ctx.font = `bold 34px ${font}`;
-          ctx.fillText(val, kx, y + 132);
+        const colW = (W - 144) / 4;
+        kpis.forEach(([val, lbl, color], idx) => {
+          const kx = 72 + idx * colW + colW / 2;
+          ctx.fillStyle = color;
+          ctx.font = `bold 38px ${font}`;
+          ctx.textAlign = 'center';
+          ctx.fillText(val, kx, y + 106);
           ctx.fillStyle = '#64748b';
           ctx.font = `21px ${font}`;
-          ctx.fillText(lbl, kx, y + 166);
+          ctx.fillText(lbl, kx, y + 136);
         });
+        ctx.textAlign = 'left';
+
+        // 底部五态分段进度条
+        const barX = 72;
+        const barY = y + 162;
+        const barW = W - 144;
+        const barH = 16;
+        ctx.fillStyle = '#f1f5f9';
+        roundRect(ctx, barX, barY, barW, barH, 8);
+        ctx.fill();
+        if (total.n > 0) {
+          const segs: [number, string][] = [
+            [pendingCount, '#dc2626'],
+            [reportedCount, '#b45309'],
+            [processingCount, '#0e5fd8'],
+            [fixedCount - walkedCount, '#475569'],
+            [walkedCount, '#047857'],
+          ];
+          ctx.save();
+          roundRect(ctx, barX, barY, barW, barH, 8);
+          ctx.clip();
+          let sx = barX;
+          for (const [cnt, color] of segs) {
+            if (cnt <= 0) continue;
+            const sw = (cnt / total.n) * barW;
+            ctx.fillStyle = color;
+            ctx.fillRect(sx, barY, Math.ceil(sw), barH);
+            sx += sw;
+          }
+          ctx.restore();
+        }
 
         // 类型分布卡
         y += 238;
@@ -261,7 +277,7 @@ export default function ReportPoster({ title, reportUrl, score, grade, gradeColo
     return () => {
       cancelled = true;
     };
-  }, [title, reportUrl, score, grade, gradeColor, total, byCategory, overview, suggestions]);
+  }, [title, reportUrl, total, userVerified, byCategory, overview, suggestions]);
 
   // 通过 Portal 挂到 body，避免被带 transform 的页面容器裁切
   return createPortal(

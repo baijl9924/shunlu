@@ -182,7 +182,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     const fresh = await Promise.race<UserGeo | null>([
       refreshGeo(true),
-      new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2500)),
+      new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 4500)),
     ]);
     if (fresh) return fresh;
     // 超过 15 分钟的历史缓存定位不再用于「附近现场确认」判定，防止离开现场数小时后误标现场距离

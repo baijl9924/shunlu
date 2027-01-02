@@ -33,6 +33,10 @@ export class TtlLruCache<K, V> {
     this.store.delete(key);
   }
 
+  clear(): void {
+    this.store.clear();
+  }
+
   prune(now = Date.now()): void {
     for (const [k, entry] of this.store.entries()) {
       if (entry.expiresAt <= now) this.store.delete(k);

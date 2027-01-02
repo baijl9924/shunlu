@@ -136,10 +136,10 @@ function IssueCardInner({ issue: i, reportCount = 1 }: { issue: Issue; reportCou
     >
       <img
         src={assetUrl(i.photo)}
-        alt={`${i.title}的现场照片`}
-        width={112}
+        alt=""
+        width={104}
         height={124}
-        className="w-28 shrink-0 self-stretch bg-slate-100 object-cover"
+        className="w-[104px] shrink-0 self-stretch bg-slate-100 object-cover"
         loading="lazy"
       />
       <div className="flex min-w-0 flex-1 flex-col justify-center px-3.5 py-3">

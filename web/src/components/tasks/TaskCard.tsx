@@ -6,7 +6,6 @@ import {
   shouldShowPassPill,
   timeAgo,
   type ActionableIssue,
-  type HandlerRole,
 } from '../../lib/api';
 import { formatDistance } from '../../lib/geo';
 import { PassabilityPill, StatusBadge, UserVerifiedBadge } from '../IssueCard';
@@ -14,15 +13,7 @@ import { PassabilityPill, StatusBadge, UserVerifiedBadge } from '../IssueCard';
 type Props = {
   item: ActionableIssue;
   busyKey: string;
-  isClaimOpen?: boolean;
-  roleLabel?: HandlerRole;
-  claimNote?: string;
-  claimError?: string;
-  onToggleClaim?: () => void;
-  onRoleChange?: (role: HandlerRole) => void;
-  onClaimNoteChange?: (note: string) => void;
   onQuickPassability: (status: 'passable' | 'blocked') => void;
-  onSubmitClaim?: () => void;
 };
 
 /** 精简任务卡片（约 120px 高）：照片、标题、距离、单条时间/状态与核心入口，其余操作统一放在详情页 */
@@ -52,10 +43,10 @@ export default function TaskCard({ item, busyKey, onQuickPassability }: Props) {
 
   return (
     <article className="flex items-center gap-3 rounded-2xl bg-white p-3">
-      <Link to={`/issue/${item.id}`} className="shrink-0">
+      <Link to={`/issue/${item.id}`} tabIndex={-1} aria-hidden="true" className="shrink-0">
         <img
           src={assetUrl(item.photo)}
-          alt={item.title}
+          alt=""
           width={76}
           height={76}
           className="h-[76px] w-[76px] rounded-xl bg-slate-100 object-cover"

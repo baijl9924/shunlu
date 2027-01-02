@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
+    "test": "tsx --test src/lib/web.test.ts",
     "preview": "vite preview"
   },
   "devDependencies": {

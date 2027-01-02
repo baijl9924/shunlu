@@ -74,7 +74,7 @@ export default function WalkthroughVerifyCard({
   const walkthroughValid = isWalkthroughCurrentlyValid(issue);
   const expiredWalkthrough = issue.status === 'fixed' && hasExpiredWalkthrough(issue);
   const awaitingVerify = issue.status === 'fixed' && !walkthroughValid;
-  const selfResolverLocked = !!issue.isHandler && !isAdmin;
+  const selfResolverLocked = !!(issue.isSelfResolver || issue.isHandler) && !isAdmin;
   const defaultProfile: VerifierProfile =
     walkthroughValid && validProfiles.length > 0
       ? (VERIFIER_PROFILES.find((p) => !validProfiles.some((v) => v.profile === p.id))?.id ?? 'wheelchair')
@@ -86,8 +86,10 @@ export default function WalkthroughVerifyCard({
   const [note, setNote] = useState('');
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [photoPreview, setPhotoPreview] = useState('');
+  const [preparingPhoto, setPreparingPhoto] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const preparingPhotoRef = useRef(false);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -115,6 +117,9 @@ export default function WalkthroughVerifyCard({
   }
 
   async function pickPhoto(file: File) {
+    if (preparingPhotoRef.current || submitting || busy) return;
+    preparingPhotoRef.current = true;
+    setPreparingPhoto(true);
     try {
       const blob = await compressImage(file);
       if (!mountedRef.current) return;
@@ -123,6 +128,9 @@ export default function WalkthroughVerifyCard({
       setPhotoPreview(nextUrl);
     } catch (err) {
       toast((err as Error).message || '图片处理失败，请重新选择常见格式照片');
+    } finally {
+      preparingPhotoRef.current = false;
+      if (mountedRef.current) setPreparingPhoto(false);
     }
   }
 
@@ -132,7 +140,7 @@ export default function WalkthroughVerifyCard({
   }
 
   async function submit() {
-    if (submitting || busy || !loggedIn || isGuest) return;
+    if (submitting || preparingPhotoRef.current || busy || !loggedIn || isGuest) return;
     setSubmitting(true);
     try {
       const ok = await onSubmitWalkthrough({
@@ -157,7 +165,7 @@ export default function WalkthroughVerifyCard({
   const canPassSelf = !selfResolverLocked;
   const effectivePassed = passed && canPassSelf;
   const allChecksChecked = checks.length >= currentProfileSpec.checks.length;
-  const canSubmit = !busy && !submitting && (effectivePassed ? allChecksChecked : note.trim().length >= 4);
+  const canSubmit = !busy && !submitting && !preparingPhoto && (effectivePassed ? allChecksChecked : note.trim().length >= 4);
 
   return (
     <section
@@ -447,6 +455,7 @@ export default function WalkthroughVerifyCard({
                 type="file"
                 accept="image/*"
                 hidden
+                disabled={busy || submitting || preparingPhoto}
                 onChange={async (e) => {
                   const f = e.target.files?.[0];
                   e.target.value = '';
@@ -459,8 +468,9 @@ export default function WalkthroughVerifyCard({
                   <img src={photoPreview} alt="待上传实测现场照" className="h-20 rounded-xl border border-slate-200 object-cover" />
                   <button
                     type="button"
+                    disabled={busy || submitting || preparingPhoto}
                     onClick={clearPhoto}
-                    className="absolute -right-3 -top-3 grid h-11 w-11 place-items-center"
+                    className="absolute -right-3 -top-3 grid h-11 w-11 place-items-center disabled:opacity-50"
                     aria-label="移除实测照片"
                   >
                     <span className="grid h-7 w-7 place-items-center rounded-full bg-ink text-white shadow-xs">
@@ -471,12 +481,12 @@ export default function WalkthroughVerifyCard({
               ) : (
                 <button
                   type="button"
-                  disabled={busy || submitting}
+                  disabled={busy || submitting || preparingPhoto}
                   onClick={() => fileRef.current?.click()}
-                  className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-surface px-3 text-sm font-medium text-slate-700 active:bg-slate-100"
+                  className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-surface px-3 text-sm font-medium text-slate-700 active:bg-slate-100 disabled:opacity-50"
                 >
-                  <Camera className="h-4 w-4 text-slate-500" />
-                  附带一张现场实测照片（可选，自动打码）
+                  {preparingPhoto ? <Loader2 className="h-4 w-4 animate-spin text-slate-500" /> : <Camera className="h-4 w-4 text-slate-500" />}
+                  {preparingPhoto ? '正在处理照片…' : '附带一张现场实测照片（可选，自动打码）'}
                 </button>
               )}
 
