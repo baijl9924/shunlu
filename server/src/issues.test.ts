@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import { beforeEach, it } from 'node:test';
+import sharp from 'sharp';
 import { recomputeRouteForProfile } from '../../shared/route.js';
 import { analyzeRouteAccessibility, type WalkingRoute } from './lib/spatial.js';
 
 // 必须在加载 db 及预编译语句之前选择隔离库，绝不读写开发库。
 process.env.SHUNLU_TEST_IN_MEMORY = '1';
+process.env.DASHSCOPE_API_KEY = '';
 const { db } = await import('./db.js');
 assert.ok(db.memory);
 const { findNearbyDuplicates, queryActionableIssues, queryRouteCandidates } = await import('./lib/issues.js');
+const { createSession } = await import('./lib/session.js');
+const { issueActionRoutes } = await import('./routes/issueActions.js');
 
 const now = Date.now();
 const day = 86_400_000;
@@ -181,4 +185,39 @@ it('paginates across active and resolved tasks without skips, even with tied tim
     assert.deepEqual(ids, all.map(i => i.id));
     assert.equal(new Set(ids).size, all.length);
   }
+});
+
+it('rejects a fixed-photo submission that started before a recurrence reopened the ticket', async () => {
+  db.exec('DELETE FROM updates');
+  issue('复发竞态点位', { status: 'pending' });
+  const token = createSession('tester');
+  // 大尺寸噪声图让图片规范化/AI 对比处理留出真实在途窗口，模拟线上付费 AI 审核耗时。
+  const { randomBytes } = await import('node:crypto');
+  const photo = await sharp(randomBytes(2000 * 2000 * 3), { raw: { width: 2000, height: 2000, channels: 3 } })
+    .jpeg({ quality: 90 })
+    .toBuffer();
+  const fd = new FormData();
+  fd.append('type', 'fixed');
+  fd.append('photo', new Blob([new Uint8Array(photo)], { type: 'image/jpeg' }), 'fixed.jpg');
+
+  const pending = issueActionRoutes.request('/api/issues/复发竞态点位/updates', {
+    method: 'POST',
+    headers: { 'x-user-token': token },
+    body: fd,
+  });
+  // 凭证在途期间：该点位先被他人结案、又因障碍复发被重新开启，进入新一轮处置周期。
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  db.prepare(
+    "INSERT INTO updates (id, issue_id, user_id, type, note, created_at) VALUES ('reopen-race', '复发竞态点位', 'tester', 'reopened', '障碍复发', ?)",
+  ).run(Date.now());
+  db.prepare("UPDATE issues SET status = 'processing' WHERE id = '复发竞态点位'").run();
+
+  const res = await pending;
+  assert.equal(res.status, 409, 'stale fixed evidence from the previous cycle must not close the reopened ticket');
+  const row = db.prepare("SELECT status FROM issues WHERE id = '复发竞态点位'").get() as { status: string };
+  assert.equal(row.status, 'processing');
+  const stale = db
+    .prepare("SELECT COUNT(*) AS n FROM updates WHERE issue_id = '复发竞态点位' AND type IN ('fixed', 'fixed_claim')")
+    .get() as { n: number };
+  assert.equal(stale.n, 0);
 });
