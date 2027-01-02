@@ -1,21 +1,8 @@
-/* 首屏：真实手机画面 + 一条国标比例哑光石材盲道（前段四条行进砖，到手机前按真实砖缝切为 5×5 平顶圆点提示砖） */
-main > .tp-hero { position: relative; overflow: hidden; padding-bottom: 112px; }
+/* 首屏：真实手机画面 + 一条盲道 */
+main > .tp-hero { position: relative; overflow: hidden; padding-bottom: 184px; }
 .tp-hero > .wrap { position: relative; z-index: 1; }
-.tp-road {
-  position: absolute;
-  inset: auto 0 0 0;
-  height: 64px;
-  pointer-events: none;
-  background: url("/brand/tile-road-go.svg") 0 0 / 64px 64px repeat-x;
-  box-shadow: 0 -1px 0 rgb(15 23 42 / .08), 0 1px 0 rgb(15 23 42 / .06);
-}
-.tp-road::after {
-  content: "";
-  position: absolute;
-  inset: 0 0 0 56%;
-  inset-inline-start: calc(round(down, 50vw, 64px) + 64px);
-  background: url("/brand/tile-road-stop.svg") 0 0 / 64px 64px repeat-x;
-}
+.tp-road { position: absolute; inset: auto 0 0 0; height: 144px; background: url("/brand/tile-go.svg") 0 0 / 72px 72px; }
+.tp-road::after { content: ""; position: absolute; inset: 0 0 0 58%; inset-inline-start: calc(round(down, 50vw, 72px) + 72px); background: url("/brand/tile-stop.svg") 0 0 / 72px 72px; }
 @media (min-width: 1024px) {
   .tp-hero .hero__text { align-self: center; }
   .tp-hero h1 { font-size: clamp(56px, 5.8vw, 84px); line-height: 1.12; white-space: nowrap; }
@@ -28,8 +15,8 @@ main > .tp-hero { position: relative; overflow: hidden; padding-bottom: 112px; }
   .tp-hero > .wrap { row-gap: 0; }
   .tp-phone { flex: 1 0 420px; height: auto; overflow: hidden; }
   .tp-phone img { width: 288px; }
-  .tp-road { height: 48px; background-size: 48px 48px; }
-  .tp-road::after { inset: 0 0 0 50%; inset-inline-start: calc(round(down, 50vw, 48px)); background-size: 48px 48px; }
+  .tp-road { height: 108px; background-size: 54px 54px; }
+  .tp-road::after { inset-inline-start: calc(round(down, 50vw, 54px)); background-size: 54px 54px; }
 }
 .hero__proof { font-size: var(--t-small); color: var(--muted); }
 
