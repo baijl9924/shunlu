@@ -317,6 +317,11 @@ main > section.dossier-hero > .wrap {
   color: var(--muted);
 }
 
+/* 避免鼠标点击锚点后因 :focus-within 在滚动离开时残留第二条下划线（保留键盘 :focus-visible） */
+header.nav .nav__item:focus-within:not(:hover):not(:has(:focus-visible)) > .nav__link::before {
+  transform: scaleX(0);
+}
+
 /* 解除 1280px+ 桌面矮屏固定 100svh 限制，确保多行文本永不溢出 */
 @media (min-width: 1280px) {
   main > section#scenarios,
