@@ -82,6 +82,9 @@ issueActionRoutes.post('/api/issues/:id/updates', async (c) => {
   if (!user) return c.json({ error: '请先登录' }, 401);
   const issue = db.prepare('SELECT * FROM issues WHERE id = ? AND hidden = 0').get(c.req.param('id')) as IssueRow | undefined;
   if (!issue) return c.json({ error: '问题点不存在' }, 404);
+  // 凭证照片的 AI 审核是长耗时 await：先记下提交开始时的处置轮次，落库事务内复核，
+  // 防止上一轮的 fixed/recheck 凭证在工单已被结案又复发重开后，误关新一轮工单。
+  const startCycleTs = latestResolutionCycleTs(issue.id);
   const ctHeader = c.req.header('content-type') || '';
   const body: Record<string, any> = ctHeader.includes('application/json')
     ? await c.req.json().catch(() => ({}))
@@ -334,13 +337,16 @@ issueActionRoutes.post('/api/issues/:id/updates', async (c) => {
   }
 
   type TxOutcome =
-    | { ok: false; status: 400 | 404 | 429; error: string; aiVerdict?: string; aiReason?: string }
+    | { ok: false; status: 400 | 404 | 409 | 429; error: string; aiVerdict?: string; aiReason?: string }
     | { ok: true; nextStatus: IssueRow['status']; aiVerifiedFixed: boolean; message: string };
 
   const commitUpdate = db.transaction((): TxOutcome => {
     const fresh = db.prepare('SELECT * FROM issues WHERE id = ? AND hidden = 0').get(issue.id) as IssueRow | undefined;
     if (!fresh) return { ok: false, status: 404, error: '问题点不存在' };
     const freshCycleTs = latestResolutionCycleTs(fresh.id);
+    if (freshCycleTs !== startCycleTs) {
+      return { ok: false, status: 409, error: '该问题点刚被重新开启进入新一轮处理，请刷新后重新提交现场照片' };
+    }
     const ts = now();
 
     if (fresh.status === 'fixed') return { ok: false, status: 400, error: '该问题点已标记为「已整改」，无需重复提交' };
@@ -589,6 +595,8 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
   if (!user) return c.json({ error: '请先登录或开启游客体验' }, 401);
   const issue = db.prepare('SELECT * FROM issues WHERE id = ? AND hidden = 0').get(c.req.param('id')) as IssueRow | undefined;
   if (!issue) return c.json({ error: '问题点不存在' }, 404);
+  // 同 updates 路由：办结照片 AI 对比在途期间若工单复发重开，旧办结凭证不得误关新一轮。
+  const startCycleTs = latestResolutionCycleTs(issue.id);
 
   const ct = c.req.header('content-type') || '';
   let action = '';
@@ -711,6 +719,9 @@ issueActionRoutes.post('/api/issues/:id/handle', async (c) => {
       const fresh = db.prepare('SELECT * FROM issues WHERE id = ? AND hidden = 0').get(issue.id) as IssueRow | undefined;
       if (!fresh) return { ok: false as const, status: 404 as const, error: '问题点不存在' };
       const freshCycleTs = latestResolutionCycleTs(fresh.id);
+      if (freshCycleTs !== startCycleTs) {
+        return { ok: false as const, status: 409 as const, error: '该问题点刚被重新开启进入新一轮处理，请刷新后重新提交办结照片' };
+      }
       const ts = now();
 
       if (fresh.status === 'fixed') return { ok: false as const, status: 400 as const, error: '该问题点已标为「已整改」，无需重复办结' };
