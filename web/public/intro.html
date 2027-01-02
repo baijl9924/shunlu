@@ -693,6 +693,63 @@ main > section.dossier-hero > .wrap {
 document.querySelectorAll('[data-print-trigger]').forEach(function(btn) {
   btn.addEventListener('click', function() { window.print(); });
 });
+(function() {
+  var sectionIds = ['#top', '#scenarios', '#architecture', '#impact'];
+  var navLinks = Array.prototype.slice.call(document.querySelectorAll('.nav__links .nav__link[href^="#"]'));
+  if (!navLinks.length) return;
+  var lockUntil = 0;
+  function setActive(hash) {
+    navLinks.forEach(function(link) {
+      if (link.getAttribute('href') === hash) {
+        link.setAttribute('aria-current', 'page');
+      } else {
+        link.removeAttribute('aria-current');
+      }
+    });
+  }
+  function detectActive() {
+    var triggerY = Math.max(120, window.innerHeight * 0.32);
+    var active = '#top';
+    for (var i = 1; i < sectionIds.length; i++) {
+      var el = document.querySelector(sectionIds[i]);
+      if (el && el.getBoundingClientRect().top <= triggerY) {
+        active = sectionIds[i];
+      }
+    }
+    if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 40) {
+      active = sectionIds[sectionIds.length - 1];
+    }
+    setActive(active);
+  }
+  navLinks.forEach(function(link) {
+    link.addEventListener('click', function() {
+      var href = link.getAttribute('href');
+      if (href && sectionIds.indexOf(href) !== -1) {
+        lockUntil = Date.now() + 700;
+        setActive(href);
+      }
+    });
+  });
+  var ticking = false;
+  window.addEventListener('scroll', function() {
+    if (Date.now() < lockUntil || ticking) return;
+    ticking = true;
+    requestAnimationFrame(function() {
+      ticking = false;
+      detectActive();
+    });
+  }, { passive: true });
+  window.addEventListener('hashchange', function() {
+    if (sectionIds.indexOf(location.hash) !== -1) {
+      setActive(location.hash);
+    }
+  });
+  if (sectionIds.indexOf(location.hash) !== -1) {
+    setActive(location.hash);
+  } else {
+    detectActive();
+  }
+})();
 fetch('/api/stats').then(function(r){ return r.ok ? r.json() : null; }).then(function(s){
   if (!s || typeof s.issues !== 'number') return;
   var el = document.getElementById('intro-stat-issues');
