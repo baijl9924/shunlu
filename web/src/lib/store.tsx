@@ -20,11 +20,11 @@ type AppState = {
   authModal: AuthModalMode;
   openAuth: (mode?: Exclude<AuthModalMode, null>) => void;
   closeAuth: () => void;
-  register: (nickname: string, password: string) => Promise<void>;
-  login: (nickname: string, password: string) => Promise<void>;
-  enterAsGuest: () => Promise<boolean>;
+  register: (nickname: string, password: string, signal?: AbortSignal) => Promise<void>;
+  login: (nickname: string, password: string, signal?: AbortSignal) => Promise<void>;
+  enterAsGuest: (signal?: AbortSignal) => Promise<boolean>;
   ensureSession: () => Promise<boolean>;
-  upgradeGuest: (nickname: string, password: string) => Promise<void>;
+  upgradeGuest: (nickname: string, password: string, signal?: AbortSignal) => Promise<void>;
   logout: () => Promise<void>;
   deleteAccount: (opts: { password?: string; mode: 'anonymize' | 'delete_all' }) => Promise<void>;
   setNickname: (n: string) => void;
@@ -221,10 +221,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!isMarketingSite && !sessionStorage.getItem(GEO_KEY)) refreshGeo(true);
   }, [refreshGeo]);
 
-  const register = useCallback(async (name: string, password: string) => {
+  const register = useCallback(async (name: string, password: string, signal?: AbortSignal) => {
     const u = await api<{ token: string; nickname: string; role: 'user' | 'admin' }>('/api/auth/register', {
       method: 'POST',
       json: { nickname: name, password },
+      signal,
     });
     clearAdminToken();
     setToken(u.token);
@@ -240,10 +241,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setAuthModal(null);
   }, []);
 
-  const login = useCallback(async (name: string, password: string) => {
+  const login = useCallback(async (name: string, password: string, signal?: AbortSignal) => {
     const u = await api<{ token: string; nickname: string; role: 'user' | 'admin'; verifiedRole?: string; verifiedOrg?: string }>('/api/auth/login', {
       method: 'POST',
       json: { nickname: name, password },
+      signal,
     });
     clearAdminToken();
     setToken(u.token);
@@ -259,8 +261,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setAuthModal(null);
   }, []);
 
-  const enterAsGuest = useCallback(async () => {
+  const enterAsGuest = useCallback(async (signal?: AbortSignal) => {
     if (getToken()) return true;
+    // 已有共享的游客会话请求时不能被单个调用方取消；仅新建请求接受 signal。
     if (guestPromiseRef.current) return guestPromiseRef.current;
     const p = (async () => {
       try {
@@ -273,6 +276,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           verifiedOrg?: string;
         }>('/api/auth/guest', {
           method: 'POST',
+          signal,
         });
         clearAdminToken();
         setToken(u.token);
@@ -288,7 +292,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setAuthModal(null);
         return true;
       } catch (e) {
-        toast((e as Error).message);
+        if (!signal?.aborted) toast((e as Error).message);
         return false;
       } finally {
         guestPromiseRef.current = null;
@@ -305,10 +309,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return ok;
   }, [enterAsGuest, toast]);
 
-  const upgradeGuest = useCallback(async (name: string, password: string) => {
+  const upgradeGuest = useCallback(async (name: string, password: string, signal?: AbortSignal) => {
     const u = await api<{ nickname: string; role: 'user' | 'admin' }>('/api/auth/upgrade', {
       method: 'POST',
       json: { nickname: name, password },
+      signal,
     });
     localStorage.setItem('shunlu.nickname', u.nickname);
     localStorage.setItem(GUEST_KEY, '0');
