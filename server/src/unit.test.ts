@@ -14,7 +14,7 @@ import {
   sanitizeCitySummary,
   summarizeCity,
 } from './ai.js';
-import { MAX_INPUT_PIXELS, normalize } from './image.js';
+import { MAX_INPUT_PIXELS, normalize, parseManualRegions } from './image.js';
 import { TtlLruCache } from './lib/cache.js';
 import { decideHandleAction, decideRecheckOutcome, isPassabilityFresh, scoreActionableIssue } from './lib/recheck.js';
 import {
@@ -696,5 +696,28 @@ describe('image pipeline resource limits', () => {
     const boxes = Array.from({ length: 5000 }, () => ({ type: 'face', bbox: [0, 0, 10, 10] }));
     const parsed = parseAnalyzeResponse({ accept: true, privacy_boxes: boxes });
     assert.equal(parsed.privacy_boxes.length, MAX_PRIVACY_BOXES);
+  });
+
+  it('bounds manual mosaic regions by total area so full-frame duplicates cannot amplify pixelate', () => {
+    // 数量上限 64 仍挡不住 64 个全画幅区域逐个全图解码+放大
+    const full = Array.from({ length: 64 }, () => ({ x: 0, y: 0, w: 1, h: 1 }));
+    assert.equal(parseManualRegions(JSON.stringify(full), 1600, 1600).length, 1);
+    const nearFull = Array.from({ length: 50 }, (_, i) => ({ x: 0, y: 0, w: 1 - i * 0.001, h: 1 }));
+    assert.equal(parseManualRegions(JSON.stringify(nearFull), 1600, 1600).length, 1);
+    const dup = Array.from({ length: 50 }, () => ({ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }));
+    assert.equal(parseManualRegions(JSON.stringify(dup), 1600, 1600).length, 1);
+  });
+
+  it('keeps legitimate partitioned manual regions covering the whole frame', () => {
+    const tiles = Array.from({ length: 64 }, (_, i) => ({
+      x: (i % 8) / 8, y: Math.floor(i / 8) / 8, w: 0.125, h: 0.125,
+    }));
+    assert.equal(parseManualRegions(JSON.stringify(tiles), 1600, 1600).length, 64);
+    const mixed = [
+      { x: 0, y: 0, w: 0.95, h: 1 },
+      { x: 0, y: 0, w: 0.5, h: 0.5 },
+      { x: 0.96, y: 0, w: 0.04, h: 0.5 },
+    ];
+    assert.equal(parseManualRegions(JSON.stringify(mixed), 1600, 1600).length, 2);
   });
 });

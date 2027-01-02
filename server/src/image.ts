@@ -123,6 +123,11 @@ export function parseManualRegions(raw: unknown, width: number, height: number):
   }
   if (!Array.isArray(list)) return [];
   const out: PixelRegion[] = [];
+  const seen = new Set<string>();
+  // 面积预算：数量上限（64）与限并发仍挡不住 64 个全画幅区域逐个全图解码+放大；
+  // 前端涂抹按网格分区合并，区域互不重叠、总面积至多一整幅图（留 15% 取整余量兼容小尺寸图）。
+  const areaBudget = width * height * 1.15;
+  let usedArea = 0;
   for (const item of list.slice(0, MAX_MANUAL_REGIONS)) {
     const r = item as Record<string, unknown>;
     const x = Number(r?.x);
@@ -134,7 +139,13 @@ export function parseManualRegions(raw: unknown, width: number, height: number):
     const top = Math.max(0, Math.min(height - 1, Math.floor(y * height)));
     const rw = Math.min(width - left, Math.ceil(w * width));
     const rh = Math.min(height - top, Math.ceil(h * height));
-    if (rw >= 4 && rh >= 4) out.push({ left, top, width: rw, height: rh });
+    if (rw < 4 || rh < 4) continue;
+    const key = `${left},${top},${rw},${rh}`;
+    if (seen.has(key)) continue;
+    if (usedArea + rw * rh > areaBudget) continue;
+    seen.add(key);
+    usedArea += rw * rh;
+    out.push({ left, top, width: rw, height: rh });
   }
   return out;
 }
