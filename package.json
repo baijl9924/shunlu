@@ -3,6 +3,9 @@
   "private": true,
   "version": "1.5.1",
   "description": "顺路：随手拍城市无障碍问题，AI 识别、打码、上地图，并生成 12345 反映文本",
+  "engines": {
+    "node": ">=22"
+  },
   "workspaces": [
     "server",
     "web"
@@ -11,6 +14,7 @@
     "dev": "concurrently -n server,web -c green,cyan \"npm run dev -w server\" \"npm run dev -w web\"",
     "build": "npm run build -w web",
     "test": "npm test -w server && npm test -w web",
+    "smoke": "SMOKE_IN_PROCESS=1 npm run smoke -w server",
     "check": "npm run typecheck -w server && npm test && npm run build",
     "start": "npm run start -w server"
   },

@@ -96,6 +96,15 @@ export default function HandleSection({
   }, [issue.id, issue.handlerOrg, issue.expectedFixAt, verifiedOrg]);
 
   useEffect(() => {
+    const allowed: readonly HandlerRole[] = role === 'admin' || !!verifiedRole ? HANDLER_ROLES : PUBLIC_HANDLER_ROLES;
+    if (verifiedRole && (HANDLER_ROLES as readonly string[]).includes(verifiedRole)) {
+      setRoleLabel(verifiedRole as HandlerRole);
+      return;
+    }
+    setRoleLabel((prev) => (allowed.includes(prev) ? prev : '热心路人'));
+  }, [verifiedRole, role]);
+
+  useEffect(() => {
     if (issue.status === 'fixed' && (mode === 'claim' || mode === 'resolve')) setMode('none');
     if (issue.status !== 'fixed' && mode === 'reopen') setMode('none');
   }, [issue.status, mode]);

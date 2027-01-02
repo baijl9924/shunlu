@@ -11,7 +11,8 @@ const { db } = await import('./db.js');
 assert.ok(db.memory);
 const { findNearbyDuplicates, queryActionableIssues, queryRouteCandidates } = await import('./lib/issues.js');
 const { createSession } = await import('./lib/session.js');
-const { issueActionRoutes } = await import('./routes/issueActions.js');
+const { prepareCompareUpdatePhoto } = await import('./lib/media.js');
+const { createIssueActionRoutes } = await import('./routes/issueActions.js');
 
 const now = Date.now();
 const day = 86_400_000;
@@ -191,26 +192,43 @@ it('rejects a fixed-photo submission that started before a recurrence reopened t
   db.exec('DELETE FROM updates');
   issue('复发竞态点位', { status: 'pending' });
   const token = createSession('tester');
-  // 大尺寸噪声图让图片规范化/AI 对比处理留出真实在途窗口，模拟线上付费 AI 审核耗时。
-  const { randomBytes } = await import('node:crypto');
-  const photo = await sharp(randomBytes(2000 * 2000 * 3), { raw: { width: 2000, height: 2000, channels: 3 } })
-    .jpeg({ quality: 90 })
+  const photo = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#888888' } })
+    .jpeg({ quality: 85 })
     .toBuffer();
+
+  // 用显式 Promise 屏障把并发重开确定性卡在 AI 对比在途窗口内，避免依赖固定 sleep 时长导致偶发抖动。
+  let enteredCompare!: () => void;
+  const compareEntered = new Promise<void>((resolve) => {
+    enteredCompare = resolve;
+  });
+  let releaseCompare!: () => void;
+  const compareGate = new Promise<void>((resolve) => {
+    releaseCompare = resolve;
+  });
+  const testRoutes = createIssueActionRoutes({
+    prepareCompareUpdatePhoto: async (raw, iss, opts) => {
+      enteredCompare();
+      await compareGate;
+      return prepareCompareUpdatePhoto(raw, iss, opts);
+    },
+  });
+
   const fd = new FormData();
   fd.append('type', 'fixed');
   fd.append('photo', new Blob([new Uint8Array(photo)], { type: 'image/jpeg' }), 'fixed.jpg');
 
-  const pending = issueActionRoutes.request('/api/issues/复发竞态点位/updates', {
+  const pending = testRoutes.request('/api/issues/复发竞态点位/updates', {
     method: 'POST',
     headers: { 'x-user-token': token },
     body: fd,
   });
+  await compareEntered;
   // 凭证在途期间：该点位先被他人结案、又因障碍复发被重新开启，进入新一轮处置周期。
-  await new Promise((resolve) => setTimeout(resolve, 20));
   db.prepare(
     "INSERT INTO updates (id, issue_id, user_id, type, note, created_at) VALUES ('reopen-race', '复发竞态点位', 'tester', 'reopened', '障碍复发', ?)",
   ).run(Date.now());
   db.prepare("UPDATE issues SET status = 'processing' WHERE id = '复发竞态点位'").run();
+  releaseCompare();
 
   const res = await pending;
   assert.equal(res.status, 409, 'stale fixed evidence from the previous cycle must not close the reopened ticket');

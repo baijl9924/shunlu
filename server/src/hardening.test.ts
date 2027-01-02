@@ -4,19 +4,21 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, beforeEach, describe, it } from 'node:test';
+import zlib from 'node:zlib';
 import sharp from 'sharp';
 
 process.env.SHUNLU_TEST_IN_MEMORY = '1';
 process.env.DASHSCOPE_API_KEY = '';
+process.env.ADMIN_PASSWORD = 'test-strong-admin-pwd-2026';
 
-const { db, hashStoredSessionTokens, migrateLegacyPasswordlessSessions } = await import('./db.js');
+const { db, ensureSystemSentinels, hashStoredSessionTokens, migrateConfirmationsTable, migrateLegacyPasswordlessSessions } = await import('./db.js');
 assert.ok(db.memory);
 const { AiUnavailableError, parseAnalyzeResponse, parseCompareResponse, parseRecheckModerationResponse } = await import('./ai.js');
 const { createApp, runMaintenanceCleanup } = await import('./app.js');
-const { MAX_MANUAL_REGIONS, parseManualRegions, UPLOAD_DIR } = await import('./image.js');
-const { readImage, resolveClientIp } = await import('./lib/http.js');
+const { MAX_MANUAL_REGIONS, normalize, parseManualRegions, UPLOAD_DIR } = await import('./image.js');
+const { pruneRateLimitBuckets, rateLimit, readImage, resolveClientIp } = await import('./lib/http.js');
 const { moderateAndBlurUpdatePhoto, prepareCompareUpdatePhoto } = await import('./lib/media.js');
-const { createAdminSession, createSession } = await import('./lib/session.js');
+const { createAdminSession, createSession, MAX_ADMIN_SESSIONS } = await import('./lib/session.js');
 
 const tmpDist = fs.mkdtempSync(path.join(os.tmpdir(), 'shunlu-dist-test-'));
 fs.mkdirSync(path.join(tmpDist, 'assets'), { recursive: true });
@@ -632,5 +634,575 @@ describe('Security, privacy & admin queue hardening regressions', () => {
       lastConfirmStatus = r.status;
     }
     assert.equal(lastConfirmStatus, 429);
+  });
+});
+
+describe('Round 2 backend infra, auth TOCTOU, deleted_user, rate-limit, SVG/upload & backup hardening', () => {
+  it('isolates UPLOAD_DIR into an ephemeral tmpdir under SHUNLU_TEST_IN_MEMORY=1', () => {
+    const repoUploads = path.resolve(import.meta.dirname, '../uploads');
+    assert.notEqual(path.resolve(UPLOAD_DIR), repoUploads);
+    assert.ok(path.resolve(UPLOAD_DIR).startsWith(path.resolve(os.tmpdir())));
+    assert.equal(fs.existsSync(UPLOAD_DIR), true);
+  });
+
+  it('protects deleted_user sentinel, rejects reserved 已注销用户, cleans guest confirmations/fixed_claim, unlocks non-fixed handlers, and preserves multi-formal confirmations & receipt ownership', async () => {
+    // 1. 禁止注册「已注销用户」及其变体
+    for (const spoof of ['已注销用户', '已注销 用户', '已注销用户\u200b']) {
+      const r = await app.request('/api/auth/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ nickname: spoof, password: 'password123' }),
+      });
+      assert.equal(r.status, 400);
+    }
+
+    // 2. 启动迁移时若老库已有「已注销用户」同名账号且缺失 deleted_user，应自动改名并成功补齐 deleted_user；
+    //    且 migrateLegacyPasswordlessSessions() 绝不篡改 deleted_user.token 或插入伪会话
+    db.prepare("DELETE FROM users WHERE id = 'deleted_user'").run();
+    db.prepare(
+      "INSERT INTO users (id, token, nickname, password_hash, role, is_guest, created_at) VALUES ('u_old_del_nick', '__revoked__old', '已注销用户', 'h', 'user', 0, 10)",
+    ).run();
+    ensureSystemSentinels();
+    const renamed = db.prepare("SELECT nickname FROM users WHERE id = 'u_old_del_nick'").get() as { nickname: string };
+    assert.notEqual(renamed.nickname, '已注销用户');
+    const sentinelBefore = db.prepare("SELECT id, token FROM users WHERE id = 'deleted_user'").get() as { id: string; token: string };
+    assert.equal(sentinelBefore.token, '__deleted_user_sentinel__');
+
+    migrateLegacyPasswordlessSessions();
+    const sentinelAfter = db.prepare("SELECT token FROM users WHERE id = 'deleted_user'").get() as { token: string };
+    assert.equal(sentinelAfter.token, '__deleted_user_sentinel__');
+    assert.equal(db.prepare("SELECT 1 FROM sessions WHERE user_id = 'deleted_user'").get(), undefined);
+
+    // 3. 访客注销：删除其 confirmations 与 fixed_claim（及关联照片），绝不洗白给 deleted_user
+    const authorReg = await app.request('/api/auth/register', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ nickname: '积分作者测试', password: 'password123' }),
+    });
+    const author = (await authorReg.json()) as { id: string; token: string };
+    db.prepare(
+      `INSERT INTO issues (id, user_id, lat, lng, title, city, district, category, severity, description, photo, status, hidden, created_at, updated_at)
+       VALUES ('iss_del_integ', ?, 39.9, 116.4, '盲道占压', '北京市', '朝阳区', '盲道被占用', 2, 'desc', 'issues/del-integ.jpg', 'processing', 0, 1000, 1000)`,
+    ).run(author.id);
+
+    const guestRes = await app.request('/api/auth/guest', { method: 'POST' });
+    const guest = (await guestRes.json()) as { id: string; token: string };
+    const guestClaimRel = 'updates/guest-fixed-claim.jpg';
+    const guestClaimFull = path.join(UPLOAD_DIR, guestClaimRel);
+    fs.mkdirSync(path.dirname(guestClaimFull), { recursive: true });
+    fs.writeFileSync(guestClaimFull, Buffer.from('guest-claim'));
+    db.prepare('INSERT INTO confirmations (issue_id, user_id, created_at) VALUES (?, ?, 1001)').run('iss_del_integ', guest.id);
+    db.prepare(
+      "INSERT INTO updates (id, issue_id, user_id, type, note, photo, created_at) VALUES ('up_guest_fc', 'iss_del_integ', ?, 'fixed_claim', '访客声称修好', ?, 1002)",
+    ).run(guest.id, guestClaimRel);
+
+    const guestDel = await app.request('/api/me/delete', {
+      method: 'POST',
+      headers: { 'x-user-token': guest.token, 'content-type': 'application/json' },
+      body: JSON.stringify({ mode: 'anonymize' }),
+    });
+    assert.equal(guestDel.status, 200);
+    assert.equal((db.prepare("SELECT COUNT(*) AS n FROM confirmations WHERE issue_id = 'iss_del_integ'").get() as { n: number }).n, 0);
+    assert.equal(db.prepare("SELECT 1 FROM updates WHERE id = 'up_guest_fc'").get(), undefined);
+    assert.equal(fs.existsSync(guestClaimFull), false);
+
+    // 4. 多名正式用户确认同一问题点并先后注销：完整保留 3 条确认与作者 +6 积分；且未注销用户仍不可重复确认
+    const formalUsers: { id: string; token: string }[] = [];
+    for (let i = 1; i <= 3; i++) {
+      const r = await app.request('/api/auth/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ nickname: `正式确认者${i}`, password: 'password123' }),
+      });
+      const u = (await r.json()) as { id: string; token: string };
+      formalUsers.push(u);
+      const c1 = await app.request('/api/issues/iss_del_integ/confirm', {
+        method: 'POST',
+        headers: { 'x-user-token': u.token },
+      });
+      assert.equal(c1.status, 200);
+      // 同一活跃用户重复确认必须被局部唯一索引去重
+      const cDup = await app.request('/api/issues/iss_del_integ/confirm', {
+        method: 'POST',
+        headers: { 'x-user-token': u.token },
+      });
+      assert.equal(cDup.status, 200);
+    }
+    assert.equal((db.prepare("SELECT COUNT(*) AS n FROM confirmations WHERE issue_id = 'iss_del_integ'").get() as { n: number }).n, 3);
+
+    // 第 1 名正式用户同时担任非 fixed 点位处理人 + 另一 fixed 点位处理人
+    db.prepare(
+      "UPDATE issues SET handler_user_id = ?, handler_name = '正式确认者1', status = 'processing' WHERE id = 'iss_del_integ'",
+    ).run(formalUsers[0].id);
+    db.prepare(
+      `INSERT INTO issues (id, user_id, lat, lng, title, city, district, category, severity, description, photo, status, hidden, handler_user_id, handler_name, created_at, updated_at)
+       VALUES ('iss_fixed_h', ?, 39.9, 116.4, '已结案点位', '北京市', '朝阳区', '盲道被占用', 2, 'desc', 'issues/fixed-h.jpg', 'fixed', 0, ?, '正式确认者1', 1000, 1000)`,
+    ).run(author.id, formalUsers[0].id);
+
+    for (const u of formalUsers) {
+      const del = await app.request('/api/me/delete', {
+        method: 'POST',
+        headers: { 'x-user-token': u.token, 'content-type': 'application/json' },
+        body: JSON.stringify({ password: 'password123', mode: 'anonymize' }),
+      });
+      assert.equal(del.status, 200);
+    }
+    assert.equal((db.prepare("SELECT COUNT(*) AS n FROM confirmations WHERE issue_id = 'iss_del_integ'").get() as { n: number }).n, 3);
+    const meAuthor = (await (await app.request('/api/me', { headers: { 'x-user-token': author.token } })).json()) as {
+      stats: { points: number; confirmed: number };
+    };
+    // 2 条公开问题 (+20) + 3 条正式确认 (+6) = 26 分，全部完整保留
+    assert.equal(meAuthor.stats.confirmed, 3);
+    assert.equal(meAuthor.stats.points, 26);
+
+    // 非 fixed 点位清空 handler_user_id 防止 72h 死号锁；fixed 点位保持 deleted_user 归档
+    const openRow = db.prepare("SELECT handler_user_id, handler_name FROM issues WHERE id = 'iss_del_integ'").get() as {
+      handler_user_id: string;
+      handler_name: string;
+    };
+    assert.equal(openRow.handler_user_id, '');
+    assert.equal(openRow.handler_name, '已注销用户');
+    const fixedRow = db.prepare("SELECT handler_user_id, handler_name FROM issues WHERE id = 'iss_fixed_h'").get() as {
+      handler_user_id: string;
+      handler_name: string;
+    };
+    assert.equal(fixedRow.handler_user_id, 'deleted_user');
+    assert.equal(fixedRow.handler_name, '已注销用户');
+
+    // 5. delete_all 回执图所有权精确清理：按 updates.photo 实际上传者匹配，不误删他人回执图也不遗留断链
+    const regA = (await (
+      await app.request('/api/auth/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ nickname: '回执上传者A', password: 'password123' }),
+      })
+    ).json()) as { id: string; token: string };
+    const regB = (await (
+      await app.request('/api/auth/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ nickname: '单号更新者B', password: 'password123' }),
+      })
+    ).json()) as { id: string; token: string };
+
+    const photoARel = 'updates/receipt-by-a.jpg';
+    const photoAFull = path.join(UPLOAD_DIR, photoARel);
+    const photoBRel = 'updates/receipt-by-b.jpg';
+    const photoBFull = path.join(UPLOAD_DIR, photoBRel);
+    fs.mkdirSync(path.dirname(photoAFull), { recursive: true });
+    fs.writeFileSync(photoAFull, Buffer.from('receipt-a'));
+    fs.writeFileSync(photoBFull, Buffer.from('receipt-b'));
+
+    // 场景 A：A 上传了回执图，但后来 B 更新了单号导致 report_submitted_user_id = B
+    db.prepare(
+      "UPDATE issues SET report_receipt_photo = ?, report_ticket_no = 'B-TICKET', report_submitted_user_id = ?, report_submitted_by = '单号更新者B' WHERE id = 'iss_del_integ'",
+    ).run(photoARel, regB.id);
+    db.prepare(
+      "INSERT INTO updates (id, issue_id, user_id, type, note, photo, created_at) VALUES ('up_rcpt_a', 'iss_del_integ', ?, 'reported', 'A传图', ?, 2000)",
+    ).run(regA.id, photoARel);
+    // 场景 B：B 上传了回执图在 iss_fixed_h 上，但 A 仅更新了单号导致 report_submitted_user_id = A
+    db.prepare(
+      "UPDATE issues SET report_receipt_photo = ?, report_ticket_no = 'A-TICKET', report_submitted_user_id = ?, report_submitted_by = '回执上传者A' WHERE id = 'iss_fixed_h'",
+    ).run(photoBRel, regA.id);
+    db.prepare(
+      "INSERT INTO updates (id, issue_id, user_id, type, note, photo, created_at) VALUES ('up_rcpt_b', 'iss_fixed_h', ?, 'reported', 'B传图', ?, 2001)",
+    ).run(regB.id, photoBRel);
+
+    const delA = await app.request('/api/me/delete', {
+      method: 'POST',
+      headers: { 'x-user-token': regA.token, 'content-type': 'application/json' },
+      body: JSON.stringify({ password: 'password123', mode: 'delete_all' }),
+    });
+    assert.equal(delA.status, 200);
+    // A 上传的回执图应被删除且清空字段，但 B 的单号不受影响
+    assert.equal(fs.existsSync(photoAFull), false);
+    const issA = db.prepare("SELECT report_receipt_photo, report_ticket_no FROM issues WHERE id = 'iss_del_integ'").get() as {
+      report_receipt_photo: string;
+      report_ticket_no: string;
+    };
+    assert.equal(issA.report_receipt_photo, '');
+    assert.equal(issA.report_ticket_no, 'B-TICKET');
+    // B 上传的回执图绝不能被 A 误删，但 A 填的单号应被清除
+    assert.equal(fs.existsSync(photoBFull), true);
+    const issB = db.prepare("SELECT report_receipt_photo, report_ticket_no FROM issues WHERE id = 'iss_fixed_h'").get() as {
+      report_receipt_photo: string;
+      report_ticket_no: string;
+    };
+    assert.equal(issB.report_receipt_photo, photoBRel);
+    assert.equal(issB.report_ticket_no, '');
+  });
+
+  it('normalizes IPv6 to /64, isolates critical rate-limit buckets from public GET floods, and enforces global admin + per-account login caps', async () => {
+    try {
+      // 1. IPv6 /64 规范化，同时保留 ::1 回环识别与 IPv4-mapped 还原
+      assert.equal(resolveClientIp('2001:db8:85a3::1', {}), '2001:db8:85a3:0::/64');
+      assert.equal(resolveClientIp('2001:0db8:85a3:0000:ffff:1234:5678:9abc', {}), '2001:db8:85a3:0::/64');
+      assert.equal(resolveClientIp('2001:db8:85a3:1::1', {}), '2001:db8:85a3:1::/64');
+      assert.equal(resolveClientIp('::1', { xff: '240e:3b7:1234:5678::11' }, { trustProxyHops: 1 }), '240e:3b7:1234:5678::/64');
+      assert.equal(resolveClientIp('0:0:0:0:0:0:0:1', { xff: '::ffff:198.51.100.7' }, { trustProxyHops: 1 }), '198.51.100.7');
+      assert.equal(resolveClientIp('::ffff:c633:6408', {}), '198.51.100.8');
+
+      // 2. 关键安全桶隔离：封禁 admin:9.9.9.9 后注入 21,000 个公开路由桶，以及 20,500 个非饱和关键登录桶，admin:9.9.9.9 必须仍处于封禁状态
+      for (let i = 0; i < 10; i++) assert.equal(rateLimit('admin:9.9.9.9', 10, 600_000), true);
+      assert.equal(rateLimit('admin:9.9.9.9', 10, 600_000), false);
+      for (let i = 0; i < 21_000; i++) {
+        rateLimit(`cities:flood-${i}`, 180, 60_000);
+      }
+      assert.equal(rateLimit('admin:9.9.9.9', 10, 600_000), false);
+      for (let i = 0; i < 20_500; i++) {
+        rateLimit(`login:ip:flood-${i}`, 30, 600_000);
+      }
+      assert.equal(rateLimit('admin:9.9.9.9', 10, 600_000), false);
+
+      // 3. 登录按账号维度的跨 IP 总上限（15/10m）
+      const env = { incoming: { socket: { remoteAddress: '127.0.0.1' } } };
+      const targetNick = '跨IP撞库目标';
+      for (let i = 0; i < 15; i++) {
+        const ip = i < 8 ? '198.51.100.11' : '198.51.100.12';
+        const r = await app.request(
+          '/api/auth/login',
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+            body: JSON.stringify({ nickname: targetNick, password: 'wrongpassword' }),
+          },
+          env,
+        );
+        assert.equal(r.status, 401);
+      }
+      const blockedByAcct = await app.request(
+        '/api/auth/login',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.13' },
+          body: JSON.stringify({ nickname: targetNick, password: 'wrongpassword' }),
+        },
+        env,
+      );
+      assert.equal(blockedByAcct.status, 429);
+
+      // 4. 管理员密码登录全局上限（60/10m 跨多 IP 生效）
+      for (let i = 0; i < 60; i++) {
+        const ip = `203.0.113.${Math.floor(i / 6) + 1}`;
+        const r = await app.request(
+          '/api/admin/login',
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+            body: JSON.stringify({ password: 'wrong-admin-password' }),
+          },
+          env,
+        );
+        assert.equal(r.status, 401);
+      }
+      const blockedGlobalAdmin = await app.request(
+        '/api/admin/login',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.250' },
+          body: JSON.stringify({ password: 'wrong-admin-password' }),
+        },
+        env,
+      );
+      assert.equal(blockedGlobalAdmin.status, 429);
+    } finally {
+      pruneRateLimitBuckets(Date.now() + 24 * 3600_000);
+    }
+  });
+
+  it('guards auth TOCTOU across async scrypt and rotates session token on guest upgrade', async () => {
+    // 1. 访客升级轮换 token，且并发升级只有一个能成功
+    const gRes = await app.request('/api/auth/guest', { method: 'POST' });
+    const guest = (await gRes.json()) as { id: string; token: string };
+    const [up1, up2] = await Promise.all([
+      app.request('/api/auth/upgrade', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-user-token': guest.token },
+        body: JSON.stringify({ nickname: '并发升级用户A', password: 'password123' }),
+      }),
+      app.request('/api/auth/upgrade', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-user-token': guest.token },
+        body: JSON.stringify({ nickname: '并发升级用户B', password: 'password123' }),
+      }),
+    ]);
+    const statuses = [up1.status, up2.status].sort((a, b) => a - b);
+    assert.equal(statuses[0], 200);
+    assert.ok(statuses[1] === 401 || statuses[1] === 409, `second concurrent upgrade must fail, got ${statuses[1]}`);
+    const winner = up1.status === 200 ? up1 : up2;
+    const upBody = (await winner.json()) as { token: string; isGuest: boolean };
+    assert.equal(upBody.isGuest, false);
+    assert.ok(upBody.token && upBody.token !== guest.token);
+    assert.equal((await app.request('/api/me', { headers: { 'x-user-token': guest.token } })).status, 401);
+    assert.equal((await app.request('/api/me', { headers: { 'x-user-token': upBody.token } })).status, 200);
+
+    // 2. me/password 在 scrypt 期间若当前会话已被撤销，不得覆盖新密码
+    const reg1 = (await (
+      await app.request('/api/auth/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ nickname: '改密竞态用户', password: 'oldpassword1' }),
+      })
+    ).json()) as { id: string; token: string };
+    const pwdReq = app.request('/api/me/password', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-user-token': reg1.token },
+      body: JSON.stringify({ oldPassword: 'oldpassword1', newPassword: 'attackerpassword' }),
+    });
+    await new Promise((r) => setTimeout(r, 5));
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(reg1.id);
+    db.prepare("UPDATE users SET password_hash = 'admin_reset_sentinel' WHERE id = ?").run(reg1.id);
+    const pwdRes = await pwdReq;
+    assert.ok(pwdRes.status === 401 || pwdRes.status === 409);
+    const afterPwd = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(reg1.id) as { password_hash: string };
+    assert.equal(afterPwd.password_hash, 'admin_reset_sentinel');
+
+    // 3. login 在 scrypt 期间若账号被删除或改密，应返回 401 且不签发会话也不报 500
+    const reg2 = (await (
+      await app.request('/api/auth/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ nickname: '登录竞态用户', password: 'loginpass123' }),
+      })
+    ).json()) as { id: string; token: string };
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(reg2.id);
+    const loginReq = app.request('/api/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ nickname: '登录竞态用户', password: 'loginpass123' }),
+    });
+    await new Promise((r) => setTimeout(r, 5));
+    db.prepare('DELETE FROM users WHERE id = ?').run(reg2.id);
+    const loginRes = await loginReq;
+    assert.equal(loginRes.status, 401);
+    assert.equal((db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?').get(reg2.id) as { n: number }).n, 0);
+
+    // 4. me/delete 在 scrypt 期间若会话已撤销，不得删号
+    const reg3 = (await (
+      await app.request('/api/auth/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ nickname: '注销竞态用户', password: 'deletepass123' }),
+      })
+    ).json()) as { id: string; token: string };
+    const delReq = app.request('/api/me/delete', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-user-token': reg3.token },
+      body: JSON.stringify({ password: 'deletepass123', mode: 'anonymize' }),
+    });
+    await new Promise((r) => setTimeout(r, 5));
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(reg3.id);
+    const delRes = await delReq;
+    assert.equal(delRes.status, 401);
+    assert.ok(db.prepare('SELECT 1 FROM users WHERE id = ?').get(reg3.id));
+  });
+
+  it('blocks SVG and .svgz payloads in both readImage and normalize while allowing valid raster formats', async () => {
+    const svgBuf = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100"/></svg>');
+    const svgzBuf = zlib.gzipSync(svgBuf);
+    const spoofedJpegSvg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), svgBuf]);
+
+    const makeFakeFile = (buf: Buffer) => ({
+      size: buf.length,
+      arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength),
+    });
+
+    await assert.rejects(() => readImage(makeFakeFile(svgBuf)), /JPG|PNG|WebP/);
+    await assert.rejects(() => readImage(makeFakeFile(svgzBuf)), /JPG|PNG|WebP/);
+    await assert.rejects(() => normalize(svgBuf), /JPG|PNG|WebP/);
+    await assert.rejects(() => normalize(svgzBuf), /JPG|PNG|WebP/);
+    await assert.rejects(() => normalize(spoofedJpegSvg));
+
+    const jpeg = await sharp({ create: { width: 32, height: 32, channels: 3, background: '#336699' } }).jpeg().toBuffer();
+    const png = await sharp({ create: { width: 32, height: 32, channels: 3, background: '#669933' } }).png().toBuffer();
+    const webp = await sharp({ create: { width: 32, height: 32, channels: 3, background: '#993366' } }).webp().toBuffer();
+    for (const valid of [jpeg, png, webp]) {
+      const read = await readImage(makeFakeFile(valid));
+      assert.ok(read && read.length === valid.length);
+      const norm = await normalize(valid);
+      assert.equal(norm.width, 32);
+      assert.equal(norm.height, 32);
+    }
+  });
+
+  it('enforces fail-closed /uploads/* access, resilient 7-day purge, and 30-day offline backup cleanup', async () => {
+    const tinyJpeg = await sharp({ create: { width: 16, height: 16, channels: 3, background: '#445566' } }).jpeg().toBuffer();
+    const orphanIssueRel = 'issues/orphan-unreferenced.jpg';
+    const orphanUpdateRel = 'updates/orphan-unreferenced.jpg';
+    const strayRootRel = 'stray-root.jpg';
+    const receiptOnlyRel = 'updates/receipt-only-visible.jpg';
+    for (const rel of [orphanIssueRel, orphanUpdateRel, strayRootRel, receiptOnlyRel]) {
+      const full = path.join(UPLOAD_DIR, rel);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, tinyJpeg);
+    }
+
+    // 1. /uploads/* fail-closed：未入库孤儿文件与根目录游离文件均对公众返回 404，仅管理员可读
+    for (const rel of [orphanIssueRel, orphanUpdateRel, strayRootRel]) {
+      const pub = await app.request(`/uploads/${rel}`);
+      assert.equal(pub.status, 404, `orphan ${rel} must be 404 for public`);
+      assert.equal(pub.headers.get('cache-control'), 'no-store');
+    }
+    const adminTok = createAdminSession();
+    const admOrphan = await app.request(`/uploads/${orphanIssueRel}`, { headers: { 'x-admin-token': adminTok } });
+    assert.equal(admOrphan.status, 200);
+    assert.equal(admOrphan.headers.get('cache-control'), 'private, no-store');
+
+    // 仅关联在 issues.report_receipt_photo 且 hidden = 0 的回执图允许公众访问；hidden = 1 后立即 404
+    db.prepare("INSERT INTO users (id, token, nickname, created_at) VALUES ('u_rcpt_vis', '__revoked__rv', '回执可见测试', 1)").run();
+    db.prepare(
+      `INSERT INTO issues (id, user_id, lat, lng, title, city, district, category, description, photo, report_receipt_photo, hidden, created_at, updated_at)
+       VALUES ('i_rcpt_vis', 'u_rcpt_vis', 39.9, 116.4, '回执测试', '北京市', '朝阳区', '盲道被占用', 'd', 'issues/other.jpg', ?, 0, 1, 1)`,
+    ).run(receiptOnlyRel);
+    assert.equal((await app.request(`/uploads/${receiptOnlyRel}`)).status, 200);
+    db.prepare("UPDATE issues SET hidden = 1 WHERE id = 'i_rcpt_vis'").run();
+    assert.equal((await app.request(`/uploads/${receiptOnlyRel}`)).status, 404);
+
+    // 2. 7 天清理遇单文件 unlink 异常不中断后续清理与备份清扫 + 30 天离线备份清理
+    const dirRel = 'issues/eisdir-cannot-rm.jpg';
+    const okRel = 'issues/must-still-unlink.jpg';
+    fs.mkdirSync(path.join(UPLOAD_DIR, dirRel), { recursive: true });
+    fs.writeFileSync(path.join(UPLOAD_DIR, okRel), tinyJpeg);
+    const baseNow = Date.now();
+    const expiredAt = baseNow - 8 * 86400_000;
+    db.prepare(
+      `INSERT INTO issues (id, user_id, lat, lng, title, city, district, category, description, photo, hidden, deleted_at, created_at, updated_at)
+       VALUES
+         ('i_purge_err', 'u_rcpt_vis', 39.9, 116.4, 't1', '北京市', '朝阳区', '盲道被占用', 'd', ?, 1, ?, 1, 1),
+         ('i_purge_ok', 'u_rcpt_vis', 39.9, 116.4, 't2', '北京市', '朝阳区', '盲道被占用', 'd', ?, 1, ?, 1, 1)`,
+    ).run(dirRel, expiredAt, okRel, expiredAt);
+
+    const tmpBackups = fs.mkdtempSync(path.join(os.tmpdir(), 'shunlu-backups-test-'));
+    try {
+      const oldDb = path.join(tmpBackups, 'shunlu-2026-01-01.db');
+      const oldTar = path.join(tmpBackups, 'uploads-2026-01-01.tar.gz');
+      const freshDb = path.join(tmpBackups, 'shunlu-2026-02-01.db');
+      const freshTar = path.join(tmpBackups, 'uploads-2026-02-01.tar.gz');
+      const keepOther = path.join(tmpBackups, 'README-old.txt');
+      for (const f of [oldDb, oldTar, freshDb, freshTar, keepOther]) fs.writeFileSync(f, 'data');
+
+      const oldTime = new Date(baseNow - 31 * 86400_000);
+      const exact30Time = new Date(baseNow - 30 * 86400_000);
+      const freshTime = new Date(baseNow - 10 * 86400_000);
+      fs.utimesSync(oldDb, oldTime, oldTime);
+      fs.utimesSync(oldTar, exact30Time, exact30Time);
+      fs.utimesSync(freshDb, freshTime, freshTime);
+      fs.utimesSync(freshTar, freshTime, freshTime);
+      fs.utimesSync(keepOther, oldTime, oldTime);
+
+      runMaintenanceCleanup(baseNow, { backupDir: tmpBackups });
+      assert.equal(fs.existsSync(path.join(UPLOAD_DIR, okRel)), false);
+      assert.equal(fs.existsSync(oldDb), false);
+      assert.equal(fs.existsSync(oldTar), false);
+      assert.equal(fs.existsSync(freshDb), true);
+      assert.equal(fs.existsSync(freshTar), true);
+      assert.equal(fs.existsSync(keepOther), true);
+
+      // 不存在的备份目录应安全忽略 ENOENT
+      assert.doesNotThrow(() => runMaintenanceCleanup(baseNow, { backupDir: path.join(tmpBackups, 'nonexistent') }));
+    } finally {
+      fs.rmSync(tmpBackups, { recursive: true, force: true });
+      fs.rmSync(path.join(UPLOAD_DIR, dirRel), { recursive: true, force: true });
+    }
+  });
+
+  it('guards admin sessions on ADMIN_PASSWORD_VALID and caps active admin sessions at MAX_ADMIN_SESSIONS', async () => {
+    const savedPwd = process.env.ADMIN_PASSWORD;
+    try {
+      // 1. ADMIN_PASSWORD 未配置或为 change-me 时，即使存在空指纹遗留 admin_sessions 也不得鉴权通过，且禁止签发新会话
+      for (const badPwd of ['', 'change-me']) {
+        process.env.ADMIN_PASSWORD = badPwd;
+        const legacyTok = 'legacy-empty-fp-admin-token';
+        const legacyHash = crypto.createHash('sha256').update(legacyTok).digest('hex');
+        db.prepare('INSERT OR REPLACE INTO admin_sessions (token, password_fp, created_at, expires_at) VALUES (?, ?, ?, ?)').run(
+          legacyHash,
+          '',
+          Date.now(),
+          Date.now() + 86400_000,
+        );
+        const res = await app.request('/api/admin/users', { headers: { 'x-admin-token': legacyTok } });
+        assert.equal(res.status, 401);
+        assert.throws(() => createAdminSession(), /ADMIN_PASSWORD/);
+        const loginRes = await app.request('/api/admin/login', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ password: 'change-me' }),
+        });
+        assert.equal(loginRes.status, 503);
+      }
+
+      // 2. 有效密码下活跃管理员会话严格封顶 MAX_ADMIN_SESSIONS，超出时按最早创建顺序淘汰
+      process.env.ADMIN_PASSWORD = savedPwd;
+      db.prepare('DELETE FROM admin_sessions').run();
+      const tokens: string[] = [];
+      for (let i = 0; i < MAX_ADMIN_SESSIONS + 5; i++) {
+        tokens.push(createAdminSession());
+      }
+      const count = (db.prepare('SELECT COUNT(*) AS n FROM admin_sessions').get() as { n: number }).n;
+      assert.equal(count, MAX_ADMIN_SESSIONS);
+      for (const evicted of tokens.slice(0, 5)) {
+        const r = await app.request('/api/admin/users', { headers: { 'x-admin-token': evicted } });
+        assert.equal(r.status, 401);
+      }
+      for (const kept of tokens.slice(5)) {
+        const r = await app.request('/api/admin/users', { headers: { 'x-admin-token': kept } });
+        assert.equal(r.status, 200);
+      }
+    } finally {
+      process.env.ADMIN_PASSWORD = savedPwd;
+    }
+  });
+
+  it('uses SQLite indexes for nickname lookups and formal user rank (seq) queries, and migrates legacy confirmations PK cleanly', () => {
+    const nickPlan = db
+      .prepare('EXPLAIN QUERY PLAN SELECT id FROM users WHERE nickname = ? COLLATE NOCASE')
+      .all('测试用户') as { detail: string }[];
+    assert.ok(
+      nickPlan.some((p) => p.detail.includes('idx_users_nickname_unique')),
+      `expected idx_users_nickname_unique in ${JSON.stringify(nickPlan)}`,
+    );
+
+    const seqPlan = db
+      .prepare(
+        "EXPLAIN QUERY PLAN SELECT COUNT(*) AS n FROM users WHERE is_guest = 0 AND created_at <= ? AND (created_at < ? OR id <= ?) AND id NOT IN ('system_admin', 'deleted_user')",
+      )
+      .all(1000, 1000, 'u1') as { detail: string }[];
+    assert.ok(
+      seqPlan.some((p) => p.detail.includes('idx_users_guest_created')),
+      `expected idx_users_guest_created in ${JSON.stringify(seqPlan)}`,
+    );
+
+    // 验证老库 confirmations(issue_id, user_id) 复合主键表平滑迁移至代理主键 + 局部唯一索引
+    db.prepare("INSERT INTO users (id, token, nickname, created_at) VALUES ('u_mig', '__revoked__m', '老库迁移测试', 1)").run();
+    db.prepare(
+      `INSERT INTO issues (id, user_id, lat, lng, title, city, district, category, description, photo, hidden, created_at, updated_at)
+       VALUES ('i_mig', 'u_mig', 39.9, 116.4, '迁移测试', '北京市', '朝阳区', '盲道被占用', 'd', 'issues/m.jpg', 0, 1, 1)`,
+    ).run();
+    db.exec(`
+      DROP TABLE confirmations;
+      CREATE TABLE confirmations (
+        issue_id TEXT NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id),
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (issue_id, user_id)
+      );
+      INSERT INTO confirmations (issue_id, user_id, created_at) VALUES ('i_mig', 'u_mig', 100);
+    `);
+    migrateConfirmationsTable();
+    const migratedCols = (db.prepare('PRAGMA table_info(confirmations)').all() as { name: string }[]).map((c) => c.name);
+    assert.ok(migratedCols.includes('id'));
+    assert.equal(
+      db.prepare("INSERT OR IGNORE INTO confirmations (issue_id, user_id, created_at) VALUES ('i_mig', 'u_mig', 101)").run().changes,
+      0,
+    );
+    assert.equal(
+      db.prepare("INSERT INTO confirmations (issue_id, user_id, created_at) VALUES ('i_mig', 'deleted_user', 102)").run().changes,
+      1,
+    );
+    assert.equal(
+      db.prepare("INSERT INTO confirmations (issue_id, user_id, created_at) VALUES ('i_mig', 'deleted_user', 103)").run().changes,
+      1,
+    );
+    assert.equal((db.prepare("SELECT COUNT(*) AS n FROM confirmations WHERE issue_id = 'i_mig'").get() as { n: number }).n, 3);
   });
 });

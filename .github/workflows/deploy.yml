@@ -13,6 +13,9 @@ on:
       - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: deploy-production
   cancel-in-progress: false
@@ -21,34 +24,51 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
           cache: 'npm'
       - run: npm ci --no-audit --no-fund
       - run: npm run check
+      - name: Run hermetic in-process smoke test
+        run: SMOKE_IN_PROCESS=1 npm run smoke -w server
 
   deploy:
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions: {}
     steps:
       - name: Configure SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
         run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          if [ -n "${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}" ]; then
-            printf '%s\n' "${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
-          else
-            ssh-keyscan -H "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
+          if [ -z "$DEPLOY_SSH_KEY" ] || [ -z "$DEPLOY_HOST" ]; then
+            echo "::error::DEPLOY_SSH_KEY and DEPLOY_HOST secrets must be configured"
+            exit 1
           fi
+          if [ -z "$DEPLOY_SSH_KNOWN_HOSTS" ]; then
+            echo "::error::DEPLOY_SSH_KNOWN_HOSTS secret must be configured (refusing unverified SSH host key)"
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
 
       - name: Pull, build, and restart Shunlu on server
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
         run: |
-          ssh -o StrictHostKeyChecking=accept-new root@"${{ secrets.DEPLOY_HOST }}" 'bash -se' <<'EOF'
+          ssh -o StrictHostKeyChecking=yes -o BatchMode=yes root@"$DEPLOY_HOST" 'bash -se' <<'EOF'
           cd /opt/shunlu
           mkdir -p backups releases
           TS=$(date -u +%Y-%m-%dT%H-%M-%SZ)
@@ -80,22 +100,51 @@ jobs:
             fi
             ls -1t backups/uploads-*.tar.gz 2>/dev/null | tail -n +8 | xargs -r rm -f
           fi
-          # 严格落实《隐私与数据说明》30 天离线备份最长留存承诺
-          find backups/ -maxdepth 1 -type f -mtime +30 -delete 2>/dev/null || true
+          # 严格落实《隐私与数据说明》30 天离线备份最长留存承诺（43200 分钟 = 30.0 天）
+          find backups/ -maxdepth 1 -type f -mmin +43200 -delete 2>/dev/null || true
 
           PREV_SHA=$(git rev-parse HEAD)
           OLD_LOCK=$(sha256sum package-lock.json | awk '{print $1}')
           LOCK_CHANGED=0
+          DIST_SWAPPED=0
+          SERVICE_RESTARTED=0
 
           rollback() {
             echo "DEPLOY_FAILED_ROLLING_BACK_TO_${PREV_SHA}"
             set +e
-            git reset --hard "$PREV_SHA"
-            if [ "$LOCK_CHANGED" = "1" ]; then
-              npm ci --no-audit --no-fund
+            rm -rf web/dist.next
+            local RB_OK=1
+            if ! git reset --hard "$PREV_SHA"; then
+              RB_OK=0
             fi
-            npm run build
-            systemctl restart shunlu
+            if [ "$RB_OK" = "1" ] && [ "$LOCK_CHANGED" = "1" ]; then
+              if ! npm ci --no-audit --no-fund; then
+                RB_OK=0
+              fi
+            fi
+            if [ "$RB_OK" = "1" ]; then
+              if [ "$DIST_SWAPPED" = "1" ] && [ -d web/dist.prev ]; then
+                rm -rf web/dist.failed
+                if mv web/dist web/dist.failed && mv web/dist.prev web/dist; then
+                  rm -rf web/dist.failed
+                else
+                  RB_OK=0
+                fi
+              elif [ "$DIST_SWAPPED" = "1" ] || [ ! -d web/dist ]; then
+                if ! (cd web && npx tsc --noEmit && rm -rf dist.next && npx vite build --outDir dist.next && rm -rf dist.prev && { [ ! -d dist ] || mv dist dist.prev; } && mv dist.next dist); then
+                  RB_OK=0
+                fi
+              fi
+            fi
+            if [ "$RB_OK" = "1" ]; then
+              if [ "$SERVICE_RESTARTED" = "1" ] || [ "$LOCK_CHANGED" = "1" ]; then
+                systemctl restart shunlu
+              else
+                echo "ROLLBACK_RESTORED_WITHOUT_RESTART"
+              fi
+            else
+              echo "ROLLBACK_FAILED_SKIPPING_RESTART" >&2
+            fi
           }
 
           git fetch origin main
@@ -105,9 +154,13 @@ jobs:
             LOCK_CHANGED=1
             npm ci --no-audit --no-fund || { rollback; exit 1; }
           fi
-          # 构建前在目标环境快速执行后端类型检查与前端生产构建
+          # 在独立目录 web/dist.next 预构建前端，避免构建期间清空 web/dist 导致线上 /assets/* 404
           npm run typecheck -w server || { rollback; exit 1; }
-          npm run build || { rollback; exit 1; }
+          (cd web && npx tsc --noEmit && rm -rf dist.next && npx vite build --outDir dist.next) || { rollback; exit 1; }
+          # 构建成功后原子替换 web/dist，并保留 web/dist.prev 供快速回滚
+          (cd web && rm -rf dist.prev && { [ ! -d dist ] || mv dist dist.prev; } && mv dist.next dist) || { rollback; exit 1; }
+          DIST_SWAPPED=1
+          SERVICE_RESTARTED=1
           systemctl restart shunlu || { rollback; exit 1; }
           OK=0
           for i in $(seq 1 20); do

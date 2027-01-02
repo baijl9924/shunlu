@@ -6,9 +6,23 @@ import { now } from './http.js';
 export const SESSION_TTL = 30 * 86400_000;
 export const ADMIN_TTL = 24 * 3600_000;
 export const MAX_USER_SESSIONS = 10;
+export const MAX_ADMIN_SESSIONS = 20;
 export const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD?.trim() || '';
 export const ADMIN_PASSWORD_VALID = !!ADMIN_PASSWORD && ADMIN_PASSWORD !== 'change-me';
-const ADMIN_PASSWORD_FP = ADMIN_PASSWORD_VALID ? hashToken(`admin_pwd:${ADMIN_PASSWORD}`) : '';
+
+export function getAdminPassword(): string {
+  return process.env.ADMIN_PASSWORD?.trim() || '';
+}
+
+export function isAdminPasswordValid(): boolean {
+  const pwd = getAdminPassword();
+  return !!pwd && pwd !== 'change-me';
+}
+
+function getAdminPasswordFp(): string {
+  const pwd = getAdminPassword();
+  return pwd && pwd !== 'change-me' ? hashToken(`admin_pwd:${pwd}`) : '';
+}
 
 const findSessionUserStmt = db.prepare(
   `SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
@@ -21,7 +35,13 @@ const insertSessionStmt = db.prepare('INSERT INTO sessions (token, user_id, crea
 const pruneUserExpiredSessionsStmt = db.prepare('DELETE FROM sessions WHERE user_id = ? AND expires_at <= ?');
 const evictOldestUserSessionsStmt = db.prepare(
   `DELETE FROM sessions WHERE user_id = ? AND token NOT IN (
-     SELECT token FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT ?
+     SELECT token FROM sessions WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?
+   )`,
+);
+const pruneExpiredAdminSessionsStmt = db.prepare('DELETE FROM admin_sessions WHERE expires_at <= ?');
+const evictOldestAdminSessionsStmt = db.prepare(
+  `DELETE FROM admin_sessions WHERE token NOT IN (
+     SELECT token FROM admin_sessions ORDER BY created_at DESC, rowid DESC LIMIT ?
    )`,
 );
 const insertAdminSessionStmt = db.prepare(
@@ -38,9 +58,10 @@ export function getUser(c: Context): User | null {
 export function isAdmin(c: Context): boolean {
   const user = getUser(c);
   if (user?.role === 'admin') return true;
+  if (!isAdminPasswordValid()) return false;
   const token = c.req.header('x-admin-token');
   if (!token) return false;
-  return !!findAdminSessionStmt.get(hashToken(token), now(), ADMIN_PASSWORD_FP);
+  return !!findAdminSessionStmt.get(hashToken(token), now(), getAdminPasswordFp());
 }
 
 export function createSession(userId: string): string {
@@ -53,8 +74,14 @@ export function createSession(userId: string): string {
 }
 
 export function createAdminSession(): string {
+  if (!isAdminPasswordValid()) {
+    throw new Error('ADMIN_PASSWORD is not configured');
+  }
   const token = newToken();
   const t = now();
-  insertAdminSessionStmt.run(hashToken(token), ADMIN_PASSWORD_FP, t, t + ADMIN_TTL);
+  const fp = getAdminPasswordFp();
+  pruneExpiredAdminSessionsStmt.run(t);
+  evictOldestAdminSessionsStmt.run(MAX_ADMIN_SESSIONS - 1);
+  insertAdminSessionStmt.run(hashToken(token), fp, t, t + ADMIN_TTL);
   return token;
 }

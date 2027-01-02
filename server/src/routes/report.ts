@@ -11,6 +11,7 @@ import { ISSUE_SELECT, loadVerifiedProfilesMap, publicIssue, walkthroughValidSql
 
 export const reportRoutes = new Hono();
 
+const AI_IP_HOURLY_LIMIT = Number(process.env.AI_IP_HOURLY_LIMIT || 120);
 const statsCache = new TtlLruCache<string, unknown>(4, 10_000);
 const leaderboardCache = new TtlLruCache<string, unknown>(64, 10_000);
 const useHotCache = () => process.env.SHUNLU_TEST_IN_MEMORY !== '1';
@@ -97,15 +98,15 @@ reportRoutes.get('/api/leaderboard', (c) => {
           SELECT user_id, CAST((created_at + 28800000) / 86400000 AS INTEGER) AS d, COUNT(*) AS day_cnt
           FROM issues
           WHERE hidden = 0 AND COALESCE(review_status, 'approved') = 'approved'
+            AND (@city = '' OR city = @city)
           GROUP BY user_id, d
         ),
         issue_pts AS (
-          SELECT i.user_id,
-                 COALESCE((SELECT SUM(MIN(day_cnt, 5)) FROM issue_daily id WHERE id.user_id = i.user_id), 0) AS capped_cnt,
-                 SUM(CASE WHEN @city = '' OR i.city = @city THEN 1 ELSE 0 END) AS city_cnt
-          FROM issues i
-          WHERE i.hidden = 0 AND COALESCE(i.review_status, 'approved') = 'approved'
-          GROUP BY i.user_id
+          SELECT user_id,
+                 SUM(MIN(day_cnt, 5)) AS capped_cnt,
+                 SUM(day_cnt) AS city_cnt
+          FROM issue_daily
+          GROUP BY user_id
         ),
         confirm_pts AS (
           SELECT i.user_id, COUNT(*) AS cnt
@@ -113,17 +114,22 @@ reportRoutes.get('/api/leaderboard', (c) => {
           JOIN issues i ON i.id = c.issue_id
           JOIN users cu ON cu.id = c.user_id
           WHERE i.hidden = 0 AND cu.is_guest = 0
+            AND (@city = '' OR i.city = @city)
           GROUP BY i.user_id
         ),
         report_pts AS (
           SELECT up.user_id, COUNT(DISTINCT up.issue_id) AS cnt
           FROM updates up JOIN issues i ON i.id = up.issue_id
-          WHERE up.type = 'reported' AND i.hidden = 0 GROUP BY up.user_id
+          WHERE up.type = 'reported' AND i.hidden = 0
+            AND (@city = '' OR i.city = @city)
+          GROUP BY up.user_id
         ),
         handle_pts AS (
           SELECT up.user_id, COUNT(DISTINCT up.issue_id) AS cnt
           FROM updates up JOIN issues i ON i.id = up.issue_id
-          WHERE up.type IN ('claimed','processing') AND i.user_id <> up.user_id AND i.hidden = 0 GROUP BY up.user_id
+          WHERE up.type IN ('claimed','processing') AND i.user_id <> up.user_id AND i.hidden = 0
+            AND (@city = '' OR i.city = @city)
+          GROUP BY up.user_id
         ),
         recheck_pts AS (
           SELECT up.user_id, COUNT(DISTINCT up.issue_id) AS cnt
@@ -131,6 +137,7 @@ reportRoutes.get('/api/leaderboard', (c) => {
           WHERE up.type IN ('fixed','recheck','fixed_claim')
             AND (up.type <> 'recheck' OR i.user_id <> up.user_id)
             AND i.hidden = 0
+            AND (@city = '' OR i.city = @city)
           GROUP BY up.user_id
         ),
         handled_city AS (
@@ -166,7 +173,6 @@ reportRoutes.get('/api/leaderboard', (c) => {
        LEFT JOIN recheck_pts rc ON rc.user_id = u.id
        LEFT JOIN handled_city hc ON hc.user_id = u.id
        WHERE u.is_guest = 0 AND u.id NOT IN ('system_admin', 'deleted_user')
-         AND (@city = '' OR COALESCE(ip.city_cnt, 0) > 0 OR COALESCE(hc.cnt, 0) > 0)
          AND (COALESCE(ip.capped_cnt, 0) * 10 + COALESCE(cp.cnt, 0) * 2 + COALESCE(rp.cnt, 0) * 5 + COALESCE(hp.cnt, 0) * 10 + COALESCE(rc.cnt, 0) * 20) > 0
        ORDER BY points DESC
        LIMIT 50`,
@@ -180,31 +186,40 @@ reportRoutes.get('/api/leaderboard', (c) => {
 
 // 同一份统计的并发请求共用生成任务。数据变化后即使旧请求较晚完成，也只会写入旧键；短暂失败冷却 60 秒防止上游抖动时雪崩重试。
 const pendingSummaries = new Map<string, Promise<string>>();
-const recentSummaryFallback = new Map<string, { summary: string; until: number }>();
+const recentSummaryFallback = new TtlLruCache<string, string>(128, 60_000);
 
-async function reportSummary(city: string, district: string, scope: string, stats: object) {
+async function reportSummary(
+  city: string,
+  district: string,
+  scope: string,
+  stats: object,
+  ip: string,
+): Promise<{ ok: true; summary: string } | { ok: false; status: 429; error: string }> {
   const mode = AI_MOCK ? 'mock' : process.env.QWEN_TEXT_MODEL || 'qwen-plus';
   const key = crypto.createHash('sha256').update(JSON.stringify([city, district, mode, stats])).digest('hex');
   const cached = db.prepare('SELECT summary FROM report_cache WHERE key = ? AND created_at >= ?')
     .get(key, now() - 86400_000) as { summary: string } | undefined;
-  if (cached) return cached.summary;
+  if (cached) return { ok: true, summary: cached.summary };
   const fb = recentSummaryFallback.get(key);
-  if (fb && fb.until > now()) return fb.summary;
+  if (fb !== undefined) return { ok: true, summary: fb };
   const pending = pendingSummaries.get(key);
-  if (pending) return pending;
+  if (pending) return { ok: true, summary: await pending };
+  if (!rateLimit(`ai:ip:${ip}`, AI_IP_HOURLY_LIMIT, 3600_000)) {
+    return { ok: false, status: 429, error: '当前网络 AI 报告生成请求过多，请稍后再试' };
+  }
   const task = summarizeCityWithMeta(scope, stats)
     .then(({ summary, isFallback }) => {
       if (!isFallback) {
         recentSummaryFallback.delete(key);
         db.prepare('INSERT OR REPLACE INTO report_cache (key, summary, created_at) VALUES (?, ?, ?)').run(key, summary, now());
       } else {
-        recentSummaryFallback.set(key, { summary, until: now() + 60_000 });
+        recentSummaryFallback.set(key, summary, 60_000);
       }
       return summary;
     })
     .finally(() => pendingSummaries.delete(key));
   pendingSummaries.set(key, task);
-  return task;
+  return { ok: true, summary: await task };
 }
 
 reportRoutes.get('/api/report', async (c) => {
@@ -262,10 +277,21 @@ reportRoutes.get('/api/report', async (c) => {
 
   let summary = '';
   if (total.n > 0) {
-    summary = await reportSummary(city, district, scope, {
-      total, closedLoop, byCategory, byDistrict,
-      top: top.map(t => ({ title: t.title, address: t.address, confirm: t.confirmCount, severity: t.severity })),
-    });
+    const sumRes = await reportSummary(
+      city,
+      district,
+      scope,
+      {
+        total,
+        closedLoop,
+        byCategory,
+        byDistrict,
+        top: top.map((t) => ({ title: t.title, address: t.address, confirm: t.confirmCount, severity: t.severity })),
+      },
+      clientIp(c),
+    );
+    if (!sumRes.ok) return c.json({ error: sumRes.error }, sumRes.status);
+    summary = sumRes.summary;
   }
   return c.json({ scope, total, closedLoop, byCategory, byDistrict, districtOptions, top, summary, generatedAt: now() });
 });

@@ -1,24 +1,5 @@
 export type ReportTotals = { n: number; fixed: number; processing?: number; reported: number; severe: number; users: number };
 
-export function calcHealth(t: ReportTotals) {
-  const n = Math.max(1, t.n);
-  const fixed = t.fixed || 0;
-  const processing = t.processing || 0;
-  const reported = t.reported || 0;
-  const severe = t.severe || 0;
-  const raw =
-    68 +
-    Math.round((fixed / n) * 28) +
-    Math.round((processing / n) * 14) +
-    Math.round((reported / n) * 8) -
-    Math.round((severe / n) * 22);
-  const score = Math.max(45, Math.min(98, raw));
-  if (score >= 85) return { score, grade: 'A 优良', color: '#047857', pill: 'border-emerald-200 bg-emerald-50 text-emerald-800' };
-  if (score >= 72) return { score, grade: 'B+ 良好', color: '#0e5fd8', pill: 'border-brand/25 bg-brand-soft text-brand' };
-  if (score >= 60) return { score, grade: 'B 待提升', color: '#b45309', pill: 'border-amber-200 bg-amber-50 text-amber-900' };
-  return { score, grade: 'C 需关注', color: '#dc2626', pill: 'border-red-200 bg-red-50 text-red-700' };
-}
-
 export function parseSummary(text: string) {
   const lines = text
     .split('\n')

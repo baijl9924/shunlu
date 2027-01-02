@@ -1,5 +1,5 @@
 import { Camera, FileBarChart2, Map, User, Wrench } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { appHomePath } from '../App';
 
@@ -9,13 +9,25 @@ const item =
 export default function BottomNav() {
   const nav = useNavigate();
   const [lifting, setLifting] = useState(false);
+  const timerRef = useRef<number | null>(null);
   const home = appHomePath();
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+  }, []);
 
   const cls = ({ isActive }: { isActive: boolean }) => `${item} ${isActive ? 'font-semibold text-brand' : 'text-slate-600'}`;
 
   function openCapture() {
+    if (timerRef.current !== null) return;
     setLifting(true);
-    window.setTimeout(() => {
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
       setLifting(false);
       nav('/capture');
     }, 90);

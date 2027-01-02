@@ -5,14 +5,29 @@ import {
   WALKTHROUGH_ELEVATOR_VALID_MS,
   WALKTHROUGH_STRUCTURAL_VALID_MS,
 } from '../../../shared/passability.js';
-import { getPilotZone, PILOT_ZONES, type PilotZoneConfig } from '../../../shared/pilot.js';
+import { PILOT_ZONES, type PilotZoneConfig } from '../../../shared/pilot.js';
 import { db, type IssueRow, type IssueStatus } from '../db.js';
 import { PASSABILITY_ROUTE_MS, scoreActionableIssue } from './recheck.js';
 import { boundingBox, distanceMeters, polylineBounds, type LatLng, type RouteCandidateIssue } from './spatial.js';
 
-/** SQL 端实测走通有效期判定（与前端 isWalkthroughCurrentlyValid 严格一致：无障碍电梯 7 天、结构性设施 180 天，含 60s 时钟偏移余量） */
+/** SQL 端实测走通有效期判定（与 loadVerifiedProfilesMap + isWalkthroughCurrentlyValid 严格一致：兼顾远程补充实测，无障碍电梯 7 天、结构性设施 180 天，含 60s 时钟偏移余量） */
 export function walkthroughValidSql(alias = 'i'): string {
-  return `(${alias}.user_verified_at IS NOT NULL AND (? - ${alias}.user_verified_at) BETWEEN -60000 AND (CASE WHEN ${alias}.category = '无障碍电梯故障' THEN ${WALKTHROUGH_ELEVATOR_VALID_MS} ELSE ${WALKTHROUGH_STRUCTURAL_VALID_MS} END))`;
+  const latestWalkthroughTs = `MAX(
+    COALESCE(${alias}.user_verified_at, 0),
+    COALESCE((
+      SELECT MAX(up.created_at)
+      FROM updates up
+      WHERE up.issue_id = ${alias}.id
+        AND up.type = 'user_verified'
+        AND up.verifier_profile IN ('wheelchair','blind','stroller','elderly')
+        AND up.created_at > COALESCE(
+          (SELECT MAX(r.created_at) FROM updates r
+           WHERE r.issue_id = ${alias}.id AND r.type IN ('reopened','walkthrough_failed','reset')),
+          0
+        )
+    ), 0)
+  )`;
+  return `COALESCE((? - NULLIF(${latestWalkthroughTs}, 0)) BETWEEN -60000 AND (CASE WHEN ${alias}.category = '无障碍电梯故障' THEN ${WALKTHROUGH_ELEVATOR_VALID_MS} ELSE ${WALKTHROUGH_STRUCTURAL_VALID_MS} END), 0)`;
 }
 
 export const ISSUE_SELECT = `
@@ -282,7 +297,7 @@ export function queryPriorFormalResolution(
               MAX(CASE WHEN up.ai_verdict = 'fixed' AND up.ai_confidence >= 75 THEN 1 ELSE 0 END) AS has_ai_ok
        FROM updates up JOIN users u ON u.id = up.user_id
        WHERE up.issue_id = ? AND up.type IN ('fixed','fixed_claim')
-         AND up.user_id <> ? AND u.is_guest = 0 AND u.id <> 'system_admin' AND up.created_at > ?`,
+         AND up.user_id <> ? AND u.is_guest = 0 AND u.id NOT IN ('system_admin', 'deleted_user') AND up.created_at > ?`,
     )
     .get(issueId, excludeUserId, sinceTs) as { n: number; has_ai_ok: number };
 
@@ -292,7 +307,7 @@ export function queryPriorFormalResolution(
           `SELECT up.ai_reason FROM updates up JOIN users u ON u.id = up.user_id
            WHERE up.issue_id = ? AND up.type IN ('fixed','fixed_claim')
              AND up.ai_verdict = 'fixed' AND up.ai_confidence >= 75
-             AND u.is_guest = 0 AND u.id <> 'system_admin' AND up.created_at > ?
+             AND u.is_guest = 0 AND u.id NOT IN ('system_admin', 'deleted_user') AND up.created_at > ?
            ORDER BY up.created_at DESC LIMIT 1`,
         )
         .get(issueId, sinceTs) as { ai_reason: string } | undefined)

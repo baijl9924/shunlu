@@ -1,7 +1,9 @@
 import { distanceMeters, gcj02ToWgs84, wgs84ToGcj02 } from '../../../shared/geo.js';
 import {
   getValidVerifiedProfiles,
+  normalizeVerifierProfile,
   type VerifiedProfileRecord,
+  type VerifierProfile,
 } from '../../../shared/passability.js';
 import {
   buildRouteSummary, classifyObstacleForProfile, compareAlongRoute, hasVerifiedClearOnCorridor,
@@ -204,13 +206,37 @@ export function mergeDuplicateRouteObstacles(
         ? g.reduce((a, b) => ((a.passAt || 0) <= (b.passAt || 0) ? a : b))
         : undefined;
       const pickedPass = freshBlocked || earliestPassable;
+      // 保留 24h–48h 内的可信确认时间，避免清空 >24h 的 passStatus 时把 30h 前刚复核过的动态占道误报成“超 48 小时未复核”
+      const latestTrustedPassAt =
+        g.reduce((max, x) => {
+          if (!x.passAt) return max;
+          if (x.passStatus === 'passable' && !x.passNearby) return max;
+          return Math.max(max, x.passAt);
+        }, 0) || null;
       const latestHandledAt = g.reduce((max, x) => Math.max(max, x.handledAt || 0), 0) || null;
       const latestCreatedAt = g.reduce((max, x) => Math.max(max, x.createdAt || 0), 0) || best.createdAt;
-      // 若同组任一已整改点位尚未经某人群实测，保守取各点位有效实测人群的交集（并取最早实测时间），防止遮蔽待实测隐患
-      const anyUnverifiedFixed = best.status === 'fixed' && g.some((x) => !x.userVerifiedAt);
+      // 若同组任一已整改点位尚未经某人群实测或已过期，保守取各点位实测人群的交集（并取最早实测时间），
+      // 并同步标量 userVerifiedAt / userVerifiedProfile，防止被 best 的旧标量字段复活。
       let mergedVerifiedProfiles: VerifiedProfileRecord[] | undefined;
+      let mergedUserVerifiedAt: number | null | undefined = best.userVerifiedAt;
+      let mergedUserVerifiedProfile: string | undefined = best.userVerifiedProfile;
+      let hasValidMergedVerify = false;
       if (best.status === 'fixed') {
-        const perItem = g.map((x) => getValidVerifiedProfiles(x, nowMs));
+        const rawProfilesOf = (x: RouteObstacle): VerifiedProfileRecord[] => {
+          const byProfile = new Map<VerifierProfile, number>();
+          if (Array.isArray(x.verifiedProfiles)) {
+            for (const rec of x.verifiedProfiles) {
+              if (!Number.isFinite(rec.at)) continue;
+              const prev = byProfile.get(rec.profile) ?? -Infinity;
+              if (rec.at > prev) byProfile.set(rec.profile, rec.at);
+            }
+          } else if (x.userVerifiedAt && Number.isFinite(x.userVerifiedAt)) {
+            const p = normalizeVerifierProfile(x.userVerifiedProfile);
+            if (p) byProfile.set(p, x.userVerifiedAt);
+          }
+          return [...byProfile.entries()].map(([profile, at]) => ({ profile, at }));
+        };
+        const perItem = g.map(rawProfilesOf);
         if (perItem.length === 1) {
           mergedVerifiedProfiles = perItem[0];
         } else if (perItem.every((list) => list.length > 0)) {
@@ -226,6 +252,16 @@ export function mergeDuplicateRouteObstacles(
         } else {
           mergedVerifiedProfiles = [];
         }
+        if (mergedVerifiedProfiles.length > 0) {
+          const latest = mergedVerifiedProfiles.reduce((a, b) => (b.at > a.at ? b : a));
+          mergedUserVerifiedAt = latest.at;
+          mergedUserVerifiedProfile = latest.profile;
+        } else {
+          mergedUserVerifiedAt = null;
+          mergedUserVerifiedProfile = '';
+        }
+        hasValidMergedVerify =
+          getValidVerifiedProfiles({ category: best.category, verifiedProfiles: mergedVerifiedProfiles }, nowMs).length > 0;
       }
 
       const merged: RouteObstacle = {
@@ -235,12 +271,13 @@ export function mergeDuplicateRouteObstacles(
         reportCount: g.length,
         createdAt: latestCreatedAt,
         handledAt: latestHandledAt,
-        userVerifiedAt: anyUnverifiedFixed ? null : best.userVerifiedAt,
-        userVerifiedProfile: anyUnverifiedFixed ? '' : best.userVerifiedProfile,
+        userVerifiedAt: mergedUserVerifiedAt,
+        userVerifiedProfile: mergedUserVerifiedProfile,
         verifiedProfiles: mergedVerifiedProfiles,
-        aiVerifiedFixed: anyUnverifiedFixed ? g.every((x) => !!x.aiVerifiedFixed) : best.aiVerifiedFixed,
+        aiVerifiedFixed:
+          best.status === 'fixed' && !hasValidMergedVerify ? g.every((x) => !!x.aiVerifiedFixed) : best.aiVerifiedFixed,
         passStatus: pickedPass?.passStatus ?? '',
-        passAt: pickedPass?.passAt ?? null,
+        passAt: pickedPass ? (pickedPass.passAt ?? null) : latestTrustedPassAt,
         passBy: pickedPass?.passBy ?? '',
         passNearby: pickedPass?.passNearby ?? false,
         passIsGuest: pickedPass?.passIsGuest ?? false,

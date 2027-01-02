@@ -1,7 +1,10 @@
 import { X } from 'lucide-react';
 import { useRef } from 'react';
 import { SEVERITY_TEXT } from '../../lib/api';
+import { useArrowNav } from '../../lib/useArrowNav';
 import { useModalDismiss } from '../../lib/useModalDismiss';
+
+const SEVERITY_OPTIONS = [1, 2, 3] as const;
 
 export type EditFormState = {
   title: string;
@@ -22,6 +25,12 @@ type Props = {
 export default function IssueEditModal({ form, categories, busy, onChange, onSubmit, onClose }: Props) {
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalDismiss(true, onClose, { containerRef: dialogRef });
+  const { getItemProps: getSeverityProps } = useArrowNav(
+    SEVERITY_OPTIONS,
+    form.severity as (typeof SEVERITY_OPTIONS)[number],
+    (s) => onChange({ ...form, severity: s }),
+    { disabled: busy },
+  );
 
   return (
     <div
@@ -61,12 +70,13 @@ export default function IssueEditModal({ form, categories, busy, onChange, onSub
         <div>
           <span id="edit-severity-label" className="text-sm font-semibold text-slate-700">影响程度</span>
           <div className="mt-1 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1" role="radiogroup" aria-labelledby="edit-severity-label">
-            {[1, 2, 3].map((s) => (
+            {SEVERITY_OPTIONS.map((s, idx) => (
               <button
                 key={s}
                 type="button"
                 role="radio"
                 aria-checked={form.severity === s}
+                {...getSeverityProps(s, idx)}
                 onClick={() => onChange({ ...form, severity: s })}
                 className={`min-h-10 rounded-lg text-sm font-semibold transition ${
                   form.severity === s ? 'bg-white text-brand shadow-xs' : 'text-slate-600'

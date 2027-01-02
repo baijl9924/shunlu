@@ -72,7 +72,7 @@ export default function CityPickerModal({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && query.trim()) onSelect(query.trim());
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing && query.trim()) onSelect(query.trim());
             }}
             aria-label="搜索城市名称"
             placeholder="输入城市名（如：长春市、杭州市）"

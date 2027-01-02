@@ -20,9 +20,15 @@ import { issueRoutes } from './routes/issues.js';
 import { reportRoutes } from './routes/report.js';
 
 const HASHED_ASSET_RE = /^\/assets\/[^/]+-[A-Za-z0-9_-]{8}\.(js|css|woff2?|png|jpe?g|svg|webp)$/i;
-const issuePhotoHiddenStmt = db.prepare('SELECT hidden FROM issues WHERE photo = ? LIMIT 1');
-const updatePhotoHiddenStmt = db.prepare(
-  'SELECT i.hidden FROM updates up JOIN issues i ON i.id = up.issue_id WHERE up.photo = ? LIMIT 1',
+const BACKUP_RETENTION_MS = 30 * 86400_000;
+const BACKUP_FILE_RE = /^(?:shunlu-.+\.db|uploads-.+\.tar\.gz)$/;
+const DEFAULT_BACKUP_DIR = path.resolve(import.meta.dirname, '../../backups');
+const issuePhotoPublicStmt = db.prepare('SELECT 1 FROM issues WHERE photo = ? AND hidden = 0 LIMIT 1');
+const updatePhotoPublicStmt = db.prepare(
+  'SELECT 1 FROM updates up JOIN issues i ON i.id = up.issue_id WHERE up.photo = ? AND i.hidden = 0 LIMIT 1',
+);
+const receiptPhotoPublicStmt = db.prepare(
+  'SELECT 1 FROM issues WHERE report_receipt_photo = ? AND hidden = 0 LIMIT 1',
 );
 
 function decodeUploadRelativePath(reqPath: string): string | null {
@@ -105,31 +111,35 @@ export function createApp(opts: { webDistDir?: string; apkFilePath?: string } = 
     return c.json({ error: '接口不存在' }, 404);
   });
 
-  // 静态上传图片：禁止直接访问 drafts 目录与已下架问题的关联图片，缺失文件直接返回 404（不回退 HTML）
+  // 静态上传图片：fail-closed，禁止直接访问 drafts 目录，非管理员仅可访问仍在库中且未下架的公开问题/进展/回执图片
   app.use('/uploads/*', async (c, next) => {
     const rel = decodeUploadRelativePath(c.req.path);
     if (!rel || rel === 'drafts' || rel.startsWith('drafts/')) {
       c.header('cache-control', 'no-store');
       return c.json({ error: '禁止直接访问草稿图片' }, 403);
     }
-    let hiddenRecord = false;
+    let isPublic = false;
     if (rel.startsWith('issues/')) {
-      const row = issuePhotoHiddenStmt.get(rel) as { hidden: number } | undefined;
-      hiddenRecord = row?.hidden === 1;
+      isPublic = !!issuePhotoPublicStmt.get(rel);
     } else if (rel.startsWith('updates/')) {
-      const row = updatePhotoHiddenStmt.get(rel) as { hidden: number } | undefined;
-      hiddenRecord = row?.hidden === 1;
+      isPublic = !!(updatePhotoPublicStmt.get(rel) || receiptPhotoPublicStmt.get(rel));
     }
-    if (hiddenRecord && !isAdmin(c)) {
+    if (!isPublic && !isAdmin(c)) {
       c.header('cache-control', 'no-store');
       return c.json({ error: '文件不存在' }, 404);
     }
     await next();
     if (c.res.status === 200 || c.res.status === 206) {
-      c.header('cache-control', hiddenRecord ? 'private, no-store' : 'public, no-cache');
+      c.header('cache-control', isPublic ? 'public, no-cache' : 'private, no-store');
     }
   });
-  app.use('/uploads/*', serveStatic({ root: path.relative(process.cwd(), path.resolve(UPLOAD_DIR, '..')) || '.' }));
+  app.use(
+    '/uploads/*',
+    serveStatic({
+      root: UPLOAD_DIR,
+      rewriteRequestPath: (p) => p.replace(/^\/uploads\/?/, ''),
+    }),
+  );
   app.all('/uploads/*', (c) => {
     c.header('cache-control', 'no-store');
     return c.json({ error: '文件不存在' }, 404);
@@ -286,14 +296,49 @@ export function createApp(opts: { webDistDir?: string; apkFilePath?: string } = 
   return app;
 }
 
-/** 定时清理过期草稿、满 7 天已删除记录及照片、过期会话、限流桶、地理缓存与超期无活跃记录的僵尸游客 */
-export function runMaintenanceCleanup(nowMs = now()): void {
+function sweepExpiredBackups(t: number, explicitBackupDir?: string): void {
+  const envBackupDir = process.env.BACKUP_DIR?.trim();
+  const backupDir = explicitBackupDir
+    ? path.resolve(explicitBackupDir)
+    : envBackupDir
+      ? path.resolve(envBackupDir)
+      : process.env.SHUNLU_TEST_IN_MEMORY === '1'
+        ? ''
+        : DEFAULT_BACKUP_DIR;
+  if (!backupDir) return;
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(backupDir, { withFileTypes: true });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+    console.error('[maintenance] failed to read backup directory:', backupDir, err);
+    return;
+  }
+  const cutoff = t - BACKUP_RETENTION_MS;
+  for (const entry of entries) {
+    if (!entry.isFile() || !BACKUP_FILE_RE.test(entry.name)) continue;
+    const full = path.join(backupDir, entry.name);
+    try {
+      const st = fs.statSync(full);
+      if (st.mtimeMs <= cutoff) {
+        fs.rmSync(full, { force: true });
+      }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        console.error('[maintenance] failed to purge expired backup:', full, err);
+      }
+    }
+  }
+}
+
+/** 定时清理过期草稿、满 7 天已删除记录及照片、满 30 天离线备份、过期会话、限流桶、地理缓存与超期无活跃记录的僵尸游客 */
+export function runMaintenanceCleanup(nowMs = now(), opts?: { backupDir?: string }): void {
   const t = nowMs;
   const filesToDelete: string[] = [];
   const purgeDb = db.transaction(() => {
     const old = db.prepare('SELECT id, photo FROM drafts WHERE created_at < ?').all(t - 86400_000) as { id: string; photo: string }[];
     if (old.length > 0) {
-      for (const d of old) if (d.photo) filesToDelete.push(d.photo);
+      for (const d of old) if (d.photo && !d.photo.includes('..')) filesToDelete.push(d.photo);
       db.prepare('DELETE FROM drafts WHERE created_at < ?').run(t - 86400_000);
     }
     // 彻底清理删除已满 7 天的记录及其关联照片文件（含主图、回执图及全部时间线附图）
@@ -326,9 +371,18 @@ export function runMaintenanceCleanup(nowMs = now()): void {
     ).run(t - 7 * 86400_000);
   });
   purgeDb();
+  const uploadRootPrefix = `${path.resolve(UPLOAD_DIR)}${path.sep}`;
   for (const rel of filesToDelete) {
-    fs.rmSync(path.join(UPLOAD_DIR, rel), { force: true });
+    if (!rel || rel.includes('..') || rel.includes('\0')) continue;
+    const full = path.resolve(UPLOAD_DIR, rel);
+    if (!full.startsWith(uploadRootPrefix)) continue;
+    try {
+      fs.rmSync(full, { force: true });
+    } catch (err) {
+      console.error('[maintenance] failed to remove upload file:', rel, err);
+    }
   }
+  sweepExpiredBackups(t, opts?.backupDir);
   pruneRateLimitBuckets(t);
   pruneGeoCaches(t);
 }

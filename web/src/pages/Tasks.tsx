@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import TaskCard from '../components/tasks/TaskCard';
 import { api, getPilotZone, type ActionableIssue, type ActionableResponse, type IssueStatus } from '../lib/api';
 import { useApp } from '../lib/store';
+import { useArrowNav } from '../lib/useArrowNav';
 import { useQuickPassability } from '../lib/useQuickPassability';
 
 type TabFilter = '' | 'need_confirm' | 'awaiting_verify' | IssueStatus;
@@ -19,6 +20,7 @@ const TABS: { id: TabFilter; label: string }[] = [
   { id: 'processing', label: '处理中' },
   { id: 'fixed', label: '已修好' },
 ];
+const TAB_IDS = TABS.map((t) => t.id);
 
 export default function Tasks() {
   const { userGeo, refreshGeo } = useApp();
@@ -43,6 +45,8 @@ export default function Tasks() {
     else p.delete('status');
     setSearchParams(p, { replace: true });
   }
+
+  const { getItemProps: getTabProps } = useArrowNav(TAB_IDS, filter, selectFilter);
 
   function clearPilotFilter() {
     const p = new URLSearchParams(searchParams);
@@ -166,7 +170,7 @@ export default function Tasks() {
 
         {/* 单行合并筛选标签（带实时计数，替代重复的 4 格 KPI 与二级胶囊） */}
         <div className="no-scrollbar -mx-4 mt-3 flex gap-1.5 overflow-x-auto px-4 pb-0.5" role="tablist" aria-label="按处理状态筛选">
-          {TABS.map((t) => {
+          {TABS.map((t, idx) => {
             const c = tabCount(t.id);
             const active = filter === t.id;
             return (
@@ -175,6 +179,7 @@ export default function Tasks() {
                 type="button"
                 role="tab"
                 aria-selected={active}
+                {...getTabProps(t.id, idx)}
                 onClick={() => selectFilter(t.id)}
                 className={`inline-flex min-h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3 text-sm font-semibold tabular-nums transition ${
                   active

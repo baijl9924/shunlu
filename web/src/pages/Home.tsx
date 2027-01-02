@@ -305,12 +305,21 @@ export default function Home() {
     if (first.city) setFocusLabel(first.city);
   }, [issues, userGeo, center]);
 
+  // O(1) ID 索引表（js-index-maps）
+  const issueById = useMemo(() => {
+    const map = new Map<string, Issue>();
+    for (const i of issues) map.set(i.id, i);
+    return map;
+  }, [issues]);
+
+  const selected = selectedId ? issueById.get(selectedId) || null : null;
+
   useEffect(() => {
-    if (!selectedId && !clusterIssues && !searchMode && !routeSession && !quickConfirmOpen) return;
+    if (!selected && !clusterIssues && !searchMode && !routeSession && !quickConfirmOpen) return;
     const dismissTop = () => {
       if (searchMode) closeSearch();
       else if (quickConfirmOpen) setQuickConfirmOpen(false);
-      else if (selectedId) setSelectedId(null);
+      else if (selected) setSelectedId(null);
       else if (clusterIssues) setClusterIssues(null);
       else if (routeSession) clearRoute();
     };
@@ -331,7 +340,7 @@ export default function Home() {
       window.removeEventListener('shunlu:back', onBack);
       window.removeEventListener('keydown', onKey);
     };
-  }, [selectedId, clusterIssues, searchMode, routeSession, quickConfirmOpen, closeSearch, clearRoute]);
+  }, [selected, clusterIssues, searchMode, routeSession, quickConfirmOpen, closeSearch, clearRoute]);
 
   const closeQuickConfirm = useCallback(() => setQuickConfirmOpen(false), []);
 
@@ -408,23 +417,15 @@ export default function Home() {
     };
   }, [routeSession, activeRouteReport]);
 
-  // O(1) ID 索引表（js-index-maps）
-  const issueById = useMemo(() => {
-    const map = new Map<string, Issue>();
-    for (const i of issues) map.set(i.id, i);
-    return map;
-  }, [issues]);
-
   const matchedIssues = kw ? issues : [];
   const matchedCities = useMemo(
     () => (kw ? dataCities.filter((c) => c.city.toLowerCase().includes(kw.toLowerCase())) : dataCities),
     [dataCities, kw],
   );
 
-  const selected = selectedId ? issueById.get(selectedId) || null : null;
-
   useEffect(() => {
     setClusterIssues(null);
+    setSelectedId(null);
   }, [category, kw]);
 
   const handleSelectIssue = useCallback((id: string) => {
@@ -554,7 +555,6 @@ export default function Home() {
           <MapLegendAndLocate
             onLocate={locateMe}
             needConfirmCount={actionable?.counts.needConfirm ?? 0}
-            processingCount={actionable?.counts.processing ?? stats?.processing ?? 0}
             onOpenQuickConfirm={
               (actionable?.needConfirm.length ?? 0) > 0 ? () => setQuickConfirmOpen(true) : undefined
             }
@@ -608,8 +608,8 @@ export default function Home() {
   return (
     <div className="relative min-h-full">
       {searchMode && (
-        <div className="fixed inset-0 z-40 overflow-y-auto bg-slate-950/35 p-3.5 pt-12 backdrop-blur-[1px]" onClick={closeSearch}>
-          <div className="mx-auto max-w-md" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-40 overflow-y-auto bg-slate-950/35 backdrop-blur-[1px]" onClick={closeSearch}>
+          <div className="safe-top mx-auto max-w-md px-3.5 pb-3.5 [--st-pad:0.5rem]" onClick={(e) => e.stopPropagation()}>
             <MapSearchPanel
               initialMode={searchMode}
               query={query}
@@ -680,7 +680,6 @@ export default function Home() {
         onProfileChange={setProfile}
         onClearRoute={clearRoute}
         needConfirmCount={actionable?.counts.needConfirm ?? 0}
-        processingCount={actionable?.counts.processing ?? stats?.processing ?? 0}
       />
     </div>
   );

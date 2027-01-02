@@ -37,6 +37,7 @@ const client = apiKey
       apiKey,
       baseURL: process.env.DASHSCOPE_BASE_URL || 'https://dashscope.aliyuncs.com/compatible-mode/v1',
       timeout: 45_000,
+      maxRetries: 0,
     })
   : null;
 
@@ -134,7 +135,7 @@ export function parseCompareResponse(raw: any): AiCompareResult {
   };
 }
 
-export async function analyzeImage(aiCanvasJpeg: Buffer): Promise<Analysis> {
+export async function analyzeImage(aiCanvasJpeg: Buffer, opts?: { signal?: AbortSignal }): Promise<Analysis> {
   if (!client) {
     await new Promise((r) => setTimeout(r, 1200));
     return parseAnalyzeResponse({
@@ -148,25 +149,31 @@ export async function analyzeImage(aiCanvasJpeg: Buffer): Promise<Analysis> {
       privacy_boxes: [],
     });
   }
-  const res = await client.chat.completions.create({
-    model: VL_MODEL,
-    temperature: 0.2,
-    max_tokens: 600,
-    messages: [
-      {
-        role: 'user',
-        content: [
-          { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${aiCanvasJpeg.toString('base64')}` } },
-          { type: 'text', text: ANALYZE_PROMPT },
-        ],
-      },
-    ],
-  });
+  const res = await client.chat.completions.create(
+    {
+      model: VL_MODEL,
+      temperature: 0.2,
+      max_tokens: 600,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${aiCanvasJpeg.toString('base64')}` } },
+            { type: 'text', text: ANALYZE_PROMPT },
+          ],
+        },
+      ],
+    },
+    { signal: opts?.signal },
+  );
   return parseAnalyzeResponse(extractJson(res.choices[0]?.message?.content || ''));
 }
 
 /** 复查照片审核与隐私检测：过滤无关/不当图片，并定位人脸与车牌以自动打码；异常时严格阻断（fail-closed）防止未打码公开 */
-export async function moderateRecheckImage(aiCanvasJpeg: Buffer): Promise<{ accept: boolean; reason: string; privacy_boxes: PrivacyBox[] }> {
+export async function moderateRecheckImage(
+  aiCanvasJpeg: Buffer,
+  opts?: { signal?: AbortSignal },
+): Promise<{ accept: boolean; reason: string; privacy_boxes: PrivacyBox[] }> {
   if (!client) return { accept: true, reason: '', privacy_boxes: [] };
   try {
     const res = await client.chat.completions.create(
@@ -187,7 +194,7 @@ export async function moderateRecheckImage(aiCanvasJpeg: Buffer): Promise<{ acce
           },
         ],
       },
-      { timeout: 30_000 },
+      { timeout: 30_000, signal: opts?.signal },
     );
     return parseRecheckModerationResponse(extractJson(res.choices[0]?.message?.content || ''));
   } catch (e) {
@@ -200,7 +207,10 @@ export async function moderateRecheckImage(aiCanvasJpeg: Buffer): Promise<{ acce
  * 工单受理回执截图审核与个人隐私（手机号、姓名、身份证号、人脸、车牌）打码检测：
  * 严格 fail-closed，拦截广告/引流二维码/色情暴力等无关或不当内容，同时定位截图上的敏感个人联系信息供自动打码。
  */
-export async function moderateReceiptImage(aiCanvasJpeg: Buffer): Promise<{ accept: boolean; reason: string; privacy_boxes: PrivacyBox[] }> {
+export async function moderateReceiptImage(
+  aiCanvasJpeg: Buffer,
+  opts?: { signal?: AbortSignal },
+): Promise<{ accept: boolean; reason: string; privacy_boxes: PrivacyBox[] }> {
   if (!client) return { accept: true, reason: '', privacy_boxes: [] };
   try {
     const res = await client.chat.completions.create(
@@ -221,7 +231,7 @@ export async function moderateReceiptImage(aiCanvasJpeg: Buffer): Promise<{ acce
           },
         ],
       },
-      { timeout: 30_000 },
+      { timeout: 30_000, signal: opts?.signal },
     );
     return parseRecheckModerationResponse(extractJson(res.choices[0]?.message?.content || ''));
   } catch (e) {
@@ -269,6 +279,7 @@ export async function compareBeforeAfterImage(
   originalCanvasJpeg: Buffer | null,
   recheckCanvasJpeg: Buffer,
   issueCtx: { category: string; title: string; description: string },
+  opts?: { signal?: AbortSignal },
 ): Promise<AiCompareResult> {
   if (!client) {
     if (originalCanvasJpeg) {
@@ -297,7 +308,7 @@ export async function compareBeforeAfterImage(
   }
 
   if (!originalCanvasJpeg) {
-    const mod = await moderateRecheckImage(recheckCanvasJpeg);
+    const mod = await moderateRecheckImage(recheckCanvasJpeg, opts);
     return {
       accept: mod.accept,
       reason: mod.reason,
@@ -349,7 +360,7 @@ export async function compareBeforeAfterImage(
           },
         ],
       },
-      { timeout: 38_000 },
+      { timeout: 38_000, signal: opts?.signal },
     );
     return parseCompareResponse(extractJson(res.choices[0]?.message?.content || ''));
   } catch (e) {
@@ -371,8 +382,11 @@ export type ReportInput = {
 
 const SEVERITY_TEXT: Record<number, string> = { 1: '造成不便', 2: '明显影响通行', 3: '存在安全隐患' };
 
-/** 拦截 AI 擅自编造具体法条号（如“第十七条”“第28条”）的正则 */
-const ARTICLE_NUMBER_RE = /第[一二三四五六七八九十百千万零两\d]+条/;
+const ARTICLE_NUM_PART = '[一二三四五六七八九十百千万零〇两\\d]+';
+/** 拦截 AI 擅自编造具体法条号（含全角数字、空格及并列法条如“第 99 条”“第９９条”“第二十六、二十八条”）的正则 */
+const ARTICLE_NUMBER_RE = new RegExp(
+  `第\\s*${ARTICLE_NUM_PART}(?:\\s*[、,，和及与至\\-—–~～]\\s*${ARTICLE_NUM_PART})*\\s*条`,
+);
 
 /**
  * 按问题分类硬编码《中华人民共和国无障碍环境建设法》（2023年9月1日施行）对应条文，
@@ -413,7 +427,8 @@ export function sanitizeAndAttachLegalClause(aiText: string | null | undefined, 
   // 模板会拼入用户标题/描述/地址，本身也须限长，避免超长输入原样落库公开放大
   const fallback = capText(templateReport(r), MAX_AI_REPORT_CHARS);
   const text = (aiText || '').trim();
-  if (!text || !text.includes('【姓名】') || !text.includes('【电话】') || ARTICLE_NUMBER_RE.test(text)) {
+  const normalizedText = text.normalize('NFKC');
+  if (!text || !text.includes('【姓名】') || !text.includes('【电话】') || ARTICLE_NUMBER_RE.test(normalizedText)) {
     return fallback;
   }
   if (!moderatePublicText(text).ok) return fallback;
@@ -423,7 +438,7 @@ export function sanitizeAndAttachLegalClause(aiText: string | null | undefined, 
   return full.length > MAX_AI_REPORT_CHARS ? fallback : full;
 }
 
-export async function generateReport(r: ReportInput): Promise<string> {
+export async function generateReport(r: ReportInput, opts?: { signal?: AbortSignal }): Promise<string> {
   const fallback = capText(templateReport(r), MAX_AI_REPORT_CHARS);
   if (!client) return fallback;
   const safeAddress = sanitizePromptData(r.address || '见附图', 120);
@@ -448,7 +463,7 @@ export async function generateReport(r: ReportInput): Promise<string> {
           },
         ],
       },
-      { timeout: 15_000 },
+      { timeout: 15_000, signal: opts?.signal },
     );
     return sanitizeAndAttachLegalClause(res.choices[0]?.message?.content, r);
   } catch {
@@ -456,7 +471,11 @@ export async function generateReport(r: ReportInput): Promise<string> {
   }
 }
 
-export async function summarizeCityWithMeta(scope: string, stats: any): Promise<{ summary: string; isFallback: boolean }> {
+export async function summarizeCityWithMeta(
+  scope: string,
+  stats: any,
+  opts?: { signal?: AbortSignal },
+): Promise<{ summary: string; isFallback: boolean }> {
   const n = Number(stats?.total?.n || 0);
   const safeScope = sanitizePromptData(scope, 48) || '当前范围';
   const fallback = `${safeScope}目前共汇总 ${n} 处市民随手拍记录。建议优先处置影响通行安全的高危点位，并针对高发问题开展定点巡查。\n1. 优先对标记为安全隐患的点位开展现场核查与限时整改。\n2. 针对盲道占用与坡道破损等高频问题，建立常态化巡检机制。\n3. 鼓励市民持续复查反馈，形成“发现—反映—整改”闭环。`;
@@ -490,7 +509,7 @@ export async function summarizeCityWithMeta(scope: string, stats: any): Promise<
           { role: 'user', content: `<city_stats>\n地区：${safeScope}\n数据：${JSON.stringify(safeStats)}\n</city_stats>` },
         ],
       },
-      { timeout: 25_000 },
+      { timeout: 25_000, signal: opts?.signal },
     );
     const text = res.choices[0]?.message?.content?.trim();
     if (!text || text.length > MAX_AI_SUMMARY_CHARS || !moderatePublicText(text).ok) {
@@ -502,6 +521,6 @@ export async function summarizeCityWithMeta(scope: string, stats: any): Promise<
   }
 }
 
-export async function summarizeCity(scope: string, stats: any): Promise<string> {
-  return (await summarizeCityWithMeta(scope, stats)).summary;
+export async function summarizeCity(scope: string, stats: any, opts?: { signal?: AbortSignal }): Promise<string> {
+  return (await summarizeCityWithMeta(scope, stats, opts)).summary;
 }

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
@@ -36,6 +36,19 @@ const PageFallback = (
 
 const KNOWN_APP_ROUTE_RE = /^\/(app|capture|issue|me|rank|report|tasks|pilot|admin)(\/|$)/;
 
+function getRouteMeta(normPath: string, isSite: boolean): { title: string; label: string } {
+  if (isSite) return { title: '顺路 · 城市无障碍路障记录与避障地图', label: '顺路官网' };
+  if (normPath === '/capture' || normPath.startsWith('/capture/')) return { title: '记录路障 · 顺路', label: '记录路障' };
+  if (normPath === '/issue' || normPath.startsWith('/issue/')) return { title: '路障详情 · 顺路', label: '路障详情' };
+  if (normPath === '/tasks' || normPath.startsWith('/tasks/')) return { title: '问题处理台 · 顺路', label: '问题处理台' };
+  if (normPath === '/report' || normPath.startsWith('/report/')) return { title: '无障碍体检报告 · 顺路', label: '无障碍体检报告' };
+  if (normPath === '/me' || normPath.startsWith('/me/')) return { title: '我的 · 顺路', label: '个人中心' };
+  if (normPath === '/rank' || normPath.startsWith('/rank/')) return { title: '排行榜 · 顺路', label: '排行榜' };
+  if (normPath === '/pilot' || normPath.startsWith('/pilot/')) return { title: '校园闭环试点 · 顺路', label: '校园闭环试点' };
+  if (normPath === '/admin' || normPath.startsWith('/admin/')) return { title: '问题处置工作台 · 顺路', label: '问题处置工作台' };
+  return { title: '无障碍地图 · 顺路', label: '无障碍地图' };
+}
+
 export default function App() {
   const { toast } = useApp();
   const loc = useLocation();
@@ -61,6 +74,24 @@ export default function App() {
   ref.current.path = loc.pathname;
   ref.current.nav = nav;
   ref.current.toast = toast;
+  const mainRef = useRef<HTMLElement>(null);
+  const prevPathRef = useRef(loc.pathname);
+  const [routeAnnouncement, setRouteAnnouncement] = useState('');
+
+  useEffect(() => {
+    const { title, label } = getRouteMeta(normPath, isSite);
+    document.title = title;
+    if (prevPathRef.current !== loc.pathname) {
+      prevPathRef.current = loc.pathname;
+      setRouteAnnouncement(`已进入${label}`);
+      if (!isSite) {
+        const rafId = window.requestAnimationFrame(() => {
+          mainRef.current?.focus({ preventScroll: true });
+        });
+        return () => window.cancelAnimationFrame(rafId);
+      }
+    }
+  }, [loc.pathname, normPath, isSite]);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -117,7 +148,15 @@ export default function App() {
 
   return (
     <div className={isFullPage ? (isAdmin ? 'safe-top min-h-full bg-surface' : 'min-h-full bg-surface') : 'mx-auto flex h-full max-w-md flex-col bg-surface shadow-xl'}>
-      <main key={loc.pathname} className={`${isFullPage ? '' : 'relative flex-1 overflow-y-auto'} ${isCapture ? 'capture-enter' : !isFullPage && !isAppHome ? 'page-enter' : ''}`}>
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {routeAnnouncement}
+      </div>
+      <main
+        ref={mainRef}
+        key={loc.pathname}
+        tabIndex={-1}
+        className={`outline-none ${isFullPage ? '' : 'relative flex-1 overflow-y-auto'} ${isCapture ? 'capture-enter' : !isFullPage && !isAppHome ? 'page-enter' : ''}`}
+      >
         <ErrorBoundary homePath={appHomePath()}>
           <Suspense fallback={PageFallback}>
             <Routes>

@@ -1,7 +1,10 @@
 import { Compass, Lock, ShieldCheck, User, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useApp, type AuthModalMode } from '../lib/store';
+import { useArrowNav } from '../lib/useArrowNav';
 import { useModalDismiss } from '../lib/useModalDismiss';
+
+const AUTH_TABS = ['register', 'login'] as const;
 
 /** 登录 / 注册 / 游客转正弹窗：支持一键免注册游客体验，并随时升级为正式账号保留全部记录与积分 */
 export default function Onboarding() {
@@ -35,6 +38,14 @@ export default function Onboarding() {
   }
 
   useModalDismiss(!!authModal, handleClose, { containerRef: dialogRef });
+  const { getItemProps: getAuthTabProps } = useArrowNav(
+    AUTH_TABS,
+    mode === 'login' ? 'login' : 'register',
+    (next) => {
+      setMode(next);
+      setErr('');
+    },
+  );
 
   if (!authModal) return null;
 
@@ -138,6 +149,7 @@ export default function Onboarding() {
               type="button"
               role="tab"
               aria-selected={mode === 'register'}
+              {...getAuthTabProps('register', 0)}
               onClick={() => (setMode('register'), setErr(''))}
               className={`relative z-10 min-h-10 rounded-lg py-2 text-base font-semibold transition-colors ${mode === 'register' ? 'text-brand' : 'text-slate-600'}`}
             >
@@ -147,6 +159,7 @@ export default function Onboarding() {
               type="button"
               role="tab"
               aria-selected={mode === 'login'}
+              {...getAuthTabProps('login', 1)}
               onClick={() => (setMode('login'), setErr(''))}
               className={`relative z-10 min-h-10 rounded-lg py-2 text-base font-semibold transition-colors ${mode === 'login' ? 'text-brand' : 'text-slate-600'}`}
             >

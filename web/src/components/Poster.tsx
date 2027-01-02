@@ -37,8 +37,8 @@ export default function Poster({ nickname, seq, level, issues, handled = 0, conf
     if (!url || sharing) return;
     setSharing(true);
     try {
-      await saveImageToGallery(url, 'shunlu-poster');
-      toast('已保存到相册');
+      const res = await saveImageToGallery(url, 'shunlu-poster', '我的顺路体检官海报');
+      if (res === 'saved') toast('已保存到相册');
     } catch {
       toast('保存失败，请点「分享给好友」发送');
     } finally {

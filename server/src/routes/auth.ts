@@ -29,7 +29,7 @@ async function registerFormalAccount(c: Context, opts: { pwdError: string; dupEr
   if (password.length < 6 || password.length > 64) return c.json({ error: opts.pwdError }, 400);
   if (!rateLimit(`reg:${clientIp(c)}`, 15, 3600_000)) return c.json({ error: opts.limitError }, 429);
 
-  const dup = db.prepare('SELECT id FROM users WHERE LOWER(nickname) = LOWER(?)').get(check.value);
+  const dup = db.prepare('SELECT id FROM users WHERE nickname = ? COLLATE NOCASE').get(check.value);
   if (dup) return c.json({ error: opts.dupError, code: 'NICKNAME_TAKEN' }, 409);
 
   const id = uid();
@@ -73,12 +73,16 @@ authRoutes.post('/api/auth/login', async (c) => {
   if (!name || !password) return c.json({ error: '请填写昵称和密码' }, 400);
   if (password.length > 64) return c.json({ error: '昵称或密码错误' }, 401);
   const ip = clientIp(c);
-  const rlName = name.slice(0, 32).toLowerCase();
-  if (!rateLimit(`login:ip:${ip}`, 30, 600_000) || !rateLimit(`login:${ip}:${rlName}`, 10, 600_000)) {
+  const rlName = name.normalize('NFKC').slice(0, 32).toLowerCase();
+  if (
+    !rateLimit(`login:ip:${ip}`, 30, 600_000) ||
+    !rateLimit(`login:${ip}:${rlName}`, 10, 600_000) ||
+    !rateLimit(`login:acct:${rlName}`, 15, 600_000)
+  ) {
     return c.json({ error: '尝试次数过多，请 10 分钟后再试' }, 429);
   }
 
-  const user = db.prepare('SELECT * FROM users WHERE LOWER(nickname) = LOWER(?)').get(name) as User | undefined;
+  const user = db.prepare('SELECT * FROM users WHERE nickname = ? COLLATE NOCASE').get(name) as User | undefined;
   if (!user || user.id === 'system_admin' || user.id === 'deleted_user') return c.json({ error: '昵称或密码错误' }, 401);
   if (user.is_guest) {
     return c.json({ error: '该昵称是临时访客账号，请在原设备点击「升级正式账号」设置昵称与密码' }, 400);
@@ -88,14 +92,27 @@ authRoutes.post('/api/auth/login', async (c) => {
   }
   if (!(await verifyPasswordAsync(password, user.password_hash))) return c.json({ error: '昵称或密码错误' }, 401);
 
-  const sessionToken = createSession(user.id);
+  // 事务内复核账号仍存在且密码哈希未在 scrypt 期间变更，避免签发旧密码会话或并发删号触发外键 500
+  const issueLoginSession = db.transaction(() => {
+    const fresh = db
+      .prepare(
+        "SELECT * FROM users WHERE id = ? AND is_guest = 0 AND password_hash = ? AND id NOT IN ('system_admin', 'deleted_user')",
+      )
+      .get(user.id, user.password_hash) as User | undefined;
+    if (!fresh) return null;
+    const sessionToken = createSession(fresh.id);
+    return { fresh, sessionToken };
+  });
+  const issued = issueLoginSession();
+  if (!issued) return c.json({ error: '账号状态已变更，请重新登录' }, 401);
+  const { fresh, sessionToken } = issued;
   return c.json({
-    id: user.id,
+    id: fresh.id,
     token: sessionToken,
-    nickname: user.nickname,
-    role: user.role,
-    verifiedRole: user.verified_role || '',
-    verifiedOrg: user.verified_org || '',
+    nickname: fresh.nickname,
+    role: fresh.role,
+    verifiedRole: fresh.verified_role || '',
+    verifiedOrg: fresh.verified_org || '',
     hasPassword: true,
     isGuest: false,
   });
@@ -142,6 +159,7 @@ authRoutes.post('/api/auth/upgrade', async (c) => {
   const user = getUser(c);
   if (!user) return c.json({ error: '未登录' }, 401);
   if (!user.is_guest) return c.json({ error: '当前已是正式账号' }, 400);
+  const currentToken = c.req.header('x-user-token') || '';
   const body = await c.req.json().catch(() => ({}));
   const check = validNickname(body.nickname);
   if (!check.ok) return c.json({ error: check.error }, 400);
@@ -151,25 +169,47 @@ authRoutes.post('/api/auth/upgrade', async (c) => {
   if (password.length < 6 || password.length > 64) return c.json({ error: '请设置 6–64 位登录密码' }, 400);
   if (!rateLimit(`reg:${clientIp(c)}`, 15, 3600_000)) return c.json({ error: '操作太频繁，请稍后再试' }, 429);
 
-  const dup = db.prepare('SELECT id FROM users WHERE LOWER(nickname) = LOWER(?) AND id <> ?').get(check.value, user.id);
+  const dup = db.prepare('SELECT id FROM users WHERE nickname = ? COLLATE NOCASE AND id <> ?').get(check.value, user.id);
   if (dup) return c.json({ error: '该昵称已被使用，请换一个昵称或切换「已有账号登录」', code: 'NICKNAME_TAKEN' }, 409);
 
   const pwdHash = await hashPasswordAsync(password);
+  const currentHash = hashToken(currentToken);
+  const ts = now();
+  type UpgradeOutcome = { ok: true; token: string } | { ok: false; status: 401 | 409; error: string };
+  let upgradeResult: UpgradeOutcome;
   try {
-    const syncUpgrade = db.transaction(() => {
-      db.prepare('UPDATE users SET nickname = ?, password_hash = ?, is_guest = 0 WHERE id = ?').run(
-        check.value,
-        pwdHash,
-        user.id,
-      );
+    const syncUpgrade = db.transaction((): UpgradeOutcome => {
+      const activeSess = db
+        .prepare('SELECT 1 FROM sessions WHERE token = ? AND user_id = ? AND expires_at > ?')
+        .get(currentHash, user.id, ts);
+      if (!activeSess) {
+        return { ok: false, status: 401, error: '当前登录已失效，请重新进入后再升级账号' };
+      }
+      const upd = db
+        .prepare('UPDATE users SET nickname = ?, password_hash = ?, is_guest = 0 WHERE id = ? AND is_guest = 1')
+        .run(check.value, pwdHash, user.id);
+      if (upd.changes !== 1) {
+        return { ok: false, status: 409, error: '该账号已升级或状态已变更，请刷新后重试' };
+      }
       syncDenormalizedNickname(user.id, check.value);
+      // 升级正式账号时轮换会话令牌，旧访客令牌立即作废
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
+      return { ok: true, token: createSession(user.id) };
     });
-    syncUpgrade();
+    upgradeResult = syncUpgrade();
   } catch {
     return c.json({ error: '该昵称已被使用，请换一个昵称', code: 'NICKNAME_TAKEN' }, 409);
   }
+  if (!upgradeResult.ok) return c.json({ error: upgradeResult.error }, upgradeResult.status);
   invalidateHotStatsCaches();
-  return c.json({ id: user.id, nickname: check.value, role: user.role, hasPassword: true, isGuest: false });
+  return c.json({
+    id: user.id,
+    token: upgradeResult.token,
+    nickname: check.value,
+    role: user.role,
+    hasPassword: true,
+    isGuest: false,
+  });
 });
 
 authRoutes.post('/api/auth/logout', (c) => {
@@ -236,7 +276,9 @@ authRoutes.get('/api/me', (c) => {
     ? 0
     : (
         db
-          .prepare("SELECT COUNT(*) AS n FROM users WHERE is_guest = 0 AND id NOT IN ('system_admin', 'deleted_user') AND (created_at < ? OR (created_at = ? AND id <= ?))")
+          .prepare(
+            "SELECT COUNT(*) AS n FROM users WHERE is_guest = 0 AND created_at <= ? AND (created_at < ? OR id <= ?) AND id NOT IN ('system_admin', 'deleted_user')",
+          )
           .get(user.created_at, user.created_at, user.id) as { n: number }
       ).n;
 
@@ -277,7 +319,7 @@ authRoutes.patch('/api/me', async (c) => {
   if (!check.ok) return c.json({ error: check.error }, 400);
   const renameMod = moderatePublicText(check.value, { fieldLabel: '昵称' });
   if (!renameMod.ok) return c.json({ error: renameMod.error }, 400);
-  const dup = db.prepare('SELECT id FROM users WHERE LOWER(nickname) = LOWER(?) AND id <> ?').get(check.value, user.id);
+  const dup = db.prepare('SELECT id FROM users WHERE nickname = ? COLLATE NOCASE AND id <> ?').get(check.value, user.id);
   if (dup) return c.json({ error: '该昵称已被其他用户使用，请换一个', code: 'NICKNAME_TAKEN' }, 409);
   const syncRename = db.transaction(() => {
     db.prepare('UPDATE users SET nickname = ? WHERE id = ?').run(check.value, user.id);
@@ -309,12 +351,27 @@ authRoutes.post('/api/me/password', async (c) => {
   }
   const nextHash = await hashPasswordAsync(next);
   const currentToken = c.req.header('x-user-token') || '';
-  const updatePwd = db.transaction(() => {
-    db.prepare('UPDATE users SET password_hash = ?, token = ? WHERE id = ?').run(nextHash, `__revoked__${user.id}`, user.id);
+  const currentHash = hashToken(currentToken);
+  const ts = now();
+  const updatePwd = db.transaction((): { ok: true } | { ok: false; status: 401 | 409; error: string } => {
+    const activeSess = db
+      .prepare('SELECT 1 FROM sessions WHERE token = ? AND user_id = ? AND expires_at > ?')
+      .get(currentHash, user.id, ts);
+    if (!activeSess) {
+      return { ok: false, status: 401, error: '当前登录已失效，请重新登录' };
+    }
+    const upd = db
+      .prepare('UPDATE users SET password_hash = ?, token = ? WHERE id = ? AND is_guest = 0 AND password_hash = ?')
+      .run(nextHash, `__revoked__${user.id}`, user.id, user.password_hash);
+    if (upd.changes !== 1) {
+      return { ok: false, status: 409, error: '账号密码已变更，请刷新后重试' };
+    }
     // 保留当前设备会话，同时注销该账号在其他设备上的全部旧会话
-    db.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').run(user.id, hashToken(currentToken));
+    db.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').run(user.id, currentHash);
+    return { ok: true };
   });
-  updatePwd();
+  const pwdRes = updatePwd();
+  if (!pwdRes.ok) return c.json({ error: pwdRes.error }, pwdRes.status);
   return c.json({ ok: true });
 });
 
@@ -328,6 +385,7 @@ authRoutes.post('/api/me/delete', async (c) => {
   if (!rateLimit(`del:${user.id}`, 10, 600_000) || !rateLimit(`delip:${clientIp(c)}`, 20, 600_000)) {
     return c.json({ error: '操作过于频繁，请 10 分钟后再试' }, 429);
   }
+  const currentToken = c.req.header('x-user-token') || '';
   const body = await c.req.json().catch(() => ({}));
   const mode = body.mode === 'delete_all' ? 'delete_all' : 'anonymize';
   if (!user.is_guest && user.password_hash) {
@@ -337,49 +395,93 @@ authRoutes.post('/api/me/delete', async (c) => {
     }
   }
   const filesToUnlink = new Set<string>();
+  const currentHash = hashToken(currentToken);
   const ts = now();
-  const purgeAccount = db.transaction(() => {
+  const purgeAccount = db.transaction((): { ok: true } | { ok: false; status: 401 | 409; error: string } => {
+    const activeSess = db
+      .prepare('SELECT 1 FROM sessions WHERE token = ? AND user_id = ? AND expires_at > ?')
+      .get(currentHash, user.id, ts);
+    if (!activeSess) {
+      return { ok: false, status: 401, error: '当前登录已失效，请重新登录后再操作' };
+    }
+    const freshUser = db
+      .prepare('SELECT id, is_guest, password_hash FROM users WHERE id = ? AND is_guest = ? AND password_hash = ?')
+      .get(user.id, user.is_guest, user.password_hash) as { id: string; is_guest: number; password_hash: string } | undefined;
+    if (!freshUser) {
+      return { ok: false, status: 409, error: '账号状态已变更，请刷新后重试' };
+    }
+
     for (const d of db.prepare('SELECT photo FROM drafts WHERE user_id = ?').all(user.id) as { photo: string }[]) {
       if (d.photo) filesToUnlink.add(d.photo);
     }
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
     db.prepare('DELETE FROM drafts WHERE user_id = ?').run(user.id);
     if (mode === 'delete_all') {
-      // 删除本人上传至他人点位时间线/工单回执的照片及工单号（本人创建的点位进入 7 天待物理清理窗口）
-      for (const u of db
-        .prepare("SELECT up.photo FROM updates up JOIN issues i ON i.id = up.issue_id WHERE up.user_id = ? AND i.user_id <> ? AND up.photo IS NOT NULL AND up.photo <> ''")
-        .all(user.id, user.id) as { photo: string }[]) {
-        filesToUnlink.add(u.photo);
-      }
-      for (const r of db
-        .prepare("SELECT report_receipt_photo FROM issues WHERE report_submitted_user_id = ? AND user_id <> ? AND report_receipt_photo <> ''")
-        .all(user.id, user.id) as { report_receipt_photo: string }[]) {
-        filesToUnlink.add(r.report_receipt_photo);
-      }
+      // 删除本人上传至他人点位时间线/工单回执的照片及工单号（本人创建的点位进入 7 天待物理清理窗口）；
+      // issues.report_receipt_photo 按本人实际上传的 updates.photo 路径精确匹配清理，避免误删他人上传的回执图或漏清已转手的回执图
+      const otherUpdatePhotos = (
+        db
+          .prepare(
+            "SELECT up.photo FROM updates up JOIN issues i ON i.id = up.issue_id WHERE up.user_id = ? AND i.user_id <> ? AND up.photo IS NOT NULL AND up.photo <> ''",
+          )
+          .all(user.id, user.id) as { photo: string }[]
+      ).map((u) => u.photo);
+      for (const p of otherUpdatePhotos) filesToUnlink.add(p);
       db.prepare(
         "UPDATE issues SET hidden = 1, review_status = 'deleted', deleted_at = ?, updated_at = ? WHERE user_id = ? AND deleted_at IS NULL",
       ).run(ts, ts, user.id);
-      db.prepare("UPDATE updates SET photo = NULL, ticket_no = '' WHERE user_id = ? AND issue_id NOT IN (SELECT id FROM issues WHERE user_id = ?)").run(
+      db.prepare(
+        "UPDATE updates SET photo = NULL, ticket_no = '' WHERE user_id = ? AND issue_id NOT IN (SELECT id FROM issues WHERE user_id = ?)",
+      ).run(user.id, user.id);
+      if (otherUpdatePhotos.length > 0) {
+        db.prepare(
+          "UPDATE issues SET report_receipt_photo = '' WHERE user_id <> ? AND report_receipt_photo IN (SELECT value FROM json_each(?))",
+        ).run(user.id, JSON.stringify(otherUpdatePhotos));
+      }
+      db.prepare("UPDATE issues SET report_ticket_no = '' WHERE report_submitted_user_id = ? AND user_id <> ?").run(
         user.id,
         user.id,
       );
-      db.prepare(
-        "UPDATE issues SET report_receipt_photo = '', report_ticket_no = '' WHERE report_submitted_user_id = ? AND user_id <> ?",
-      ).run(user.id, user.id);
     }
+
+    if (freshUser.is_guest) {
+      // 访客注销时直接清除其确认记录与无权重的 fixed_claim，绝不迁移至 deleted_user 洗白成正式账号权重或刷分
+      for (const u of db
+        .prepare("SELECT photo FROM updates WHERE user_id = ? AND type = 'fixed_claim' AND photo IS NOT NULL AND photo <> ''")
+        .all(user.id) as { photo: string }[]) {
+        filesToUnlink.add(u.photo);
+      }
+      db.prepare("DELETE FROM updates WHERE user_id = ? AND type = 'fixed_claim'").run(user.id);
+      db.prepare('DELETE FROM confirmations WHERE user_id = ?').run(user.id);
+    } else {
+      // 正式账号注销时保留所有确认记录与作者积分（confirmations 采用代理主键 + 非 deleted_user 局部唯一索引，多正式用户注销无主键碰撞）
+      db.prepare("UPDATE confirmations SET user_id = 'deleted_user' WHERE user_id = ?").run(user.id);
+    }
+
     db.prepare("UPDATE content_flags SET user_id = 'deleted_user' WHERE user_id = ?").run(user.id);
     db.prepare("UPDATE issues SET user_id = 'deleted_user' WHERE user_id = ?").run(user.id);
-    db.prepare("UPDATE issues SET handler_user_id = 'deleted_user', handler_name = '已注销用户' WHERE handler_user_id = ?").run(user.id);
+    // 非已整改点位解除已注销处理人的认领锁定，防止死号锁死 72 小时
+    db.prepare(
+      `UPDATE issues
+       SET handler_user_id = CASE WHEN status = 'fixed' THEN 'deleted_user' ELSE '' END,
+           handler_name = '已注销用户'
+       WHERE handler_user_id = ?`,
+    ).run(user.id);
     db.prepare("UPDATE issues SET pass_user_id = 'deleted_user', pass_by = '已注销用户' WHERE pass_user_id = ?").run(user.id);
     db.prepare("UPDATE issues SET user_verified_user_id = 'deleted_user', user_verified_by = '已注销用户' WHERE user_verified_user_id = ?").run(user.id);
     db.prepare("UPDATE issues SET report_submitted_user_id = 'deleted_user', report_submitted_by = '已注销用户' WHERE report_submitted_user_id = ?").run(user.id);
     db.prepare("UPDATE updates SET user_id = 'deleted_user', actor_name = CASE WHEN actor_name <> '' THEN '已注销用户' ELSE '' END WHERE user_id = ?").run(user.id);
-    db.prepare("INSERT OR IGNORE INTO confirmations (issue_id, user_id, created_at) SELECT issue_id, 'deleted_user', created_at FROM confirmations WHERE user_id = ?").run(user.id);
-    db.prepare('DELETE FROM confirmations WHERE user_id = ?').run(user.id);
-    db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
+    const delUser = db
+      .prepare('DELETE FROM users WHERE id = ? AND is_guest = ? AND password_hash = ?')
+      .run(user.id, user.is_guest, user.password_hash);
+    if (delUser.changes !== 1) {
+      throw new Error('USER_STATE_CHANGED');
+    }
     db.prepare('DELETE FROM report_cache').run();
+    return { ok: true };
   });
-  purgeAccount();
+  const delOutcome = purgeAccount();
+  if (!delOutcome.ok) return c.json({ error: delOutcome.error }, delOutcome.status);
   invalidateHotStatsCaches();
   for (const p of filesToUnlink) await removeUploadQuietly(p);
   return c.json({ ok: true, mode });

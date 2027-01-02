@@ -1,14 +1,11 @@
 import {
-  HANDLER_ROLES,
   isOfficialHandlerRole,
   isPassabilityFresh,
   isTrustedPassableForSafety,
   normalizeHandlerRole,
   normalizeVerifierProfile,
-  OFFICIAL_HANDLER_ROLES,
   ONSITE_VERIFY_RADIUS_M,
   PASSABILITY_ROUTE_MS,
-  PUBLIC_HANDLER_ROLES,
   VERIFIER_PROFILES,
   type HandlerRole,
   type IssueStatus,
@@ -253,7 +250,8 @@ export function decideHandleAction(input: HandleActionInput): HandleActionDecisi
       return { accepted: false, httpStatus: 400, error: '该问题已标为「已整改」；如现场复发请点击「问题复发·重开」' };
     }
     const nextStatus: IssueStatus = hasOfficialAuthority ? 'processing' : currentStatus;
-    if (hasLockedHandler && !isAdmin) {
+    const lockedForCaller = hasLockedHandler || (currentStatus === 'processing' && !hasOfficialAuthority);
+    if (lockedForCaller && !isAdmin) {
       if (!note && !hasPhoto) {
         return { accepted: false, httpStatus: 400, error: '该问题已有专人正在跟进，请填写补充说明或上传现场照片协同跟进' };
       }
@@ -289,11 +287,12 @@ export function decideHandleAction(input: HandleActionInput): HandleActionDecisi
       return { accepted: false, httpStatus: 400, error: '请填写具体的跟进说明（至少 4 个字）或上传现场照片' };
     }
     const nextStatus: IssueStatus = hasOfficialAuthority ? 'processing' : currentStatus;
+    const lockedForCaller = hasLockedHandler || (currentStatus === 'processing' && !hasOfficialAuthority);
     return {
       accepted: true,
       storedType: 'processing',
       nextStatus,
-      updateHandler: !hasLockedHandler || isAdmin,
+      updateHandler: !lockedForCaller || isAdmin,
       roleLabel,
       note: note || '已上传现场跟进照片',
       message: isGuest

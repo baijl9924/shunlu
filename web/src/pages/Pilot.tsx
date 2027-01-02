@@ -28,8 +28,10 @@ import {
   type Issue,
   type PilotOverview,
 } from '../lib/api';
+import { useArrowNav } from '../lib/useArrowNav';
 
 type PilotFilter = 'all' | 'verified' | 'awaiting' | 'active';
+const PILOT_FILTERS: readonly PilotFilter[] = ['all', 'verified', 'awaiting', 'active'];
 
 function closedLoopStage(item: Issue): number {
   if (isWalkthroughCurrentlyValid(item)) return 5;
@@ -54,6 +56,7 @@ export default function Pilot() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const ctrlRef = useRef<AbortController | null>(null);
+  const { getItemProps: getFilterTabProps } = useArrowNav(PILOT_FILTERS, filter, setFilter);
 
   const load = useCallback(() => {
     ctrlRef.current?.abort();
@@ -227,12 +230,13 @@ export default function Pilot() {
                   ['awaiting', `还没人走过 ${funnel?.awaitingVerify || 0}`],
                   ['active', `推进中 ${data.items.filter((i) => i.status !== 'fixed').length}`],
                 ] as const
-              ).map(([id, label]) => (
+              ).map(([id, label], idx) => (
                 <button
                   key={id}
                   type="button"
                   role="tab"
                   aria-selected={filter === id}
+                  {...getFilterTabProps(id, idx)}
                   onClick={() => setFilter(id)}
                   className={`min-h-9 shrink-0 rounded-full border px-3 text-sm font-semibold tabular-nums transition ${
                     filter === id

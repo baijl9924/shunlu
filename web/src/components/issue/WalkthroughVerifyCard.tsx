@@ -161,7 +161,19 @@ export default function WalkthroughVerifyCard({
     }
   }
 
-  const verifiedUpdate = [...issue.updates].reverse().find((u) => u.type === 'user_verified');
+  let lastResetIdx = -1;
+  for (let idx = issue.updates.length - 1; idx >= 0; idx--) {
+    if (
+      issue.updates[idx].type === 'reopened' ||
+      issue.updates[idx].type === 'walkthrough_failed' ||
+      issue.updates[idx].type === 'reset'
+    ) {
+      lastResetIdx = idx;
+      break;
+    }
+  }
+  const currentCycleUpdates = lastResetIdx >= 0 ? issue.updates.slice(lastResetIdx + 1) : issue.updates;
+  const verifiedUpdate = [...currentCycleUpdates].reverse().find((u) => u.type === 'user_verified');
   const canPassSelf = !selfResolverLocked;
   const effectivePassed = passed && canPassSelf;
   const allChecksChecked = checks.length >= currentProfileSpec.checks.length;

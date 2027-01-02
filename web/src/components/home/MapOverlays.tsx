@@ -2,9 +2,12 @@ import { AlertCircle, CheckCircle2, ChevronRight, Flag, Footprints, Info, List, 
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { assetUrl, formatFreshnessLine, isWalkthroughCurrentlyValid, shouldShowPassPill, STATUS_COLOR, UNVERIFIED_FIXED_COLOR, type Issue } from '../../lib/api';
+import { useArrowNav } from '../../lib/useArrowNav';
 import { useModalDismiss } from '../../lib/useModalDismiss';
 import CategoryIcon from '../CategoryIcon';
 import { PassabilityPill, StatusBadge, UserVerifiedBadge } from '../IssueCard';
+
+const VIEW_MODES = ['map', 'list'] as const;
 
 export type HomeStats = {
   issues: number;
@@ -76,6 +79,8 @@ export function MapTopBar({
   onViewChange: (v: 'map' | 'list') => void;
   onCategoryChange: (c: string) => void;
 }) {
+  const { getItemProps: getViewTabProps } = useArrowNav(VIEW_MODES, view, onViewChange);
+
   return (
     <>
       <div className="pointer-events-auto overflow-hidden rounded-2xl border border-slate-200/90 bg-white/96 shadow-sm backdrop-blur-sm">
@@ -120,6 +125,7 @@ export function MapTopBar({
               type="button"
               role="tab"
               aria-selected={view === 'map'}
+              {...getViewTabProps('map', 0)}
               onClick={() => onViewChange('map')}
               className={`relative z-10 flex min-h-9 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2.5 font-semibold transition-colors ${view === 'map' ? 'text-brand' : 'text-slate-600'}`}
             >
@@ -130,6 +136,7 @@ export function MapTopBar({
               type="button"
               role="tab"
               aria-selected={view === 'list'}
+              {...getViewTabProps('list', 1)}
               onClick={() => onViewChange('list')}
               className={`relative z-10 flex min-h-9 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2.5 font-semibold transition-colors ${view === 'list' ? 'text-brand' : 'text-slate-600'}`}
             >
@@ -221,7 +228,6 @@ export function MapLegendAndLocate({
 }: {
   onLocate: () => void;
   needConfirmCount?: number;
-  processingCount?: number;
   onOpenQuickConfirm?: () => void;
 }) {
   const [legendOpen, setLegendOpen] = useState(false);
@@ -238,7 +244,7 @@ export function MapLegendAndLocate({
             {LEGEND_ITEMS.map(({ key, label, glyph, color }) => (
               <span key={key} className="inline-flex items-center gap-1.5 whitespace-nowrap">
                 <span
-                  className="grid h-4 w-4 place-items-center rounded-full text-sm font-bold text-white"
+                  className="grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold leading-none text-white"
                   style={{ background: color }}
                   aria-hidden
                 >
@@ -298,7 +304,7 @@ export function MapLegendAndLocate({
 
 export function ClusterSheet({ items, onClose }: { items: Issue[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
-  useModalDismiss(true, onClose, { handleBack: false, containerRef: ref });
+  useModalDismiss(true, onClose, { handleBack: false, trapFocus: false, containerRef: ref });
 
   return (
     <div
@@ -407,7 +413,7 @@ export function IssuePreviewCard({
           </p>
         </div>
       </Link>
-      <div className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3">
+      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
         {issue.status !== 'fixed' && onQuickPassability && (
           <>
             <button
@@ -415,7 +421,7 @@ export function IssuePreviewCard({
               disabled={busyStatus !== null}
               onClick={() => trigger('passable')}
               aria-label={`确认「${issue.title}」现在可以走了`}
-              className="inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded-xl bg-teal-700 px-3 text-sm font-semibold text-white active:bg-teal-800 disabled:opacity-50"
+              className="inline-flex min-h-11 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-teal-700 px-3 text-sm font-semibold text-white active:bg-teal-800 disabled:opacity-50"
             >
               {busyStatus === 'passable' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
               现在可以走了
@@ -425,7 +431,7 @@ export function IssuePreviewCard({
               disabled={busyStatus !== null}
               onClick={() => trigger('blocked')}
               aria-label={`确认「${issue.title}」目前仍挡道`}
-              className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 text-sm font-semibold text-rose-800 active:bg-rose-100 disabled:opacity-50"
+              className="inline-flex min-h-11 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-rose-200 bg-rose-50 px-3 text-sm font-semibold text-rose-800 active:bg-rose-100 disabled:opacity-50"
             >
               {busyStatus === 'blocked' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <AlertCircle className="h-3.5 w-3.5" />}
               仍挡道
@@ -434,7 +440,7 @@ export function IssuePreviewCard({
         )}
         <Link
           to={`/issue/${issue.id}`}
-          className={`inline-flex min-h-11 items-center justify-center gap-0.5 rounded-xl px-3 text-sm font-semibold ${
+          className={`inline-flex min-h-11 items-center justify-center gap-0.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold ${
             issue.status !== 'fixed' && onQuickPassability
               ? 'border border-brand/25 bg-brand-soft text-brand'
               : 'w-full border border-brand/25 bg-brand-soft text-brand'

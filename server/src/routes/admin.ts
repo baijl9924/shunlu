@@ -7,7 +7,7 @@ import { db, type IssueRow, type IssueStatus } from '../db.js';
 import { clientIp, now, rateLimit, readImage, uid } from '../lib/http.js';
 import { ISSUE_SELECT, loadVerifiedProfilesMap, publicIssue } from '../lib/issues.js';
 import { moderateAndBlurUpdatePhoto, runTxWithPhotoCleanup } from '../lib/media.js';
-import { ADMIN_PASSWORD, ADMIN_PASSWORD_VALID, createAdminSession, getUser, isAdmin } from '../lib/session.js';
+import { createAdminSession, getAdminPassword, getUser, isAdmin, isAdminPasswordValid } from '../lib/session.js';
 import { invalidateHotStatsCaches } from './report.js';
 
 export const adminRoutes = new Hono();
@@ -311,12 +311,14 @@ function applyAdminDisposition(params: {
 }
 
 adminRoutes.post('/api/admin/login', async (c) => {
-  if (!ADMIN_PASSWORD_VALID) {
+  if (!isAdminPasswordValid()) {
     return c.json({ error: '服务端尚未配置安全的管理密码（ADMIN_PASSWORD），管理后台密码登录已禁用' }, 503);
   }
-  if (!rateLimit(`admin:${clientIp(c)}`, 10, 600_000)) return c.json({ error: '尝试次数过多，请 10 分钟后再试' }, 429);
+  if (!rateLimit(`admin:${clientIp(c)}`, 10, 600_000) || !rateLimit('admin:global', 60, 600_000)) {
+    return c.json({ error: '尝试次数过多，请 10 分钟后再试' }, 429);
+  }
   const { password } = await c.req.json().catch(() => ({}));
-  if (!safeEqual(String(password || ''), ADMIN_PASSWORD)) return c.json({ error: '密码错误' }, 401);
+  if (!safeEqual(String(password || ''), getAdminPassword())) return c.json({ error: '密码错误' }, 401);
   return c.json({ token: createAdminSession() });
 });
 

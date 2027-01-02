@@ -1,10 +1,86 @@
 import sharp from 'sharp';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-export const UPLOAD_DIR = path.resolve(import.meta.dirname, '../uploads');
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+function resolveUploadDir(): { dir: string; ephemeral: boolean } {
+  const configured = process.env.SHUNLU_UPLOAD_DIR?.trim();
+  if (configured) {
+    const dir = path.resolve(configured);
+    fs.mkdirSync(dir, { recursive: true });
+    return { dir, ephemeral: false };
+  }
+  if (process.env.SHUNLU_TEST_IN_MEMORY === '1') {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shunlu-uploads-'));
+    return { dir, ephemeral: true };
+  }
+  const dir = path.resolve(import.meta.dirname, '../uploads');
+  fs.mkdirSync(dir, { recursive: true });
+  return { dir, ephemeral: false };
+}
+
+const resolvedUpload = resolveUploadDir();
+export const UPLOAD_DIR = resolvedUpload.dir;
+if (resolvedUpload.ephemeral) {
+  process.on('exit', () => {
+    try {
+      fs.rmSync(UPLOAD_DIR, { recursive: true, force: true });
+    } catch {
+      /* ignore cleanup error on exit */
+    }
+  });
+}
+
+/** 仅允许常见光栅照片格式，拒绝 SVG / SVGZ 等矢量与嵌套解压炸弹 */
+export const ALLOWED_RASTER_FORMATS = new Set(['jpeg', 'png', 'webp', 'heif', 'avif']);
+const ALLOWED_ISOBMFF_BRANDS = new Set([
+  'heic',
+  'heix',
+  'hevc',
+  'hevx',
+  'heim',
+  'heis',
+  'hevm',
+  'hevs',
+  'mif1',
+  'msf1',
+  'avif',
+  'avis',
+]);
+export const UNSUPPORTED_IMAGE_FORMAT_ERROR = '请上传 JPG、PNG、WebP、HEIF/AVIF 格式的照片';
+
+/** 基于文件头魔数快速校验是否为允许的光栅照片，在解码前直接阻断 .svg / .svgz 等非光栅输入 */
+export function isAllowedRasterMagic(buf: Buffer): boolean {
+  if (!buf || buf.length < 12) return false;
+  // JPEG: FF D8 FF
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true;
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  ) {
+    return true;
+  }
+  // WebP: RIFF....WEBP
+  if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return true;
+  // HEIF / AVIF (ISO BMFF ftyp box)
+  if (buf.toString('ascii', 4, 8) === 'ftyp') {
+    const majorBrand = buf.toString('ascii', 8, 12).toLowerCase();
+    if (ALLOWED_ISOBMFF_BRANDS.has(majorBrand)) return true;
+    const boxSize = Math.min(buf.length, buf.readUInt32BE(0));
+    for (let off = 16; off + 4 <= boxSize; off += 4) {
+      if (ALLOWED_ISOBMFF_BRANDS.has(buf.toString('ascii', off, off + 4).toLowerCase())) return true;
+    }
+  }
+  return false;
+}
 
 /** 图片中的隐私区域，坐标为相对原图宽高的千分比（0-1000） */
 export type PrivacyBox = { type: 'face' | 'plate'; bbox: [number, number, number, number] };
@@ -14,8 +90,15 @@ export const AI_CANVAS = 1000;
 /** 解码像素上限（约 8000x8000）：12MB 压缩图可解出上亿像素（解压炸弹），须在解码前拒绝 */
 export const MAX_INPUT_PIXELS = 64_000_000;
 
-/** 规范化：按 EXIF 旋转、去掉元数据（含 GPS）、限制尺寸 */
+/** 规范化：先校验光栅照片魔数与元数据格式白名单，再按 EXIF 旋转、去元数据并限制尺寸 */
 export async function normalize(input: Buffer): Promise<{ buf: Buffer; width: number; height: number }> {
+  if (!isAllowedRasterMagic(input)) {
+    throw new Error(UNSUPPORTED_IMAGE_FORMAT_ERROR);
+  }
+  const meta = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS }).metadata();
+  if (!meta.format || !ALLOWED_RASTER_FORMATS.has(meta.format)) {
+    throw new Error(UNSUPPORTED_IMAGE_FORMAT_ERROR);
+  }
   const { data, info } = await sharp(input, { failOn: 'none', limitInputPixels: MAX_INPUT_PIXELS })
     .rotate()
     .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })

@@ -46,7 +46,7 @@ export function HandleProgressStepper({
           <li key={st.key} aria-current={current ? 'step' : undefined} className="text-center">
             <div aria-hidden className={`h-1.5 rounded-full transition-colors ${barColor}`} />
             <span
-              className={`mt-1.5 block truncate text-xs sm:text-sm ${
+              className={`mt-1.5 block text-xs leading-tight sm:text-sm ${
                 current ? 'font-bold text-ink' : active ? 'font-medium text-slate-700' : 'text-slate-500'
               }`}
             >

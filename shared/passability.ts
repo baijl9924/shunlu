@@ -148,6 +148,7 @@ export type VerifiedProfileRecord = {
 type PassSignal = {
   category: string;
   severity: number;
+  status?: string;
   passStatus?: '' | 'blocked' | 'passable';
   passAt?: number | null;
   passIsGuest?: boolean;
@@ -164,6 +165,21 @@ export function isTrustedPassableForSafety(
   return !!issue.passNearby;
 }
 
+/**
+ * 判断 1 秒「现在可以走了」轻确认是否允许把路障降级出活跃告警或评为绿色 smooth：
+ * 未整改的结构性物理破损（坡道破损/过陡、盲道断头、无扶手、电梯故障等）不会因单次现场按键确认自行修复，
+ * 必须走整改核验与对应人群实地走通闭环，严禁降级为绿色 smooth。
+ */
+export function canPassableDowngradeObstacle(
+  issue: PassSignal,
+  windowMs = PASSABILITY_FRESH_MS,
+  nowMs = Date.now(),
+): boolean {
+  if (!isTrustedPassableForSafety(issue, windowMs, nowMs)) return false;
+  if (issue.status !== 'fixed' && isStructuralHazard(issue.category)) return false;
+  return true;
+}
+
 /** 提取某问题点当前仍处于有效期内的实测人群记录 */
 export function getValidVerifiedProfiles(
   issue: {
@@ -176,7 +192,7 @@ export function getValidVerifiedProfiles(
 ): VerifiedProfileRecord[] {
   const ttl = walkthroughValidMs(issue.category);
   const raw: VerifiedProfileRecord[] = [];
-  if (Array.isArray(issue.verifiedProfiles) && issue.verifiedProfiles.length > 0) {
+  if (Array.isArray(issue.verifiedProfiles)) {
     raw.push(...issue.verifiedProfiles);
   } else if (issue.userVerifiedAt) {
     const p = normalizeVerifierProfile(issue.userVerifiedProfile);
@@ -227,8 +243,9 @@ export function hasExpiredWalkthrough(
   },
   nowMs = Date.now(),
 ): boolean {
-  const hasAny =
-    (Array.isArray(issue.verifiedProfiles) && issue.verifiedProfiles.length > 0) || !!issue.userVerifiedAt;
+  const hasAny = Array.isArray(issue.verifiedProfiles)
+    ? issue.verifiedProfiles.length > 0
+    : !!issue.userVerifiedAt;
   return hasAny && getValidVerifiedProfiles(issue, nowMs).length === 0;
 }
 

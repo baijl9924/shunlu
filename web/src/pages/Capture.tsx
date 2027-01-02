@@ -52,6 +52,7 @@ export default function Capture() {
   const analyzeCtrlRef = useRef<AbortController | null>(null);
   const submittingRef = useRef(false);
   const mountedRef = useRef(true);
+  const headerBackRef = useRef<() => void>(() => {});
 
   function trackBlobUrl(url: string) {
     if (url.startsWith('blob:')) blobUrlsRef.current.add(url);
@@ -89,12 +90,12 @@ export default function Capture() {
   }, [dupModalOpen]);
 
   useEffect(() => {
-    if (step !== 'confirm' || dupModalOpen || discardAction) return;
+    if ((step !== 'confirm' && step !== 'analyzing' && step !== 'submitting') || dupModalOpen || discardAction) return;
     const onBack = (e: Event) => {
       if (e.defaultPrevented) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      setDiscardAction('leave');
+      headerBackRef.current();
     };
     window.addEventListener('shunlu:back', onBack);
     return () => window.removeEventListener('shunlu:back', onBack);
@@ -357,6 +358,7 @@ export default function Capture() {
     }
     leavePage();
   }
+  headerBackRef.current = handleHeaderBack;
 
   function confirmDiscard() {
     const action = discardAction;

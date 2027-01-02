@@ -3,8 +3,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { issueStatusColor, type Issue, type PlaceItem } from '../../lib/api';
 import { distanceMeters, formatDistance } from '../../lib/geo';
 import { MOBILITY_PROFILES, type MobilityProfile, type RoutePoint } from '../../lib/route';
+import { useArrowNav } from '../../lib/useArrowNav';
 import { useModalDismiss } from '../../lib/useModalDismiss';
 import { usePlaceSearch } from '../../lib/usePlaceSearch';
+
+const SEARCH_MODES = ['search', 'route'] as const;
+const PROFILE_IDS = MOBILITY_PROFILES.map((p) => p.id);
 
 export type CitySummary = { city: string; count: number; lat: number; lng: number };
 
@@ -77,6 +81,8 @@ export default function MapSearchPanel({
   const kw = query.trim();
   const routeKw = (activeField === 'origin' ? originInput : destInput).trim();
   const profileIdx = Math.max(0, MOBILITY_PROFILES.findIndex((p) => p.id === profile));
+  const { getItemProps: getModeTabProps } = useArrowNav(SEARCH_MODES, mode, setMode);
+  const { getItemProps: getProfileProps } = useArrowNav(PROFILE_IDS, profile, onProfileChange);
 
   useEffect(() => {
     setMode(initialMode);
@@ -218,6 +224,7 @@ export default function MapSearchPanel({
             type="button"
             role="tab"
             aria-selected={mode === 'search'}
+            {...getModeTabProps('search', 0)}
             disabled={routeLoading}
             onClick={() => setMode('search')}
             className={`relative z-10 inline-flex min-h-9 items-center justify-center gap-1 whitespace-nowrap rounded-[10px] px-3 font-semibold transition-colors ${
@@ -231,6 +238,7 @@ export default function MapSearchPanel({
             type="button"
             role="tab"
             aria-selected={mode === 'route'}
+            {...getModeTabProps('route', 1)}
             onClick={() => setMode('route')}
             className={`relative z-10 inline-flex min-h-9 items-center justify-center gap-1 whitespace-nowrap rounded-[10px] px-3 font-semibold transition-colors ${
               mode === 'route' ? 'text-ink' : 'text-slate-600'
@@ -380,7 +388,7 @@ export default function MapSearchPanel({
                 className="pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(25%-1px)] rounded-[10px] bg-white shadow-xs transition-transform duration-200 ease-out"
                 style={{ transform: `translateX(${profileIdx * 100}%)` }}
               />
-              {MOBILITY_PROFILES.map((item) => {
+              {MOBILITY_PROFILES.map((item, idx) => {
                 const active = profile === item.id;
                 return (
                   <button
@@ -388,6 +396,7 @@ export default function MapSearchPanel({
                     type="button"
                     role="radio"
                     aria-checked={active}
+                    {...getProfileProps(item.id, idx)}
                     onClick={() => onProfileChange(item.id)}
                     className={`relative z-10 min-h-9 rounded-[10px] font-semibold transition-colors ${
                       active ? 'text-brand' : 'text-slate-600'

@@ -5,26 +5,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import sharp from 'sharp';
 
-let ephemeralServer: Server | null = null;
-let ephemeralCleanup: (() => void) | null = null;
 let BASE = process.env.BASE || 'http://localhost:8787';
-
-if (process.env.SMOKE_IN_PROCESS === '1') {
-  process.env.SHUNLU_TEST_IN_MEMORY = '1';
-  process.env.DASHSCOPE_API_KEY = '';
-  process.env.SMOKE_ADMIN_PASSWORD ||= 'smoke-strong-admin-pwd-2026';
-  process.env.ADMIN_PASSWORD ||= process.env.SMOKE_ADMIN_PASSWORD;
-  const { createApp, runMaintenanceCleanup } = await import('./app.js');
-  const app = createApp();
-  ephemeralCleanup = () => runMaintenanceCleanup(Date.now() + 9 * 86400_000);
-  await new Promise<void>((resolve) => {
-    ephemeralServer = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 }, (info) => {
-      BASE = `http://127.0.0.1:${(info as AddressInfo).port}`;
-      resolve();
-    }) as unknown as Server;
-  });
-}
-
 let token = '';
 
 async function rawCall(path: string, init: RequestInit & { json?: unknown } = {}) {
@@ -69,12 +50,34 @@ async function makeSceneImg(seed: number) {
     .toBuffer();
 }
 
-const img = await makeSceneImg(1);
 const form = (fields: Record<string, string | Blob>) => {
   const fd = new FormData();
   for (const [k, v] of Object.entries(fields)) fd.append(k, v);
   return fd;
 };
+
+async function runSmoke() {
+  let ephemeralServer: Server | null = null;
+  let ephemeralCleanup: (() => void) | null = null;
+  try {
+    if (process.env.SMOKE_IN_PROCESS === '1') {
+      process.env.SHUNLU_TEST_IN_MEMORY = '1';
+      process.env.DASHSCOPE_API_KEY = '';
+      process.env.SMOKE_ADMIN_PASSWORD ||= 'smoke-strong-admin-pwd-2026';
+      process.env.ADMIN_PASSWORD ||= process.env.SMOKE_ADMIN_PASSWORD;
+      const { createApp, runMaintenanceCleanup } = await import('./app.js');
+      const app = createApp();
+      ephemeralCleanup = () => runMaintenanceCleanup(Date.now() + 9 * 86400_000);
+      ephemeralServer = await new Promise<Server>((resolve) => {
+        let srv: Server;
+        srv = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 }, (info) => {
+          BASE = `http://127.0.0.1:${(info as AddressInfo).port}`;
+          queueMicrotask(() => resolve(srv));
+        }) as unknown as Server;
+      });
+    }
+
+    const img = await makeSceneImg(1);
 
 const tag = String(Date.now()).slice(-5);
 const nameA = `Alice_${tag}`;
@@ -271,7 +274,7 @@ assert.equal(
 );
 
 // 清理第 8 节创建的记录
-token = guest.token;
+token = up.token || guest.token;
 for (const gid of guestIssueIds) await ok(`/api/issues/${gid}`, { method: 'DELETE' });
 token = uA.token;
 await ok(`/api/issues/${targetIssue.id}`, { method: 'DELETE' });
@@ -767,8 +770,22 @@ await ok(`/api/issues/${rIssue2.id}`, { method: 'DELETE' });
 await ok(`/api/issues/${hIssue.id}`, { method: 'DELETE' });
 await ok(`/api/issues/${fixedTarget.id}`, { method: 'DELETE' });
 
-console.log('✅ 权限控制、防重复、AI 前后对比验真、出门前查顺路、顺手确认通行与问题处理全闭环测试全部通过！');
-if (ephemeralCleanup) ephemeralCleanup();
-if (ephemeralServer) {
-  await new Promise<void>((resolve) => (ephemeralServer as Server).close(() => resolve()));
+    console.log('✅ 权限控制、防重复、AI 前后对比验真、出门前查顺路、顺手确认通行与问题处理全闭环测试全部通过！');
+  } finally {
+    try {
+      ephemeralCleanup?.();
+    } catch (err) {
+      console.error('smoke cleanup failed:', err);
+    }
+    if (ephemeralServer) {
+      const srv = ephemeralServer;
+      ephemeralServer = null;
+      await new Promise<void>((resolve) => {
+        srv.close(() => resolve());
+        srv.closeAllConnections?.();
+      });
+    }
+  }
 }
+
+await runSmoke();

@@ -240,18 +240,103 @@ const API_BASE = (import.meta.env?.VITE_API_BASE as string | undefined) || '';
 export const assetUrl = (p: string) => (p.startsWith('http') ? p : API_BASE + p);
 
 const TOKEN_KEY = 'shunlu.token';
-export const getToken = () => localStorage.getItem(TOKEN_KEY) || '';
-export const setToken = (t: string) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
+const ADMIN_TOKEN_KEY = 'shunlu.admin';
+
+export const getToken = () => {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_KEY) || '' : '';
+  } catch {
+    return '';
+  }
+};
+export const setToken = (t: string) => {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (t) localStorage.setItem(TOKEN_KEY, t);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // 忽略存储受限环境
+  }
+};
+
+function getAdminToken() {
+  try {
+    return typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(ADMIN_TOKEN_KEY) || '' : '';
+  } catch {
+    return '';
+  }
+}
+
+type UnauthorizedListener = () => void;
+const unauthorizedListeners = new Set<UnauthorizedListener>();
+
+/** 订阅用户会话 401 失效事件（供 store 同步清理前端登录态） */
+export function onUnauthorized(listener: UnauthorizedListener): () => void {
+  unauthorizedListeners.add(listener);
+  return () => {
+    unauthorizedListeners.delete(listener);
+  };
+}
+
+function isUserSessionPath(path: string): boolean {
+  const clean = path.split('?')[0];
+  if (clean === '/api/auth/login' || clean === '/api/auth/register' || clean === '/api/auth/guest') return false;
+  if (clean.startsWith('/api/admin/')) return false;
+  return true;
+}
+
+/**
+ * 统一处理 HTTP 401 响应：
+ * - 普通已登录接口返回 401 且当前 token 未被新登录替换时，自动清理过期 token/admin 令牌并通知 store 退出登录态
+ * - 管理后台接口（非 login）返回 401 时仅清理过期 admin 令牌，避免误清普通用户会话
+ * - 登录密码错误（/api/auth/login、/api/admin/login）不触发会话清理
+ */
+export function handleUnauthorizedResponse(path: string, sentToken: string, sentAdmin = ''): boolean {
+  const clean = path.split('?')[0];
+  if (clean.startsWith('/api/admin/') && clean !== '/api/admin/login') {
+    if (sentAdmin && getAdminToken() === sentAdmin) {
+      try {
+        sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+      } catch {
+        // 忽略存储受限环境
+      }
+    }
+    return false;
+  }
+  if (!sentToken || !isUserSessionPath(path)) return false;
+  if (getToken() !== sentToken) return false;
+  setToken('');
+  try {
+    if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('shunlu.nickname');
+      localStorage.removeItem('shunlu.isGuest');
+    }
+  } catch {
+    // 忽略存储受限环境
+  }
+  for (const fn of unauthorizedListeners) {
+    try {
+      fn();
+    } catch {
+      // 忽略单个订阅方异常
+    }
+  }
+  return true;
+}
 
 /** 带用户/管理员鉴权头拉取私有图片（如草稿预览图、管理后台待复核图）并返回本地 Object URL */
 export async function fetchAuthedBlobUrl(path: string, signal?: AbortSignal): Promise<string> {
   const headers: Record<string, string> = {};
   const token = getToken();
   if (token) headers['x-user-token'] = token;
-  const admin = sessionStorage.getItem('shunlu.admin');
+  const admin = getAdminToken();
   if (admin) headers['x-admin-token'] = admin;
   const url = path.startsWith('http') ? path : API_BASE + path;
   const res = await fetch(url, { headers, signal });
+  if (res.status === 401) {
+    handleUnauthorizedResponse(path, token, admin);
+  }
   if (!res.ok) throw new Error('图片加载失败');
   return URL.createObjectURL(await res.blob());
 }
@@ -260,7 +345,7 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
   const headers: Record<string, string> = { ...(init.headers as Record<string, string>) };
   const token = getToken();
   if (token) headers['x-user-token'] = token;
-  const admin = sessionStorage.getItem('shunlu.admin');
+  const admin = getAdminToken();
   if (admin) headers['x-admin-token'] = admin;
   let body = init.body;
   if (init.json !== undefined) {
@@ -272,6 +357,9 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
     if (init.signal?.aborted) throw e;
     return {};
   });
+  if (res.status === 401) {
+    handleUnauthorizedResponse(path, token, admin);
+  }
   if (!res.ok) throw new Error(data.error || `请求失败（${res.status}）`);
   return data as T;
 }

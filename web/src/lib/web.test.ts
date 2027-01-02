@@ -1,16 +1,21 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { distanceMeters, formatDistance, gcj02ToWgs84, wgs84ToGcj02 } from '../../../shared/geo';
-import { calcHealth, parseSummary, ratePercent } from '../components/report/HealthCard';
+import { parseSummary, ratePercent } from '../components/report/HealthCard';
 import {
   formatElapsedZh,
   formatFreshnessLine,
+  getToken,
+  handleUnauthorizedResponse,
   issueStatusColor,
+  onUnauthorized,
+  setToken,
   shouldShowPassPill,
   STATUS_COLOR,
   UNVERIFIED_FIXED_COLOR,
 } from './api';
 import { readPhotoGps } from './image';
+import { nextArrowNavIndex } from './useArrowNav';
 
 /** 构造含 APP1 EXIF GPS IFD 的最小合法 JPEG 二进制数据（支持小端 II 与大端 MM） */
 function buildExifGpsJpeg(opts: {
@@ -196,7 +201,104 @@ describe('Shared geo & report parsing utilities', () => {
     assert.match(parsed.suggestions[2], /48 小时巡检/);
     assert.equal(ratePercent(0, 0), 0);
     assert.equal(ratePercent(3, 4), 75);
-    assert.ok(calcHealth({ n: 10, fixed: 8, reported: 2, severe: 0, users: 5 }).score >= 85);
+  });
+});
+
+describe('Keyboard roving tabIndex navigation math (nextArrowNavIndex)', () => {
+  it('wraps horizontally and handles Home/End and non-nav keys', () => {
+    assert.equal(nextArrowNavIndex('ArrowRight', 0, 3), 1);
+    assert.equal(nextArrowNavIndex('ArrowRight', 2, 3), 0);
+    assert.equal(nextArrowNavIndex('ArrowLeft', 0, 3), 2);
+    assert.equal(nextArrowNavIndex('ArrowLeft', 1, 3), 0);
+    assert.equal(nextArrowNavIndex('Home', 2, 4), 0);
+    assert.equal(nextArrowNavIndex('End', 0, 4), 3);
+    assert.equal(nextArrowNavIndex('ArrowDown', 0, 3, 'horizontal'), null);
+    assert.equal(nextArrowNavIndex('Enter', 0, 3), null);
+    assert.equal(nextArrowNavIndex('ArrowRight', 0, 0), null);
+  });
+
+  it('supports vertical and both orientations cleanly', () => {
+    assert.equal(nextArrowNavIndex('ArrowDown', 1, 3, 'vertical'), 2);
+    assert.equal(nextArrowNavIndex('ArrowUp', 0, 3, 'vertical'), 2);
+    assert.equal(nextArrowNavIndex('ArrowRight', 0, 3, 'vertical'), null);
+    assert.equal(nextArrowNavIndex('ArrowUp', 0, 4, 'both'), 3);
+    assert.equal(nextArrowNavIndex('ArrowRight', 3, 4, 'both'), 0);
+  });
+});
+
+describe('HTTP 401 session invalidation callback (onUnauthorized)', () => {
+  it('clears stale user & admin tokens and notifies listeners on authenticated 401, while ignoring login/mismatched tokens', () => {
+    const createMemoryStorage = () => {
+      const store = new Map<string, string>();
+      return {
+        getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+        setItem: (k: string, v: string) => {
+          store.set(k, String(v));
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+        clear: () => store.clear(),
+        key: (i: number) => Array.from(store.keys())[i] ?? null,
+        get length() {
+          return store.size;
+        },
+      } as Storage;
+    };
+
+    const prevLocal = globalThis.localStorage;
+    const prevSession = globalThis.sessionStorage;
+    Object.defineProperty(globalThis, 'localStorage', { value: createMemoryStorage(), configurable: true });
+    Object.defineProperty(globalThis, 'sessionStorage', { value: createMemoryStorage(), configurable: true });
+
+    let fired = 0;
+    const unsub = onUnauthorized(() => {
+      fired += 1;
+    });
+
+    try {
+      setToken('tok-valid');
+      localStorage.setItem('shunlu.nickname', '路人甲');
+      localStorage.setItem('shunlu.isGuest', '0');
+      sessionStorage.setItem('shunlu.admin', 'adm-1');
+
+      // Wrong password on /api/auth/login must NOT clear existing session
+      assert.equal(handleUnauthorizedResponse('/api/auth/login', 'tok-valid', 'adm-1'), false);
+      assert.equal(getToken(), 'tok-valid');
+      assert.equal(fired, 0);
+
+      // Stale in-flight request carrying an older token must NOT wipe the newer token
+      assert.equal(handleUnauthorizedResponse('/api/me', 'tok-old', 'adm-1'), false);
+      assert.equal(getToken(), 'tok-valid');
+      assert.equal(fired, 0);
+
+      // Admin endpoint 401 only clears stale admin token, keeping normal user session intact
+      assert.equal(handleUnauthorizedResponse('/api/admin/issues', 'tok-valid', 'adm-1'), false);
+      assert.equal(sessionStorage.getItem('shunlu.admin'), null);
+      assert.equal(getToken(), 'tok-valid');
+      assert.equal(fired, 0);
+
+      // Authenticated user endpoint 401 clears token, metadata, admin token, and triggers callback
+      sessionStorage.setItem('shunlu.admin', 'adm-2');
+      assert.equal(handleUnauthorizedResponse('/api/me', 'tok-valid', 'adm-2'), true);
+      assert.equal(getToken(), '');
+      assert.equal(localStorage.getItem('shunlu.nickname'), null);
+      assert.equal(localStorage.getItem('shunlu.isGuest'), null);
+      assert.equal(sessionStorage.getItem('shunlu.admin'), null);
+      assert.equal(fired, 1);
+    } finally {
+      unsub();
+      if (prevLocal === undefined) {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      } else {
+        Object.defineProperty(globalThis, 'localStorage', { value: prevLocal, configurable: true });
+      }
+      if (prevSession === undefined) {
+        delete (globalThis as Record<string, unknown>).sessionStorage;
+      } else {
+        Object.defineProperty(globalThis, 'sessionStorage', { value: prevSession, configurable: true });
+      }
+    }
   });
 });
 

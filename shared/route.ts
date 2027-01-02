@@ -1,4 +1,5 @@
 import {
+  canPassableDowngradeObstacle,
   getValidVerifiedProfiles,
   hasExpiredWalkthrough,
   isPassabilityFresh,
@@ -258,7 +259,7 @@ export function hasVerifiedClearOnCorridor(
       }
       return isTrustedPassableForRoute(o, nowMs) || getValidVerifiedProfiles(o, nowMs).length > 0;
     }
-    return isTrustedPassableForRoute(o, nowMs);
+    return canPassableDowngradeObstacle(o, PASSABILITY_ROUTE_MS, nowMs);
   });
 }
 
@@ -300,7 +301,7 @@ export function buildRouteSummary(
   for (const o of obstacles) {
     if (structuralCaution(o)) {
       passable.push(o);
-    } else if (isTrustedPassableForRoute(o, nowMs)) {
+    } else if (canPassableDowngradeObstacle(o, PASSABILITY_ROUTE_MS, nowMs)) {
       passable.push(o);
     } else {
       active.push(o);
@@ -353,8 +354,13 @@ export function buildRouteSummary(
               : '，已标为修好，还没人走过';
       } else if (o.passAt && (blocked(o) || isTrustedPassableForRoute(o, nowMs))) {
         const who = o.passNearby ? '附近路人' : '路人';
-        const signal = blocked(o) ? '目前还挡着' : '现在可以走了';
-        note = `，${formatPassAgeZh(o.passAt, nowMs)}${who}确认${signal}`;
+        if (blocked(o)) {
+          note = `，${formatPassAgeZh(o.passAt, nowMs)}${who}确认目前还挡着`;
+        } else if (o.status !== 'fixed' && isStructuralHazard(o.category)) {
+          note = `，${formatPassAgeZh(o.passAt, nowMs)}${who}确认现在可以走了（但设施尚未整改，请谨慎留意）`;
+        } else {
+          note = `，${formatPassAgeZh(o.passAt, nowMs)}${who}确认现在可以走了`;
+        }
       } else if (isStaleDynamicIssue(o, nowMs)) {
         note = `，${formatPassAgeZh(o.createdAt, nowMs)}发现，超48小时无人复核可能已变化`;
       }

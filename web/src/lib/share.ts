@@ -38,22 +38,53 @@ const isCancel = (e: unknown) => {
   return (e as Error)?.name === 'AbortError' || msg.includes('cancel') || msg.includes('abort');
 };
 
+type ShunluNativeBridge = {
+  saveImageToGallery?: (base64: string, filename: string) => boolean;
+};
+
+export type SaveGalleryResult = 'saved' | 'shared' | 'cancelled';
+
 /**
- * 原生 APK 内直接保存到系统相册：写入公共目录 Pictures/顺路/，Filesystem 插件会自动触发媒体扫描，相册里立即可见。
- * Android 11+ 无需任何存储权限；Android 10 及以下需要 WRITE_EXTERNAL_STORAGE（CI 中以 maxSdkVersion=29 声明）。
+ * 原生 APK 内保存到系统相册：
+ * 1. 优先调用 MainActivity 注入的 MediaStore 桥接 window.ShunluNative.saveImageToGallery（兼容 Android 11+ Scoped Storage）
+ * 2. 若桥接不可用或返回 falsy（旧壳/受限机型），干净回退到 Directory.Cache + Share.share（避免 Directory.ExternalStorage 触发 EACCES）
  */
-export async function saveImageToGallery(dataUrl: string, baseName: string): Promise<string> {
+export async function saveImageToGallery(
+  dataUrl: string,
+  baseName: string,
+  shareTitle = '保存海报',
+): Promise<SaveGalleryResult> {
   const d = new Date();
   const p2 = (n: number) => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
-  const path = `Pictures/顺路/${baseName}-${stamp}.png`;
-  await Filesystem.writeFile({
-    path,
-    data: dataUrl.split(',')[1],
-    directory: Directory.ExternalStorage,
-    recursive: true,
-  });
-  return path;
+  const filename = `${baseName}-${stamp}.png`;
+  const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const bridge = (window as unknown as { ShunluNative?: ShunluNativeBridge }).ShunluNative;
+      if (typeof bridge?.saveImageToGallery === 'function' && bridge.saveImageToGallery(base64, filename)) {
+        return 'saved';
+      }
+    } catch {
+      // 桥接异常时直接回退至 Cache + Share
+    }
+    try {
+      const { uri } = await Filesystem.writeFile({
+        path: filename,
+        data: base64,
+        directory: Directory.Cache,
+      });
+      await Share.share({ title: shareTitle, files: [uri], dialogTitle: '保存到相册或分享' });
+      return 'shared';
+    } catch (e) {
+      if (isCancel(e)) return 'cancelled';
+      throw e;
+    }
+  }
+
+  const shared = await shareImage(dataUrl, filename, shareTitle);
+  return shared ? 'shared' : 'cancelled';
 }
 
 /** 分享 / 保存海报图片。返回 false 表示用户取消，抛错表示失败 */

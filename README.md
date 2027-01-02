@@ -77,11 +77,12 @@ npm run dev
 从仓库根目录运行测试与构建检查（单元测试与 SQLite 回归测试均在内存中运行，不需要先启动服务）：
 
 ```bash
-npm test       # 单元测试、安全加固与闭环回归测试
-npm run check  # 后端类型检查、全量测试、前端类型检查与生产构建
+npm test                                    # 单元测试、安全加固与闭环回归测试
+SMOKE_IN_PROCESS=1 npm run smoke -w server  # 内存自启全链路端到端冒烟测试（无需预启服务，CI 默认执行）
+npm run check                               # 后端类型检查、全量测试、前端类型检查与生产构建
 ```
 
-全链路端到端冒烟测试运行 `npm run smoke -w server`（请先在独立测试副本启动后端并留空 `DASHSCOPE_API_KEY` 使用模拟 AI，切勿连接生产环境；如需覆盖后台处置流程，设置与副本一致的 `SMOKE_ADMIN_PASSWORD`）。
+全链路端到端冒烟测试推荐直接使用 `SMOKE_IN_PROCESS=1 npm run smoke -w server`（亦可在根目录执行 `npm run smoke`），会自动拉起隔离的内存 SQLite 与临时上传目录实例并开启模拟 AI，测试结束自动清理；如需针对独立测试副本执行，可运行 `BASE=http://127.0.0.1:8787 npm run smoke -w server`（务必留空 `DASHSCOPE_API_KEY` 且切勿连接生产环境；如需覆盖后台处置流程，设置与副本一致的 `SMOKE_ADMIN_PASSWORD`）。
 
 ## 核心机制与接口说明
 

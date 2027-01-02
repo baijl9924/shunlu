@@ -14,6 +14,9 @@ import { useEffect, useRef, useState } from 'react';
 import { assetUrl, formatMonthDayCST, REPORT_CHANNELS, timeAgo, type IssueDetail } from '../lib/api';
 import { compressImage } from '../lib/image';
 import { useApp } from '../lib/store';
+import { useArrowNav } from '../lib/useArrowNav';
+
+const SCRIPT_MODES = ['initial', 'followup'] as const;
 
 export type ReportReceiptPayload = {
   channelUsed: string;
@@ -142,6 +145,7 @@ export default function ReportTextCard({
     .replaceAll('【姓名】', profile.name || '【姓名】')
     .replaceAll('【电话】', profile.phone || '【电话】');
   const effectiveMode = scriptMode === 'followup' && issue && canFollowup ? 'followup' : 'initial';
+  const { getItemProps: getScriptTabProps } = useArrowNav(SCRIPT_MODES, effectiveMode, setScriptMode);
   const displayScript =
     effectiveMode === 'followup' && issue
       ? buildFollowupText(issue, channel, profile.name, profile.phone)
@@ -309,6 +313,7 @@ export default function ReportTextCard({
             type="button"
             role="tab"
             aria-selected={effectiveMode === 'initial'}
+            {...getScriptTabProps('initial', 0)}
             onClick={() => setScriptMode('initial')}
             className={`min-h-9 rounded-lg transition ${effectiveMode === 'initial' ? 'bg-white text-brand shadow-xs' : 'text-slate-600'}`}
           >
@@ -318,6 +323,7 @@ export default function ReportTextCard({
             type="button"
             role="tab"
             aria-selected={effectiveMode === 'followup'}
+            {...getScriptTabProps('followup', 1)}
             onClick={() => setScriptMode('followup')}
             className={`min-h-9 rounded-lg transition ${effectiveMode === 'followup' ? 'bg-white text-amber-800 shadow-xs' : 'text-slate-600'}`}
           >

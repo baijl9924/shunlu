@@ -12,7 +12,7 @@ const QUICK_NOTES = {
 type Props = {
   issue: IssueDetail;
   busy: boolean;
-  onSubmitPassability: (status: 'passable' | 'blocked', note?: string) => Promise<boolean>;
+  onSubmitPassability: (status: 'passable' | 'blocked', note?: string, geo?: { lat: number; lng: number } | null) => Promise<boolean>;
 };
 
 export default function PassabilityBar({ issue, busy, onSubmitPassability }: Props) {
@@ -33,6 +33,7 @@ export default function PassabilityBar({ issue, busy, onSubmitPassability }: Pro
 
   async function submit(status: 'passable' | 'blocked') {
     if (actionDisabled) return;
+    let prefetchedGeo: { lat: number; lng: number } | null = isOnsite && userGeo ? { lat: userGeo.lat, lng: userGeo.lng } : null;
     if (status === 'passable' && !isOnsite) {
       setLocating(true);
       try {
@@ -43,13 +44,14 @@ export default function PassabilityBar({ issue, busy, onSubmitPassability }: Pro
           toast(`你当前距此处约 ${nextDist} 米，确认「能走了」需在现场 ${ONSITE_VERIFY_RADIUS_M} 米内定位提交`);
           return;
         }
+        prefetchedGeo = { lat: g.lat, lng: g.lng };
       } finally {
         setLocating(false);
       }
     }
     setSubmitting(status);
     try {
-      const ok = await onSubmitPassability(status, note.trim() || undefined);
+      const ok = await onSubmitPassability(status, note.trim() || undefined, prefetchedGeo);
       if (ok) {
         setNote('');
         setShowNote(false);

@@ -1,13 +1,16 @@
-import { Camera, ChevronRight, Flag, Footprints, List, Map as MapIcon, MapPin, Route, Search, X } from 'lucide-react';
+import { Camera, ChevronRight, Flag, List, Map as MapIcon, MapPin, Route, Search, X } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { shouldShowPassPill, type Issue } from '../../lib/api';
 import { distanceMeters } from '../../lib/geo';
 import type { MobilityProfile, RouteCheckResult, RoutePoint } from '../../lib/route';
+import { useArrowNav } from '../../lib/useArrowNav';
 import CategoryIcon from '../CategoryIcon';
 import IssueCard from '../IssueCard';
 import { Chip, type HomeStats } from './MapOverlays';
 import RouteCheckSheet from './RouteCheckSheet';
+
+const VIEW_MODES = ['map', 'list'] as const;
 
 type Props = {
   city?: string;
@@ -36,7 +39,6 @@ type Props = {
   onProfileChange: (p: MobilityProfile) => void;
   onClearRoute: () => void;
   needConfirmCount?: number;
-  processingCount?: number;
 };
 
 export default function IssueListView({
@@ -66,8 +68,9 @@ export default function IssueListView({
   onProfileChange,
   onClearRoute,
   needConfirmCount = 0,
-  processingCount = 0,
 }: Props) {
+  const { getItemProps: getViewTabProps } = useArrowNav(VIEW_MODES, view, onViewChange);
+
   // 只合并附近风险和处理状态一致的记录，避免通行提示遮住受阻提醒。
   const grouped = useMemo(() => {
     const groups: { rep: Issue; count: number; totalConfirm: number; pass: Issue['passStatus'] | null }[] = [];
@@ -127,6 +130,7 @@ export default function IssueListView({
                 type="button"
                 role="tab"
                 aria-selected={view === 'map'}
+                {...getViewTabProps('map', 0)}
                 onClick={() => onViewChange('map')}
                 className={`relative z-10 flex min-h-9 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2.5 font-semibold transition-colors ${view === 'map' ? 'text-brand' : 'text-slate-600'}`}
               >
@@ -137,6 +141,7 @@ export default function IssueListView({
                 type="button"
                 role="tab"
                 aria-selected={view === 'list'}
+                {...getViewTabProps('list', 1)}
                 onClick={() => onViewChange('list')}
                 className={`relative z-10 flex min-h-9 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2.5 font-semibold transition-colors ${view === 'list' ? 'text-brand' : 'text-slate-600'}`}
               >

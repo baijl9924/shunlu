@@ -16,30 +16,48 @@ on:
         default: ''
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: build-apk
   cancel-in-progress: false
 
 jobs:
-  build-apk:
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      release_signed: ${{ steps.build_apk.outputs.release_signed }}
+      version: ${{ steps.meta.outputs.version }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Node 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
           cache: 'npm'
 
       - name: Setup Java 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: 'temurin'
           java-version: '21'
+
+      - name: Read app version metadata
+        id: meta
+        run: |
+          VER=$(node -e '
+            const v = require("./version.json");
+            if (!v || typeof v.version !== "string" || !/^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/.test(v.version)) {
+              throw new Error("Invalid version in version.json");
+            }
+            console.log(v.version);
+          ')
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
@@ -50,33 +68,84 @@ jobs:
       - name: Build web
         run: npm run build
 
-      - name: Override server URL if provided
-        if: ${{ inputs.server_url != '' }}
+      - name: Validate server URL & configure Capacitor shell
+        id: server_cfg
         working-directory: web
-        run: |
-          node -e '
-            const fs = require("fs");
-            const cfg = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
-            cfg.server.url = process.env.SERVER_URL;
-            fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2));
-          '
         env:
           SERVER_URL: ${{ inputs.server_url }}
-
-      - name: Add Android platform, version & permissions
-        working-directory: web
         run: |
-          # APK 直接加载线上 App 入口（本地仅保留断网重试页 offline.html 与核心静态文件），剔除仅用于官网与参赛介绍页的静态资源以瘦身安装包
-          rm -rf dist/screenshots dist/intro.html dist/privacy.html dist/share.jpg dist/demo-barrier.jpg \
-                 dist/assets/backgrounds dist/assets/diagrams dist/assets/effects dist/assets/icons \
-                 dist/assets/layout dist/assets/moments dist/assets/motion dist/assets/ui \
-                 dist/assets/system.css dist/assets/system.js
+          # APK 直接加载线上 App 入口，仅保留 offline.html 与 logo.svg 作为本地最小断网兜底壳，剔除未使用的 SPA dist/assets 与官网静态资源以瘦身安装包
+          rm -rf dist.apk-shell && mkdir -p dist.apk-shell
+          cp dist/offline.html dist.apk-shell/offline.html
+          cp dist/logo.svg dist.apk-shell/logo.svg
+          rm -rf dist && mv dist.apk-shell dist
+
+          TARGET_HOST=$(node -e '
+            const fs = require("fs");
+            const cfg = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
+            const rawInput = (process.env.SERVER_URL || "").trim();
+            const targetUrlStr = rawInput || (cfg.server && cfg.server.url) || "";
+            let parsed;
+            try {
+              parsed = new URL(targetUrlStr);
+            } catch {
+              throw new Error(`Invalid SERVER_URL: ${targetUrlStr}`);
+            }
+            if (parsed.protocol !== "https:" || !parsed.hostname) {
+              throw new Error(`SERVER_URL must start with https:// and include a valid host (got: ${targetUrlStr})`);
+            }
+            if (parsed.username || parsed.password) {
+              throw new Error("SERVER_URL must not contain embedded credentials");
+            }
+            const cleanUrl = parsed.toString().replace(/\/+$/, "");
+            if (/[\x27"<>&\\`\s]/.test(cleanUrl)) {
+              throw new Error(`SERVER_URL contains unsafe characters: ${cleanUrl}`);
+            }
+            const host = parsed.hostname.toLowerCase();
+            if (!/^[a-z0-9.-]+$/.test(host)) {
+              throw new Error(`Unsupported SERVER_URL hostname: ${host}`);
+            }
+            if (rawInput) {
+              cfg.server.url = cleanUrl;
+              cfg.server.allowNavigation = [host];
+              fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2) + "\n");
+
+              const offlinePath = "dist/offline.html";
+              const html = fs.readFileSync(offlinePath, "utf8");
+              const patched = html.replace(
+                /location\.replace\(\x27https:\/\/app\.shunlu\.org\x27\)/,
+                `location.replace(\x27${cleanUrl}\x27)`
+              );
+              if (patched === html) {
+                throw new Error("Failed to patch reconnect URL in dist/offline.html");
+              }
+              fs.writeFileSync(offlinePath, patched);
+            }
+            console.log(host);
+          ')
+          echo "host=${TARGET_HOST}" >> "$GITHUB_OUTPUT"
+
+      - name: Add Android platform, version, permissions & native MediaStore bridge
+        working-directory: web
+        env:
+          TARGET_SERVER_HOST: ${{ steps.server_cfg.outputs.host }}
+        run: |
           npx cap add android
           npx cap sync android
+
           node -e '
             const fs = require("fs");
             const p = "android/app/src/main/AndroidManifest.xml";
             let xml = fs.readFileSync(p, "utf8");
+            // 禁止 adb backup / 云端备份导出 WebView localStorage 中的登录凭证与本地举报资料卡
+            if (/android:allowBackup="[^"]*"/.test(xml)) {
+              xml = xml.replace(/android:allowBackup="[^"]*"/, "android:allowBackup=\"false\"");
+            } else {
+              xml = xml.replace(/<application(\s)/, "<application android:allowBackup=\"false\"$1");
+            }
+            if (!xml.includes("android:allowBackup=\"false\"")) {
+              throw new Error("Failed to enforce android:allowBackup=\"false\"");
+            }
             // 拍照通过系统级 <input type="file" capture="environment"> Intent 完成，不声明未动态申请的 CAMERA 权限以免国产 ROM WebView 拦截
             const perms = [
               "android.permission.ACCESS_COARSE_LOCATION",
@@ -87,7 +156,7 @@ jobs:
                 xml = xml.replace("<application", `<uses-permission android:name="${perm}" />\n    <application`);
               }
             }
-            // 海报「保存到相册」：Android 11+ 无需权限；Android 10 及以下需同时声明 READ + WRITE 存储权限与旧版存储模式
+            // 海报「保存到相册」：Android 10+ 通过 MediaStore RELATIVE_PATH 写入无需存储权限；Android 9 及以下需声明旧版存储权限
             if (!xml.includes("READ_EXTERNAL_STORAGE")) {
               xml = xml.replace("<application", `<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <application`);
             }
@@ -105,52 +174,204 @@ jobs:
             g = g.replace(/versionCode\s+\d+/, `versionCode ${v.versionCode}`);
             g = g.replace(/versionName\s+"[^"]+"/, `versionName "${v.version}"`);
             fs.writeFileSync(gp, g);
+          '
 
-            // 为 Android WebView 挂载安全 DownloadListener：仅允许可信 HTTPS 域名交给系统浏览器下载，拦截任意 URI scheme
-            const mainAct = "android/app/src/main/java/com/shunlu/app/MainActivity.java";
-            fs.writeFileSync(mainAct, [
-              "package com.shunlu.app;",
-              "",
-              "import android.content.Intent;",
-              "import android.net.Uri;",
-              "import android.os.Bundle;",
-              "import com.getcapacitor.BridgeActivity;",
-              "",
-              "public class MainActivity extends BridgeActivity {",
-              "    private static boolean isAllowedDownloadUri(Uri uri) {",
-              "        if (uri == null || !\"https\".equalsIgnoreCase(uri.getScheme())) return false;",
-              "        String host = uri.getHost();",
-              "        if (host == null) return false;",
-              "        String h = host.toLowerCase(java.util.Locale.ROOT);",
-              "        return h.equals(\"shunlu.org\") || h.endsWith(\".shunlu.org\")",
-              "            || h.equals(\"github.com\") || h.endsWith(\".githubusercontent.com\");",
-              "    }",
-              "",
-              "    @Override",
-              "    public void onCreate(Bundle savedInstanceState) {",
-              "        super.onCreate(savedInstanceState);",
-              "        if (getBridge() != null && getBridge().getWebView() != null) {",
-              "            getBridge().getWebView().setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {",
-              "                try {",
-              "                    Uri uri = Uri.parse(url);",
-              "                    if (isAllowedDownloadUri(uri)) {",
-              "                        startActivity(new Intent(Intent.ACTION_VIEW, uri));",
-              "                    }",
-              "                } catch (Exception ignored) {}",
-              "            });",
-              "        }",
-              "    }",
-              "}",
-              ""
-            ].join("\n"));
+          cat <<'JAVA' > android/app/src/main/java/com/shunlu/app/MainActivity.java
+          package com.shunlu.app;
+
+          import android.content.ContentResolver;
+          import android.content.ContentValues;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.os.Environment;
+          import android.provider.MediaStore;
+          import android.util.Base64;
+          import android.view.View;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.WebView;
+          import com.getcapacitor.BridgeActivity;
+          import java.io.OutputStream;
+          import java.util.Locale;
+
+          public class MainActivity extends BridgeActivity {
+              private static final String SERVER_HOST = "__SERVER_HOST__";
+              private static final int MAX_BASE64_LENGTH = 20 * 1024 * 1024;
+              private boolean nativeBridgeAttached = false;
+
+              private static boolean isAllowedDownloadUri(Uri uri) {
+                  if (uri == null || !"https".equalsIgnoreCase(uri.getScheme())) return false;
+                  String host = uri.getHost();
+                  if (host == null) return false;
+                  String h = host.toLowerCase(Locale.ROOT);
+                  return h.equals(SERVER_HOST)
+                      || h.equals("shunlu.org") || h.endsWith(".shunlu.org")
+                      || h.equals("github.com") || h.endsWith(".githubusercontent.com");
+              }
+
+              private static String sanitizeFilename(String rawName, String fallbackExt) {
+                  String raw = rawName == null ? "" : rawName.trim();
+                  int slash = Math.max(raw.lastIndexOf('/'), raw.lastIndexOf('\\'));
+                  if (slash >= 0) {
+                      raw = raw.substring(slash + 1);
+                  }
+                  StringBuilder sb = new StringBuilder();
+                  for (int i = 0; i < raw.length(); i++) {
+                      char c = raw.charAt(i);
+                      if (c < 0x20 || c == 0x7f || c == '/' || c == '\\' || c == ':' || c == '*'
+                              || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') {
+                          sb.append('_');
+                      } else {
+                          sb.append(c);
+                      }
+                  }
+                  String name = sb.toString();
+                  while (name.startsWith(".")) {
+                      name = name.substring(1);
+                  }
+                  if (name.isEmpty()) {
+                      name = "shunlu-" + System.currentTimeMillis() + fallbackExt;
+                  }
+                  String lower = name.toLowerCase(Locale.ROOT);
+                  if (!lower.endsWith(".png") && !lower.endsWith(".jpg")
+                          && !lower.endsWith(".jpeg") && !lower.endsWith(".webp")) {
+                      name = name + fallbackExt;
+                  }
+                  if (name.length() > 120) {
+                      int dot = name.lastIndexOf('.');
+                      String ext = dot > 0 ? name.substring(dot) : fallbackExt;
+                      name = name.substring(0, Math.max(1, 120 - ext.length())) + ext;
+                  }
+                  return name;
+              }
+
+              private static String mimeFromFilename(String filename) {
+                  String lower = filename.toLowerCase(Locale.ROOT);
+                  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+                  if (lower.endsWith(".webp")) return "image/webp";
+                  return "image/png";
+              }
+
+              public final class ShunluNativeBridge {
+                  @JavascriptInterface
+                  public boolean saveImageToGallery(String base64Data, String filename) {
+                      if (base64Data == null || base64Data.isEmpty() || base64Data.length() > MAX_BASE64_LENGTH) {
+                          return false;
+                      }
+                      try {
+                          String payload = base64Data.trim();
+                          String fallbackExt = ".png";
+                          if (payload.startsWith("data:")) {
+                              int comma = payload.indexOf(',');
+                              if (comma < 0) return false;
+                              String header = payload.substring(0, comma).toLowerCase(Locale.ROOT);
+                              if (header.contains("image/jpeg") || header.contains("image/jpg")) {
+                                  fallbackExt = ".jpg";
+                              } else if (header.contains("image/webp")) {
+                                  fallbackExt = ".webp";
+                              }
+                              payload = payload.substring(comma + 1);
+                          }
+                          byte[] bytes = Base64.decode(payload, Base64.DEFAULT);
+                          if (bytes == null || bytes.length == 0) {
+                              return false;
+                          }
+
+                          String safeName = sanitizeFilename(filename, fallbackExt);
+                          String mime = mimeFromFilename(safeName);
+                          ContentResolver resolver = getApplicationContext().getContentResolver();
+                          ContentValues values = new ContentValues();
+                          values.put(MediaStore.Images.Media.DISPLAY_NAME, safeName);
+                          values.put(MediaStore.Images.Media.MIME_TYPE, mime);
+                          if (Build.VERSION.SDK_INT >= 29) {
+                              // Environment.DIRECTORY_PICTURES + "/顺路"
+                              values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/\u987a\u8def");
+                              values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                          }
+
+                          Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                          if (uri == null) {
+                              return false;
+                          }
+                          try (OutputStream out = resolver.openOutputStream(uri)) {
+                              if (out == null) {
+                                  resolver.delete(uri, null, null);
+                                  return false;
+                              }
+                              out.write(bytes);
+                              out.flush();
+                          } catch (Exception writeErr) {
+                              try {
+                                  resolver.delete(uri, null, null);
+                              } catch (Exception ignored) {}
+                              return false;
+                          }
+
+                          if (Build.VERSION.SDK_INT >= 29) {
+                              ContentValues done = new ContentValues();
+                              done.put(MediaStore.Images.Media.IS_PENDING, 0);
+                              resolver.update(uri, done, null, null);
+                          }
+                          return true;
+                      } catch (Exception ignored) {
+                          return false;
+                      }
+                  }
+              }
+
+              private void attachNativeBridge(WebView webView) {
+                  if (!nativeBridgeAttached && webView != null) {
+                      webView.addJavascriptInterface(new ShunluNativeBridge(), "ShunluNative");
+                      nativeBridgeAttached = true;
+                  }
+              }
+
+              @Override
+              protected void load() {
+                  View view = findViewById(com.getcapacitor.android.R.id.webview);
+                  if (view instanceof WebView) {
+                      attachNativeBridge((WebView) view);
+                  }
+                  super.load();
+              }
+
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  if (getBridge() != null && getBridge().getWebView() != null) {
+                      WebView webView = getBridge().getWebView();
+                      attachNativeBridge(webView);
+                      webView.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
+                          try {
+                              Uri uri = Uri.parse(url);
+                              if (isAllowedDownloadUri(uri)) {
+                                  startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                              }
+                          } catch (Exception ignored) {}
+                      });
+                  }
+              }
+          }
+          JAVA
+
+          node -e '
+            const fs = require("fs");
+            const host = (process.env.TARGET_SERVER_HOST || "").trim();
+            if (!/^[a-z0-9.-]+$/.test(host)) throw new Error("Invalid TARGET_SERVER_HOST");
+            const p = "android/app/src/main/java/com/shunlu/app/MainActivity.java";
+            const src = fs.readFileSync(p, "utf8").replace("__SERVER_HOST__", host);
+            if (src.includes("__SERVER_HOST__")) throw new Error("Failed to substitute SERVER_HOST");
+            fs.writeFileSync(p, src);
           '
 
       - name: Generate Android launcher icons from logo.svg
         run: |
           node -e '
-            const sharp = require("sharp");
+            const { createRequire } = require("module");
             const fs = require("fs");
             const path = require("path");
+            const sharp = createRequire(path.resolve("server/package.json"))("sharp");
             const svg = fs.readFileSync("web/public/logo.svg");
             const res = "web/android/app/src/main/res";
             const sizes = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
@@ -191,6 +412,7 @@ jobs:
         run: |
           chmod +x gradlew
           if [ -n "$KEYSTORE_B64" ] && [ -n "$SHUNLU_KEYSTORE_PASSWORD" ] && [ -n "$SHUNLU_KEY_ALIAS" ] && [ -n "$SHUNLU_KEY_PASSWORD" ]; then
+            trap 'rm -f "$RUNNER_TEMP/shunlu-release.jks"' EXIT
             printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/shunlu-release.jks"
             export SHUNLU_KEYSTORE_PATH="$RUNNER_TEMP/shunlu-release.jks"
             node -e '
@@ -214,7 +436,6 @@ jobs:
             '
             ./gradlew assembleRelease --no-daemon
             cp app/build/outputs/apk/release/app-release.apk ../../shunlu.apk
-            rm -f "$RUNNER_TEMP/shunlu-release.jks"
             echo "release_signed=true" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::未完整配置 ANDROID_KEYSTORE_* 4 项 secrets，回退为 debug 签名，仅保留构建产物而不发布到生产"
@@ -224,45 +445,55 @@ jobs:
           fi
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: shunlu-apk
           path: shunlu.apk
           retention-days: 30
 
+  publish:
+    needs: build
+    if: ${{ needs.build.outputs.release_signed == 'true' && inputs.server_url == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download APK artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: shunlu-apk
+          path: .
+
       - name: Publish APK to GitHub Release (apk-latest)
-        if: ${{ steps.build_apk.outputs.release_signed == 'true' && inputs.server_url == '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          VER=$(node -e 'console.log(require("./version.json").version)')
-          TITLE="顺路 Android APK v${VER}（最新构建）"
-          NOTES="自动构建的 Android 正式签名安装包 v${VER}，直接下载 shunlu.apk 安装体验。官网：https://www.shunlu.org"
-          if gh release view apk-latest >/dev/null 2>&1; then
-            gh release upload apk-latest shunlu.apk --clobber
-            gh release edit apk-latest --title "$TITLE" --notes "$NOTES"
-          else
-            gh release create apk-latest shunlu.apk --title "$TITLE" --notes "$NOTES"
-          fi
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          tag_name: apk-latest
+          name: 顺路 Android APK v${{ needs.build.outputs.version }}（最新构建）
+          body: 自动构建的 Android 正式签名安装包 v${{ needs.build.outputs.version }}，直接下载 shunlu.apk 安装体验。官网：https://www.shunlu.org
+          files: shunlu.apk
+          overwrite_files: true
+          fail_on_unmatched_files: true
 
       - name: Sync APK atomically to production website
-        if: ${{ steps.build_apk.outputs.release_signed == 'true' && inputs.server_url == '' }}
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
         run: |
           if [ -n "$DEPLOY_SSH_KEY" ] && [ -n "$DEPLOY_HOST" ]; then
+            if [ -z "$DEPLOY_SSH_KNOWN_HOSTS" ]; then
+              echo "::error::DEPLOY_SSH_KNOWN_HOSTS secret must be configured when DEPLOY_SSH_KEY/DEPLOY_HOST are set (refusing unverified SSH host key)"
+              exit 1
+            fi
             mkdir -p ~/.ssh
+            chmod 700 ~/.ssh
             printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
             chmod 600 ~/.ssh/id_ed25519
-            if [ -n "$DEPLOY_SSH_KNOWN_HOSTS" ]; then
-              printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
-            else
-              ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
-            fi
+            printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+            chmod 600 ~/.ssh/known_hosts
             TMP_REMOTE="/opt/shunlu/releases/shunlu.apk.tmp.${GITHUB_RUN_ID}"
-            ssh -o StrictHostKeyChecking=accept-new root@"$DEPLOY_HOST" "mkdir -p /opt/shunlu/releases"
-            scp -o StrictHostKeyChecking=accept-new shunlu.apk root@"$DEPLOY_HOST":"$TMP_REMOTE"
-            ssh -o StrictHostKeyChecking=accept-new root@"$DEPLOY_HOST" "mv -f '$TMP_REMOTE' /opt/shunlu/releases/shunlu.apk && rm -f /opt/shunlu/web/dist/shunlu.apk"
+            ssh -o StrictHostKeyChecking=yes -o BatchMode=yes root@"$DEPLOY_HOST" "mkdir -p /opt/shunlu/releases"
+            scp -o StrictHostKeyChecking=yes -o BatchMode=yes shunlu.apk root@"$DEPLOY_HOST":"$TMP_REMOTE"
+            ssh -o StrictHostKeyChecking=yes -o BatchMode=yes root@"$DEPLOY_HOST" "mv -f '$TMP_REMOTE' /opt/shunlu/releases/shunlu.apk && rm -f /opt/shunlu/web/dist/shunlu.apk"
           fi

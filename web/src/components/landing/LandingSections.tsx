@@ -271,7 +271,7 @@ export function ProductFrameSection({ appUrl }: { appUrl: (path?: string) => str
                   反映人姓名与联系电话由市民在本地资料卡中自行补充，顺路服务器不采集、不上传个人联系方式。
                 </div>
               </article>
-              <aside className="ui-doc__note ui-panel is-on" aria-live="polite">
+              <aside className="ui-doc__note ui-panel is-on">
                 <div className="ui-doc__kind">
                   <span className="ui-doc__dot" />
                   <span data-doc-kind>隐私保护与本地存储</span>

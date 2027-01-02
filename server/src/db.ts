@@ -117,10 +117,10 @@ CREATE INDEX IF NOT EXISTS idx_issues_geo ON issues(hidden, status, lat, lng);
 CREATE INDEX IF NOT EXISTS idx_issues_hidden_created ON issues(hidden, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS confirmations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   issue_id TEXT NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL REFERENCES users(id),
-  created_at INTEGER NOT NULL,
-  PRIMARY KEY (issue_id, user_id)
+  created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_confirmations_user ON confirmations(user_id);
 
@@ -346,8 +346,39 @@ if (!updateCols.includes('expected_fix_at')) {
   db.exec('ALTER TABLE updates ADD COLUMN expected_fix_at INTEGER');
 }
 
+// 迁移旧版复合主键 confirmations(issue_id, user_id) 到代理主键 + 局部唯一索引，
+// 使多名确认过同一问题点的正式用户注销后都能完整保留确认记录与作者积分，不因 ('deleted_user') 主键碰撞丢失
+export function migrateConfirmationsTable(): void {
+  const confCols = (db.prepare('PRAGMA table_info(confirmations)').all() as { name: string }[]).map((c) => c.name);
+  if (!confCols.includes('id')) {
+    const migrateConfirmations = db.transaction(() => {
+      db.exec(`
+        CREATE TABLE confirmations_v2 (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          issue_id TEXT NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+          user_id TEXT NOT NULL REFERENCES users(id),
+          created_at INTEGER NOT NULL
+        );
+        INSERT INTO confirmations_v2 (issue_id, user_id, created_at)
+        SELECT issue_id, user_id, created_at FROM confirmations;
+        DROP TABLE confirmations;
+        ALTER TABLE confirmations_v2 RENAME TO confirmations;
+      `);
+    });
+    migrateConfirmations();
+  }
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_confirmations_user ON confirmations(user_id);
+    CREATE INDEX IF NOT EXISTS idx_confirmations_issue_user ON confirmations(issue_id, user_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_confirmations_active_unique
+      ON confirmations(issue_id, user_id) WHERE user_id <> 'deleted_user';
+  `);
+}
+migrateConfirmationsTable();
+
 // 补齐高频查询与聚合索引（放在列迁移之后，兼容老库平滑升级）
 db.exec(`
+  CREATE INDEX IF NOT EXISTS idx_users_guest_created ON users(is_guest, created_at, id);
   CREATE INDEX IF NOT EXISTS idx_issues_handler ON issues(handler_user_id);
   CREATE INDEX IF NOT EXISTS idx_issues_pass_user ON issues(pass_user_id);
   CREATE INDEX IF NOT EXISTS idx_issues_user_verified_uid ON issues(user_verified_user_id);
@@ -355,6 +386,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_issues_hidden_city_status ON issues(hidden, city, status);
   CREATE INDEX IF NOT EXISTS idx_issues_pilot ON issues(hidden, pilot_zone);
   CREATE INDEX IF NOT EXISTS idx_issues_photo ON issues(photo);
+  CREATE INDEX IF NOT EXISTS idx_issues_receipt_photo ON issues(report_receipt_photo);
   CREATE INDEX IF NOT EXISTS idx_issues_dhash ON issues(photo_dhash);
   CREATE INDEX IF NOT EXISTS idx_issues_review ON issues(review_status, hidden);
   CREATE INDEX IF NOT EXISTS idx_issues_deleted ON issues(hidden, deleted_at);
@@ -421,7 +453,7 @@ export function migrateLegacyPasswordlessSessions(): void {
       .prepare(
         `SELECT id, token, created_at FROM users
          WHERE token <> ''
-           AND id <> 'system_admin'
+           AND id NOT IN ('system_admin', 'deleted_user')
            AND token NOT LIKE '__migrated_%'
            AND token <> '__system_admin__'
            AND is_guest = 0
@@ -438,7 +470,7 @@ export function migrateLegacyPasswordlessSessions(): void {
       scrubUserTokenStmt.run(`__migrated_${u.id}`, u.id);
     }
     db.exec("UPDATE users SET token = '__revoked__' || id WHERE id NOT IN ('system_admin', 'deleted_user') AND SUBSTR(token, 1, 2) <> '__'");
-    db.exec("DELETE FROM sessions WHERE user_id = 'system_admin' OR token = '__system_admin__'");
+    db.exec("DELETE FROM sessions WHERE user_id IN ('system_admin', 'deleted_user') OR token = '__system_admin__'");
   });
   migrate();
 }
@@ -463,25 +495,38 @@ export function hashStoredSessionTokens(): void {
 }
 hashStoredSessionTokens();
 
-// 预置系统管理员实体（用于密码登录的管理后台写入处理时间线，避免外键失败或与普通用户昵称冲突）
-{
-  const conflict = db
-    .prepare("SELECT id, nickname FROM users WHERE LOWER(nickname) = LOWER('顺路管理员') AND id <> 'system_admin'")
-    .all() as { id: string; nickname: string }[];
-  for (let i = 0; i < conflict.length; i++) {
-    let suffix = i + 2;
-    let next = `顺路用户_${suffix}`;
-    while (db.prepare('SELECT 1 FROM users WHERE LOWER(nickname) = LOWER(?)').get(next)) {
-      suffix++;
-      next = `顺路用户_${suffix}`;
-    }
-    db.prepare('UPDATE users SET nickname = ? WHERE id = ?').run(next, conflict[i].id);
-  }
-  db.prepare(
-    `INSERT OR IGNORE INTO users (id, token, nickname, password_hash, role, is_guest, created_at)
-     VALUES ('system_admin', '__system_admin__', '顺路管理员', '', 'admin', 0, ?)`,
-  ).run(Date.now());
+// 预置系统管理员与已注销用户占位实体（先解决历史同名冲突，避免唯一索引阻止插入或外键失败）
+export function ensureSystemSentinels(): void {
+  const ensure = db.transaction(() => {
+    const renameConflicts = (reservedName: string, keepId: string) => {
+      const conflict = db
+        .prepare('SELECT id, nickname FROM users WHERE nickname = ? COLLATE NOCASE AND id <> ?')
+        .all(reservedName, keepId) as { id: string; nickname: string }[];
+      for (let i = 0; i < conflict.length; i++) {
+        let suffix = i + 2;
+        let next = `顺路用户_${suffix}`;
+        while (db.prepare('SELECT 1 FROM users WHERE nickname = ? COLLATE NOCASE').get(next)) {
+          suffix++;
+          next = `顺路用户_${suffix}`;
+        }
+        db.prepare('UPDATE users SET nickname = ? WHERE id = ?').run(next, conflict[i].id);
+      }
+    };
+
+    renameConflicts('顺路管理员', 'system_admin');
+    db.prepare(
+      `INSERT OR IGNORE INTO users (id, token, nickname, password_hash, role, is_guest, created_at)
+       VALUES ('system_admin', '__system_admin__', '顺路管理员', '', 'admin', 0, ?)`,
+    ).run(Date.now());
+
+    renameConflicts('已注销用户', 'deleted_user');
+    db.prepare(
+      "INSERT OR IGNORE INTO users (id, token, nickname, password_hash, role, is_guest, created_at) VALUES ('deleted_user', '__deleted_user_sentinel__', '已注销用户', '', 'user', 0, 0)",
+    ).run();
+  });
+  ensure();
 }
+ensureSystemSentinels();
 
 // 清理历史重名冲突（保留系统账号、有上报记录或最早注册的账号原名，重复账号自动截断前缀并追加序号后缀）
 {
@@ -496,8 +541,8 @@ hashStoredSessionTokens();
         `SELECT u.id, u.nickname,
           (SELECT COUNT(*) FROM issues i WHERE i.user_id = u.id) AS issue_cnt
          FROM users u
-         WHERE LOWER(u.nickname) = ?
-         ORDER BY CASE WHEN u.id = 'system_admin' THEN 0 ELSE 1 END, issue_cnt DESC, u.created_at ASC`,
+         WHERE u.nickname = ? COLLATE NOCASE
+         ORDER BY CASE WHEN u.id IN ('system_admin', 'deleted_user') THEN 0 ELSE 1 END, issue_cnt DESC, u.created_at ASC`,
       )
       .all(g.lname) as { id: string; nickname: string; issue_cnt: number }[];
     for (let idx = 1; idx < members.length; idx++) {
@@ -507,7 +552,7 @@ hashStoredSessionTokens();
         return `${members[idx].nickname.slice(0, Math.max(1, 16 - suf.length))}${suf}`;
       };
       let candidate = makeCandidate(suffix);
-      while (db.prepare('SELECT 1 FROM users WHERE LOWER(nickname) = LOWER(?)').get(candidate)) {
+      while (db.prepare('SELECT 1 FROM users WHERE nickname = ? COLLATE NOCASE').get(candidate)) {
         suffix++;
         candidate = makeCandidate(suffix);
       }
@@ -517,9 +562,6 @@ hashStoredSessionTokens();
 }
 
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_nickname_unique ON users(nickname COLLATE NOCASE)');
-db.prepare(
-  "INSERT OR IGNORE INTO users (id, token, nickname, password_hash, role, is_guest, created_at) VALUES ('deleted_user', '__deleted_user_sentinel__', '已注销用户', '', 'user', 0, 0)",
-).run();
 
 export type User = {
   id: string;

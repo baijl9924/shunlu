@@ -473,12 +473,25 @@ function MapViewInner({
             if (destroyed) return;
             const c = map.getCenter();
             const point = { lat: c.getLat(), lng: c.getLng() };
+            // 记录地图自身派发的中心点，避免父组件把同一坐标回传为 center prop 时反调 setCenter 导致拖拽回弹
+            lastEmittedCenterRef.current = point;
+            emittedCentersRef.current.push(point);
+            if (emittedCentersRef.current.length > 24) {
+              emittedCentersRef.current.shift();
+            }
             // 上报时立即作废旧坐标和查重结果。浏览模式只在地图停稳后请求附近记录。
             cbRef.current.onCenterChange?.(point);
             if (!cbRef.current.onViewportChange) return;
             window.clearTimeout(centerTimer);
             centerTimer = window.setTimeout(() => {
-              if (!destroyed) cbRef.current.onViewportChange?.(point);
+              if (!destroyed) {
+                lastEmittedCenterRef.current = point;
+                emittedCentersRef.current.push(point);
+                if (emittedCentersRef.current.length > 24) {
+                  emittedCentersRef.current.shift();
+                }
+                cbRef.current.onViewportChange?.(point);
+              }
             }, 250);
           });
         }
@@ -494,6 +507,8 @@ function MapViewInner({
     return () => {
       destroyed = true;
       window.clearTimeout(centerTimer);
+      lastEmittedCenterRef.current = null;
+      emittedCentersRef.current = [];
       clusterRef.current?.setGeometries?.([]);
       clusterRef.current?.setMap?.(null);
       clusterRef.current = null;
@@ -522,6 +537,10 @@ function MapViewInner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tmapKey, retrySeq]);
 
+  const lastEmittedCenterRef = useRef<{ lat: number; lng: number } | null>(null);
+  const emittedCentersRef = useRef<{ lat: number; lng: number }[]>([]);
+  const lastCameraSeqRef = useRef(cameraSeq);
+
   useEffect(() => {
     setMarkers();
     syncRoute();
@@ -532,6 +551,20 @@ function MapViewInner({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !window.TMap) return;
+    const isExplicitMove = cameraSeq !== lastCameraSeqRef.current;
+    lastCameraSeqRef.current = cameraSeq;
+    if (isExplicitMove) {
+      lastEmittedCenterRef.current = null;
+      emittedCentersRef.current = [];
+    } else {
+      const last = lastEmittedCenterRef.current;
+      const matchesRecent =
+        (last && Math.abs(last.lat - center.lat) <= 1e-6 && Math.abs(last.lng - center.lng) <= 1e-6) ||
+        emittedCentersRef.current.some(
+          (p) => Math.abs(p.lat - center.lat) <= 1e-6 && Math.abs(p.lng - center.lng) <= 1e-6,
+        );
+      if (matchesRecent) return;
+    }
     const c = map.getCenter();
     if (Math.abs(c.getLat() - center.lat) > 1e-6 || Math.abs(c.getLng() - center.lng) > 1e-6) {
       map.setCenter(new window.TMap.LatLng(center.lat, center.lng));

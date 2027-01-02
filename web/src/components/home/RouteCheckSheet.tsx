@@ -10,9 +10,12 @@ import {
   type RouteObstacle,
   type RoutePoint,
 } from '../../lib/route';
+import { useArrowNav } from '../../lib/useArrowNav';
 import CategoryIcon from '../CategoryIcon';
 import { PassabilityPill, StatusBadge } from '../IssueCard';
 import SpeakButton from '../SpeakButton';
+
+const PROFILE_IDS = MOBILITY_PROFILES.map((p) => p.id);
 
 type Props = {
   origin: RoutePoint;
@@ -51,6 +54,7 @@ export default function RouteCheckSheet({
 }: Props) {
   const [expanded, setExpanded] = useState(inline || (report.totalCount > 0 && report.totalCount <= 2));
   const summaryRef = useRef<HTMLDivElement>(null);
+  const { getItemProps: getProfileProps } = useArrowNav(PROFILE_IDS, profile, onProfileChange);
   const rawCount = report.rawReportCount ?? report.totalCount;
   const mergedDupCount = Math.max(0, rawCount - report.totalCount);
 
@@ -129,12 +133,13 @@ export default function RouteCheckSheet({
           role="radiogroup"
           aria-label="按出行需求区分提醒"
         >
-          {MOBILITY_PROFILES.map((item) => (
+          {MOBILITY_PROFILES.map((item, idx) => (
             <button
               key={item.id}
               type="button"
               role="radio"
               aria-checked={profile === item.id}
+              {...getProfileProps(item.id, idx)}
               onClick={() => onProfileChange(item.id)}
               className={`min-h-10 shrink-0 whitespace-nowrap rounded-full px-3 text-sm font-semibold transition ${
                 profile === item.id ? 'bg-brand text-white' : 'border border-slate-200 bg-white text-slate-700 active:bg-slate-100'

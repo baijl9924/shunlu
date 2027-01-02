@@ -180,16 +180,19 @@ issueRoutes.post('/api/issues', async (c) => {
       district: sanitizeGeoText(resolved.district, 32) || reqDistrict,
     };
 
-    const reportText = await generateReport({
-      category,
-      title,
-      description,
-      address: geo.address,
-      department: a.department,
-      channel: a.channel,
-      severity,
-      time: new Date(),
-    });
+    const reportText = await generateReport(
+      {
+        category,
+        title,
+        description,
+        address: geo.address,
+        department: a.department,
+        channel: a.channel,
+        severity,
+        time: new Date(),
+      },
+      { signal: c.req.raw.signal },
+    );
 
     // 先落盘到 issues 目录，再在事务内原子校验访客每日额度并消费草稿，彻底消除双击重复提交与并发超发竞态
     const id = uid();
@@ -420,17 +423,23 @@ issueRoutes.patch('/api/issues/:id', async (c) => {
   const severity = nextSeverity;
   const changed =
     title !== issue.title || description !== issue.description || category !== issue.category || severity !== issue.severity;
+  if (changed && !rateLimit(`ai:ip:${clientIp(c)}`, AI_IP_HOURLY_LIMIT, 3600_000)) {
+    return c.json({ error: '当前网络 AI 请求过多，请稍后再试' }, 429);
+  }
   const reportText = changed
-    ? await generateReport({
-        category,
-        title,
-        description,
-        address: issue.address,
-        department: issue.department,
-        channel: issue.channel,
-        severity,
-        time: new Date(issue.created_at),
-      })
+    ? await generateReport(
+        {
+          category,
+          title,
+          description,
+          address: issue.address,
+          department: issue.department,
+          channel: issue.channel,
+          severity,
+          time: new Date(issue.created_at),
+        },
+        { signal: c.req.raw.signal },
+      )
     : issue.report_text;
   const commitPatch = db.transaction(() => {
     const fresh = db.prepare('SELECT status, category, severity FROM issues WHERE id = ? AND hidden = 0').get(issue.id) as

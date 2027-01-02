@@ -62,7 +62,10 @@ export default function UpdateBanner() {
   }
 
   return (
-    <div className="sheet-up fixed inset-x-3 bottom-20 z-[950] mx-auto max-w-md rounded-2xl border border-brand/20 bg-white/95 p-3.5 shadow-xl backdrop-blur-md">
+    <div
+      style={{ bottom: 'calc(var(--sab, 0px) + 5rem)' }}
+      className="sheet-up fixed inset-x-3 z-[950] mx-auto max-w-md rounded-2xl border border-brand/20 bg-white/95 p-3.5 shadow-xl backdrop-blur-md"
+    >
       <div className="flex items-start gap-3">
         <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
           <Download className="h-4 w-4" />

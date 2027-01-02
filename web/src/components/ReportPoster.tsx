@@ -46,8 +46,8 @@ export default function ReportPoster({ title, reportUrl, total, userVerified = 0
     if (!url || sharing) return;
     setSharing(true);
     try {
-      await saveImageToGallery(url, 'shunlu-report');
-      toast('已保存到相册');
+      const res = await saveImageToGallery(url, 'shunlu-report', title);
+      if (res === 'saved') toast('已保存到相册');
     } catch {
       toast('保存失败，请点「分享给好友」发送');
     } finally {

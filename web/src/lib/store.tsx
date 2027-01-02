@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, getToken, setToken, type Config } from './api';
+import { api, getToken, onUnauthorized, setToken, type Config } from './api';
 import { locate } from './geo';
 
 type Profile = { name: string; phone: string };
@@ -132,9 +132,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return null;
     }
   });
+  const userGeoRef = useRef<UserGeo | null>(userGeo);
+  userGeoRef.current = userGeo;
 
   const toast = useCallback((msg: string) => {
     emitToast(msg);
+  }, []);
+
+  // 任意已登录接口返回 HTTP 401 时立即同步清除前端登录态，防止 APK WebView 长期停留在失效会话中
+  useEffect(() => {
+    return onUnauthorized(() => {
+      setNicknameState('');
+      setRole('user');
+      setVerifiedRole('');
+      setVerifiedOrg('');
+      setHasPassword(true);
+      setIsGuest(false);
+      setLoggedIn(false);
+    });
   }, []);
 
   const refreshGeo = useCallback(
@@ -156,6 +171,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             address: g.address || '',
             fetchedAt: Date.now(),
           };
+          userGeoRef.current = next;
           setUserGeo(next);
           sessionStorage.setItem(GEO_KEY, JSON.stringify(next));
           sessionStorage.setItem('shunlu.center', JSON.stringify({ lat: p.lat, lng: p.lng }));
@@ -177,20 +193,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const GEO_FALLBACK_MAX_MS = 15 * 60_000;
   const getFreshGeo = useCallback(async (): Promise<UserGeo | null> => {
     const nowTs = Date.now();
-    if (userGeo?.fetchedAt && nowTs - userGeo.fetchedAt < GEO_FRESH_TTL_MS) {
-      return userGeo;
+    const current = userGeoRef.current;
+    if (current?.fetchedAt && nowTs - current.fetchedAt < GEO_FRESH_TTL_MS) {
+      return current;
     }
+    // 须长于 locate() 的 3.5s 高精度 GPS + 4s 基站/Wi-Fi 兜底 + 逆地理编码耗时，避免中途截断兜底定位
     const fresh = await Promise.race<UserGeo | null>([
       refreshGeo(true),
-      new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 4500)),
+      new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 9000)),
     ]);
     if (fresh) return fresh;
     // 超过 15 分钟的历史缓存定位不再用于「附近现场确认」判定，防止离开现场数小时后误标现场距离
-    if (userGeo?.fetchedAt && nowTs - userGeo.fetchedAt < GEO_FALLBACK_MAX_MS) {
-      return userGeo;
+    const latest = userGeoRef.current;
+    if (latest?.fetchedAt && Date.now() - latest.fetchedAt < GEO_FALLBACK_MAX_MS) {
+      return latest;
     }
     return null;
-  }, [userGeo, refreshGeo]);
+  }, [refreshGeo]);
 
   useEffect(() => {
     api<Config>('/api/config').then(setConfig).catch(() => setConfig({ tmapKey: '', aiMock: true, categories: [] }));
@@ -310,11 +329,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [enterAsGuest, toast]);
 
   const upgradeGuest = useCallback(async (name: string, password: string, signal?: AbortSignal) => {
-    const u = await api<{ nickname: string; role: 'user' | 'admin' }>('/api/auth/upgrade', {
+    const u = await api<{ token?: string; nickname: string; role: 'user' | 'admin' }>('/api/auth/upgrade', {
       method: 'POST',
       json: { nickname: name, password },
       signal,
     });
+    if (u.token) setToken(u.token);
     localStorage.setItem('shunlu.nickname', u.nickname);
     localStorage.setItem(GUEST_KEY, '0');
     setNicknameState(u.nickname);

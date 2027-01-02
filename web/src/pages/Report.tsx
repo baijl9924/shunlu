@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { BadgeCheck, BarChart3, Camera, ChevronDown, ChevronRight, Copy, FileText, Flag, Globe, ImageDown, Lightbulb, MapPin, Printer, Trophy } from 'lucide-react';
+import { BadgeCheck, BarChart3, Camera, ChevronDown, ChevronRight, Copy, FileText, Flag, Globe, ImageDown, Lightbulb, MapPin, Printer, RotateCcw, Trophy } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import CategoryIcon from '../components/CategoryIcon';
@@ -50,6 +50,7 @@ export default function Report() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [posterOpen, setPosterOpen] = useState(false);
   const [error, setError] = useState('');
+  const [reloadSeq, setReloadSeq] = useState(0);
 
   useEffect(() => {
     api<{ city: string; count: number }[]>('/api/issues/cities')
@@ -71,7 +72,7 @@ export default function Report() {
       })
       .catch((e) => !ctrl.signal.aborted && setError(e.message));
     return () => ctrl.abort();
-  }, [activeCity, district]);
+  }, [activeCity, district, reloadSeq]);
 
   function selectCity(nextCity: string) {
     setPickerOpen(false);
@@ -109,31 +110,33 @@ export default function Report() {
 
   return (
     <div className="min-h-full bg-surface pb-10">
-      <header className="no-print safe-top sticky top-0 z-10 flex items-center gap-2 border-b border-slate-200 bg-white/98 px-4 pb-2.5 backdrop-blur-sm [--st-pad:0.625rem]">
-        <button
-          type="button"
-          onClick={() => setPickerOpen(true)}
-          className="inline-flex min-h-10 min-w-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-surface px-3 text-sm font-semibold text-ink transition active:bg-slate-100"
-        >
-          {activeCity ? <MapPin className="h-4 w-4 shrink-0 text-brand" /> : <Globe className="h-4 w-4 shrink-0 text-brand" />}
-          <span className="truncate">{activeCity || '全国汇总'}</span>
-          <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
-        </button>
-
-        {(activeCity || district) && (
+      <header className="no-print safe-top sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white/98 px-4 pb-2.5 backdrop-blur-sm [--st-pad:0.625rem]">
+        <div className="flex min-w-0 items-center gap-1.5">
           <button
             type="button"
-            onClick={() => selectCity('')}
-            className="min-h-10 shrink-0 rounded-xl px-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100"
+            onClick={() => setPickerOpen(true)}
+            className="inline-flex min-h-10 min-w-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-surface px-3 text-sm font-semibold text-ink transition active:bg-slate-100"
           >
-            看全国
+            {activeCity ? <MapPin className="h-4 w-4 shrink-0 text-brand" /> : <Globe className="h-4 w-4 shrink-0 text-brand" />}
+            <span className="truncate">{activeCity || '全国汇总'}</span>
+            <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
           </button>
-        )}
+
+          {(activeCity || district) && (
+            <button
+              type="button"
+              onClick={() => selectCity('')}
+              className="min-h-10 shrink-0 whitespace-nowrap rounded-xl px-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100"
+            >
+              看全国
+            </button>
+          )}
+        </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <Link
             to="/rank"
-            className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-ink hover:bg-slate-50"
+            className="inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-ink hover:bg-slate-50"
           >
             <Trophy className="h-3.5 w-3.5 text-brand" />
             排行
@@ -142,7 +145,7 @@ export default function Report() {
             <button
               type="button"
               onClick={() => setPosterOpen(true)}
-              className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-brand px-3 text-sm font-semibold text-white active:bg-brand-dark"
+              className="inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-brand px-3 text-sm font-semibold text-white active:bg-brand-dark"
             >
               <ImageDown className="h-3.5 w-3.5" />
               长图
@@ -188,7 +191,19 @@ export default function Report() {
         )}
       </div>
 
-      {error && <p role="alert" className="p-6 text-base text-rose-700">{error}</p>}
+      {error && (
+        <div role="alert" className="m-4 rounded-2xl border border-rose-200 bg-white p-5 text-center">
+          <p className="text-base font-semibold text-rose-700">{error}</p>
+          <button
+            type="button"
+            onClick={() => setReloadSeq((n) => n + 1)}
+            className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand px-4 text-sm font-semibold text-white active:bg-brand-dark"
+          >
+            <RotateCcw className="h-4 w-4" />
+            重新加载
+          </button>
+        </div>
+      )}
       {!data && !error && (
         <div className="space-y-3.5 p-4" aria-busy="true" aria-label="正在汇总体检数据">
           <div className="h-36 rounded-2xl bg-white p-4">

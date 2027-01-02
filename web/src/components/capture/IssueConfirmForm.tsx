@@ -1,11 +1,14 @@
 import { AlertCircle, ChevronDown, ChevronUp, Edit3, Loader2, MapPin, ShieldCheck, ThumbsUp, X } from 'lucide-react';
-import { lazy, Suspense, useState, type RefObject } from 'react';
+import { lazy, Suspense, useEffect, useState, type RefObject } from 'react';
 import { SEVERITY_TEXT, type NearbyIssue, type PlaceItem } from '../../lib/api';
 import { DEFAULT_CENTER } from '../../lib/geo';
+import { useArrowNav } from '../../lib/useArrowNav';
 import { usePlaceSearch } from '../../lib/usePlaceSearch';
 import ConfirmDialog from '../ConfirmDialog';
 import MapView from '../MapView';
 import type { MosaicHandle } from '../MosaicEditor';
+
+const SEVERITY_OPTIONS = [1, 2, 3] as const;
 
 const MosaicEditor = lazy(() => import('../MosaicEditor'));
 
@@ -68,9 +71,26 @@ export default function IssueConfirmForm({
   const [detailsOpen, setDetailsOpen] = useState(false);
   // 已有精确定位时默认折叠可拖拽地图，防止单手下滑去点提交时误拖偏移图钉
   const [mapOpen, setMapOpen] = useState(() => !pos || posSource === 'album_no_exif');
+  // 手动拖动选点时保持缩放层级非受控，仅在明确搜索选点或「改用当前位置」/实时定位到达时跳至 zoom 17
+  const [mapZoom, setMapZoom] = useState(() => (pos ? 17 : 10));
+  const [cameraSeq, setCameraSeq] = useState(0);
   const { items, loading, error } = usePlaceSearch(keyword);
   const mapCenter = pos ?? DEFAULT_CENTER;
   const showMap = mapOpen || !pos;
+
+  useEffect(() => {
+    if (pos && (posSource === 'live' || posSource === 'exif')) {
+      setMapZoom(17);
+      setCameraSeq((n) => n + 1);
+    }
+  }, [pos?.lat, pos?.lng, posSource]);
+
+  const { getItemProps: getSeverityProps } = useArrowNav(
+    SEVERITY_OPTIONS,
+    form.severity as (typeof SEVERITY_OPTIONS)[number],
+    (s) => onFormChange({ ...form, severity: s }),
+    { disabled: submitting },
+  );
 
   function handleSubmitClick() {
     if (!draft.isDemo && pos && keyword.trim()) {
@@ -170,12 +190,13 @@ export default function IssueConfirmForm({
                   className="pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-8px)/3)] rounded-lg bg-white shadow-xs transition-transform duration-200 ease-out"
                   style={{ transform: `translateX(${(form.severity - 1) * 100}%)` }}
                 />
-                {[1, 2, 3].map((s) => (
+                {SEVERITY_OPTIONS.map((s, idx) => (
                   <button
                     key={s}
                     type="button"
                     role="radio"
                     aria-checked={form.severity === s}
+                    {...getSeverityProps(s, idx)}
                     onClick={() => onFormChange({ ...form, severity: s })}
                     className={`relative z-10 min-h-9 rounded-lg text-sm font-semibold transition-colors ${
                       form.severity === s ? 'text-brand' : 'text-slate-600'
@@ -222,6 +243,8 @@ export default function IssueConfirmForm({
                   disabled={submitting}
                   onClick={() => {
                     setKeyword('');
+                    setMapZoom(17);
+                    setCameraSeq((n) => n + 1);
                     onUseLivePos();
                   }}
                   className="min-h-9 rounded-lg px-2 text-sm font-semibold text-brand hover:bg-brand-soft"
@@ -284,6 +307,8 @@ export default function IssueConfirmForm({
                   className="block min-h-12 w-full px-3 py-2 text-left text-sm font-medium text-ink hover:bg-white"
                   onClick={() => {
                     onPosChange(item);
+                    setMapZoom(17);
+                    setCameraSeq((n) => n + 1);
                     setKeyword('');
                   }}
                 >
@@ -313,7 +338,8 @@ export default function IssueConfirmForm({
                     className="h-52 overflow-hidden rounded-xl border border-slate-200"
                     tmapKey={tmapKey}
                     center={mapCenter}
-                    zoom={pos ? 17 : 10}
+                    zoom={mapZoom}
+                    cameraSeq={cameraSeq}
                     onCenterChange={(point) => {
                       if (submitting) return;
                       if (Math.abs(point.lat - mapCenter.lat) > 1e-6 || Math.abs(point.lng - mapCenter.lng) > 1e-6) {

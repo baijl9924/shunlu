@@ -13,15 +13,20 @@ export type PassabilitySubmitResult = {
   message?: string;
 };
 
-/** 复用「确保会话 -> 尝试获取新鲜定位 -> POST /passability -> Toast 反馈」标准流程 */
+/** 复用「确保会话 -> 尝试获取新鲜定位（或复用调用方已获取的定位） -> POST /passability -> Toast 反馈」标准流程 */
 export function useQuickPassability() {
   const { ensureSession, getFreshGeo, toast } = useApp();
 
   return useCallback(
-    async (issueId: string, status: 'passable' | 'blocked', note?: string): Promise<PassabilitySubmitResult | null> => {
+    async (
+      issueId: string,
+      status: 'passable' | 'blocked',
+      note?: string,
+      prefetchedGeo?: { lat: number; lng: number } | null,
+    ): Promise<PassabilitySubmitResult | null> => {
       if (!(await ensureSession())) return null;
       try {
-        const geo = await getFreshGeo();
+        const geo = prefetchedGeo ?? (await getFreshGeo());
         const trimmed = note?.trim();
         const r = await api<PassabilitySubmitResult>(`/api/issues/${issueId}/passability`, {
           method: 'POST',
